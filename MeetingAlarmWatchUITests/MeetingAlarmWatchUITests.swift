@@ -1,0 +1,96 @@
+import XCTest
+
+/// Drives the Watch app against the real iPhone app on the paired simulator
+/// (tools/watchtest.sh sets both up with the fictional meetings).
+final class MeetingAlarmWatchUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+    }
+
+    private func element(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func keepScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Regression: the list once redrew without end. A tap then waited until
+    /// the next full minute, and watchOS closed the app for not answering.
+    private func tapPromptly(_ element: XCUIElement) {
+        let start = Date()
+        element.tap()
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20, "The app was too busy to answer")
+    }
+
+    private func scrollTo(_ element: XCUIElement) {
+        for _ in 0..<6 where !element.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.isHittable)
+    }
+
+    /// tools/watchtest.sh has just snoozed this meeting's alarm on the iPhone.
+    func test0ASnoozedMeetingStaysAfterItsStart() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SNOOZED"] == "1", "Run by tools/watchtest.sh")
+        XCTAssertTrue(element("Fictional Quick Sync").waitForExistence(timeout: 20))
+        XCTAssertTrue(element("meeting, snoozed").exists)
+        keepScreenshot("snoozed")
+    }
+
+    func test1TurningAnAlarmOffAndOnIsConfirmedByTheIPhone() {
+        let meeting = element("Fictional Standup")
+        XCTAssertTrue(meeting.waitForExistence(timeout: 30), "The iPhone's meetings never arrived")
+        keepScreenshot("today")
+        meeting.tap()
+        let toggle = app.switches["Alarm"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        keepScreenshot("meeting")
+        scrollTo(toggle)
+        toggle.tap()
+        XCTAssertTrue(element("Alarm off").waitForExistence(timeout: 30), "The iPhone never confirmed turning it off")
+        keepScreenshot("alarm-off")
+        toggle.tap()
+        XCTAssertTrue(element("Alarm at start").waitForExistence(timeout: 30), "The iPhone never confirmed turning it on")
+    }
+
+    func test2PausingAndResumingIsConfirmedByTheIPhone() {
+        XCTAssertTrue(element("Fictional Standup").waitForExistence(timeout: 30))
+        let pause = app.buttons["Pause alarms"]
+        scrollTo(pause)
+        keepScreenshot("today-bottom")
+        tapPromptly(pause)
+        let forever = app.buttons["Until I resume"]
+        XCTAssertTrue(forever.waitForExistence(timeout: 5))
+        keepScreenshot("pause-choices")
+        scrollTo(forever)
+        tapPromptly(forever)
+        let resume = app.buttons["Resume alarms"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 30), "The iPhone never confirmed the pause")
+        keepScreenshot("paused")
+        resume.tap()
+        XCTAssertTrue(element("Alarms paused").waitForNonExistence(timeout: 30), "The iPhone never confirmed resuming")
+        XCTAssertTrue(app.buttons["Pause alarms"].waitForExistence(timeout: 5))
+    }
+
+    /// Last: it opens the fictional link on the iPhone, which leaves the app.
+    func test3JoinOpensOnTheIPhoneThenExplainsHandoff() {
+        let meeting = element("Fictional Design Review")
+        XCTAssertTrue(meeting.waitForExistence(timeout: 30))
+        scrollTo(meeting)
+        meeting.tap()
+        let join = app.buttons["Join on iPhone"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5))
+        join.tap()
+        XCTAssertTrue(element("Opened on your iPhone").waitForExistence(timeout: 30))
+        keepScreenshot("joined")
+        join.tap()
+        XCTAssertTrue(element("App Switcher").waitForExistence(timeout: 30))
+        keepScreenshot("handoff")
+    }
+}

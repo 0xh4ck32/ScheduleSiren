@@ -1,0 +1,123 @@
+import Foundation
+import MeetingAlarmCore
+import SwiftUI
+import Testing
+@testable import MeetingAlarmWatch
+
+/// Runs inside the Watch app: each state is handed to the model as if the
+/// iPhone had sent it, and the app's own screens draw it. Meetings are
+/// fictional, and no iPhone answers.
+@Suite(.serialized) @MainActor
+struct MeetingAlarmWatchTests {
+    private let model = WatchModel.shared
+    private struct NoPhone: Error {}
+
+    init() { model.send = { _ in throw NoPhone() } }
+
+    private func state(
+        health: SnapshotHealth = .healthy, states: [SnapshotAlarmState] = [.verified], pausedUntil: Date? = nil,
+        confirmed: Bool = true, needsSetup: Bool = false, title: String? = "Fictional Review", lead: Double = 0, age: TimeInterval = 0
+    ) -> WatchState {
+        let now = Date()
+        let meetings = states.enumerated().map { index, alarm in
+            let start = now.addingTimeInterval(Double(index + 1) * 60)
+            return SnapshotMeeting(
+                id: "\(index)", title: title, meetingStart: start, alarmDate: start.addingTimeInterval(-lead * 60),
+                alarmVerified: alarm == .verified, isFallbackToStart: false, alarmState: alarm)
+        }
+        let checked = now.addingTimeInterval(-age)
+        let snapshot = SyncSnapshot(
+            version: SyncSnapshot.currentVersion, generatedAt: checked, meetings: meetings, verifiedAlarmCount: meetings.count,
+            unscheduledCount: 0, coverageEnd: nil, lastCalendarReadAt: checked, lastReconciliationAt: checked, health: health,
+            pausedUntil: pausedUntil)
+        let link = MeetingLinkDetector.link(eventURL: "https://zoom.us/j/5550100123", location: nil, notes: nil)
+        let lines = [("0", 60.0), ("started", -600)].map { id, offset in
+            AgendaLine(id: id, title: title ?? "Meeting", startDate: now.addingTimeInterval(offset), decision: .eligible, plannedAlarmDate: nil,
+                       isFallbackToStart: false, isVerified: false, joinLink: link, endDate: now.addingTimeInterval(3600))
+        }
+        let outcome = ReconciliationOutcome(
+            lines: lines, unscheduledOccurrenceIDs: [], lastCalendarReadAt: checked, lastReconciliationAt: confirmed ? checked : nil,
+            verifiedAlarmCount: meetings.count, unscheduledCount: 0, coverageEnd: nil, health: health, failures: [])
+        return WatchState(snapshot: snapshot, outcome: outcome, needsSetup: needsSetup, showsTitles: title != nil, now: now)
+    }
+
+    private func show(_ state: WatchState) async throws {
+        model.receive(state)
+        #expect(model.state == state)
+        try await Task.sleep(for: .milliseconds(250)) // the app draws it
+    }
+
+    @Test func everyStateIsDrawn() async throws {
+        model.path = []
+        try await show(state(needsSetup: true))
+        try await show(state(states: [.verified, .off, .missing], lead: 0.5))
+        try await show(state(states: [], title: nil))
+        try await show(state(health: .paused, states: [.off]))
+        try await show(state(health: .paused, states: [.off], pausedUntil: Date().addingTimeInterval(3600)))
+        try await show(state(health: .needsAttention, states: [.missing]))
+        try await show(state(confirmed: false, age: 7 * 3600))
+    }
+
+    @Test func aMeetingOpensWithItsAlarmAndJoin() async throws {
+        for id in ["0", "started", "gone"] {
+            model.path = []
+            try await show(state())
+            model.path = [id]
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        try await show(state(health: .paused, states: [.off]))
+        model.path = []
+    }
+
+    /// Updates can arrive out of order.
+    @Test func anOlderStateNeverReplacesANewerOne() async throws {
+        let old = state(states: [.off])
+        try await Task.sleep(for: .milliseconds(20))
+        try await show(state())
+        let newest = model.state
+        model.receive(old)
+        #expect(model.state == newest)
+    }
+
+    /// Nothing may look changed when the iPhone didn't confirm it.
+    @Test func withoutAnIPhoneAChangeIsReportedAsNotMade() async throws {
+        try await show(state())
+        for change in [{ await model.setAlarm(false, for: "0") }, { await model.pause(until: nil) }, { await model.resume() }] {
+            model.problem = nil
+            await change()
+            #expect(model.problem != nil)
+            #expect(model.pendingAlarms.isEmpty && !model.isChangingPause)
+        }
+        model.problem = nil
+        #expect(await model.join("0") == nil)
+        while model.isRefreshing { try await Task.sleep(for: .milliseconds(50)) } // the app's own, at launch
+        await model.refresh()
+        #expect(!model.isRefreshing && model.problem == nil, "Refreshing says nothing: the data's age is on screen")
+    }
+
+    /// A change counts once the iPhone has answered, and shows its answer.
+    @Test func theIPhonesAnswerIsShown() async throws {
+        try await show(state())
+        var asked: [WatchRequest] = []
+        let off = state(states: [.off])
+        model.send = { asked.append($0); return WatchReply(result: .done, state: off) }
+        await model.setAlarm(false, for: "0")
+        #expect(model.state == off && model.problem == nil)
+        model.send = { asked.append($0); return WatchReply(result: .failed, state: off) }
+        await model.pause(until: nil)
+        #expect(model.problem?.contains("Something went wrong") == true)
+        model.send = { asked.append($0); return WatchReply(result: .openedOnPhone, state: off) }
+        #expect(await model.join("0") == .openedOnPhone)
+        #expect(asked == [.setAlarm(id: "0", enabled: false), .pause(until: nil), .join(id: "0")])
+        model.problem = nil
+    }
+
+    @Test func theAgeOfTheDataIsSaid() {
+        let now = Date()
+        func age(_ seconds: TimeInterval) -> String? {
+            WidgetContent(state: state(age: seconds), now: now)?.age(at: now)
+        }
+        #expect(age(300)?.contains("5") == true)
+        #expect(age(-30) == age(0), "Never in the future")
+    }
+}

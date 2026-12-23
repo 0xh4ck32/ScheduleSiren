@@ -1,0 +1,425 @@
+import XCTest
+
+/// Drives the real Mac app with fictional meetings and settings of its own
+/// (`-MADemo`). Run with tools/mactest.sh; it takes over the pointer.
+@MainActor
+final class MeetingAlarmMacUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        // Going on shows every problem of a run, which costs a password each.
+        continueAfterFailure = ProcessInfo.processInfo.environment["KEEP_GOING"] == "1"
+        app = XCUIApplication()
+        // Without this, the test runner crashes when it clicks in a window.
+        _ = CGMainDisplayID()
+    }
+
+    override func tearDown() async throws {
+        app.terminate()
+    }
+
+    /// Keeps what the app shows, and nothing else on the screen.
+    private func fail(_ what: String) {
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "elements, \(what)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        XCTFail(what)
+    }
+
+    // MARK: - Menu
+
+    func testMenuListsMeetingsAndSwitchesAnAlertOff() {
+        launch()
+        openMenu()
+        see("Design Review", within: 10)
+        for title in ["1:1 with Alex", "Lunch"] { XCTAssertTrue(shows(title), title) }
+        XCTAssertFalse(shows("Roadmap"), "Tomorrow's meeting isn't listed")
+        let bell = control("Alert for Design Review")
+        XCTAssertEqual(isOn(bell), true)
+        bell.click()
+        waitUntil("The alert is off") { self.isOn(self.control("Alert for Design Review")) == false }
+        control("Alert for Design Review").click()
+        waitUntil("The alert is on again") { self.isOn(self.control("Alert for Design Review")) == true }
+        control("Join Design Review").click()
+        control("Check calendar now").click()
+        see(startingWith: "Checked", within: 5)
+    }
+
+    func testPausingAndResuming() {
+        launch()
+        openMenu()
+        for (choice, notice) in [("For 1 hour", "Alerts are paused until"), ("For the rest of today", "Alerts are paused until"), ("Until I resume", "Alerts are paused.")] {
+            control("Pause alerts").click()
+            app.menuItems[choice].firstMatch.click()
+            reopenMenuIfClosed()
+            see(startingWith: notice, within: 5)
+            control("Resume").click()
+            waitUntil("Resumed") { !self.shows(startingWith: notice) }
+        }
+        control("Open at login").click()
+        waitUntil("The login notice is gone") { !self.shows(startingWith: "No alerts after a restart") }
+    }
+
+    func testTheBellOpensTheMenu() throws {
+        launch()
+        // Full menu bars hide items; nothing is wrong with the app then.
+        guard let bell = bell() else { throw XCTSkip("macOS doesn't show the bell on this screen") }
+        bell.click()
+        waitUntil("The menu opens beside the window") { self.app.buttons.matching(self.named("Quit", [.button])).count == 2 }
+    }
+
+    // MARK: - Window
+
+    func testOpeningTheAppAgainShowsTodayAndUpcoming() throws {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAInUse"]
+        app.launch()
+        XCTAssertFalse(app.windows.firstMatch.waitForExistence(timeout: 3), "No window opens by itself")
+        let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.0xh4ck32.schedulesiren").first?.bundleURL)
+        NSWorkspace.shared.openApplication(at: running, configuration: NSWorkspace.OpenConfiguration())
+        see("Remaining today", within: 10)
+        // The next meeting is on the big card, the rest are rows.
+        XCTAssertTrue(shows("Design Review") && lists("1:1 with Alex") && !lists("Roadmap"), "Only today's meetings")
+        openPage("Upcoming")
+        waitUntil("Roadmap is listed") { self.lists("Roadmap") }
+        see("3 alerts in the next 7 days", within: 5)
+        control("Alert for Roadmap").click()
+        see("2 alerts in the next 7 days", within: 5)
+        meeting("Roadmap").map(click)
+        // The details' switch has no name of its own on the Mac.
+        waitUntil("Roadmap's details are open") {
+            self.shows("Show an alert") && self.isOn(self.app.windows.firstMatch.switches.firstMatch) == false
+        }
+        openPage("Today")
+        see("Remaining today", within: 5)
+    }
+
+    /// Regression: the link of a widget also opened the setup window.
+    func testAWidgetsLinkOpensOnlyTheWindow() throws {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAInUse"]
+        app.launch()
+        let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.0xh4ck32.schedulesiren").first?.bundleURL)
+        let link = try XCTUnwrap(URL(string: "schedulesiren://refresh"))
+        NSWorkspace.shared.open([link], withApplicationAt: running, configuration: NSWorkspace.OpenConfiguration())
+        see("Remaining today", within: 10)
+        XCTAssertEqual(app.windows.count, 1)
+        XCTAssertFalse(shows("Never miss a meeting"))
+    }
+
+    func testTheMenuOpensTheWindow() {
+        launch()
+        openMenu()
+        control("All meetings").click()
+        see("Remaining today", within: 10)
+    }
+
+    func testQuit() {
+        launch()
+        openMenu()
+        control("Quit").click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+    }
+
+    // MARK: - Alerts
+
+    func testAnAlertIsSnoozed() {
+        launch("-MARingSoon")
+        waitFor(button("Snooze 5 minutes"), 25)
+        XCTAssertTrue(shows("Design Review"))
+        answer("Snooze 5 minutes")
+        openMenu()
+        see(startingWith: "Snoozed", within: 5)
+    }
+
+    func testAnAlertIsDismissedAndStaysAway() {
+        launch("-MARingSoon")
+        waitFor(button("Dismiss"), 25)
+        answer("Dismiss")
+        XCTAssertFalse(button("Dismiss").waitForExistence(timeout: 5), "It must not come back")
+    }
+
+    func testJoiningFromAnAlertClosesIt() {
+        launch("-MARingSoon")
+        waitFor(button("Join Design Review with Zoom"), 25)
+        answer("Join Design Review with Zoom")
+    }
+
+    /// Control-Option-Command-J, which works in every app.
+    func testTheKeyboardShortcutJoinsFromAnAlert() {
+        launch("-MARingSoon")
+        waitFor(button("Dismiss"), 25)
+        button("Dismiss").typeKey("j", modifierFlags: [.control, .option, .command])
+        XCTAssertTrue(button("Dismiss").waitForNonExistence(timeout: 10))
+    }
+
+    // MARK: - Settings
+
+    func testGeneralSettings() {
+        launch()
+        openSettings("General")
+        toggle("Show alerts on this Mac")
+        toggle("Open at login")
+        pick("Countdown only", from: "Show")
+        pick("Icon only", from: "Show")
+        pick("Meeting title and countdown", from: "Show")
+        button("⌃⌥⌘J").click()
+        window.typeKey("k", modifierFlags: [.control, .option, .command])
+        waitFor(button("⌃⌥⌘K"), 5)
+        control("Remove shortcut").click()
+        waitFor(button("None"), 5)
+        button("None").click()
+        window.typeKey(.escape, modifierFlags: [])
+        waitFor(button("None"), 5)
+        // The first switch is off now, so the menu offers to turn it on.
+        openMenu()
+        see("Alerts are off on this Mac.", within: 5)
+        control("Turn on").click()
+        waitUntil("Alerts are on") { !self.shows("Alerts are off on this Mac.") }
+    }
+
+    func testAlertSettingsAndTheTestAlert() {
+        launch()
+        openSettings("Alerts")
+        pick("5 minutes before", from: "Alert time")
+        pick("1 minute before", from: "Second alert")
+        pick("Custom…", from: "Alert time")
+        let field = app.textFields.firstMatch
+        waitFor(field, 5)
+        field.click()
+        field.typeText("25")
+        button("Apply custom lead").click()
+        pick("10 minutes", from: "Snooze")
+        pick("The display I'm using", from: "Cover")
+        toggle("Use each event's own alert times")
+        toggle("Show meeting titles in alerts and widgets")
+        reveal(button("Show a test alert")).click()
+        waitFor(button("Snooze 10 minutes"), 15)
+        XCTAssertTrue(shows("Test alert"))
+        answer("Dismiss")
+    }
+
+    func testMeetingSettings() {
+        launch()
+        openSettings("Meetings")
+        toggle("Alert for all calendars")
+        see(containing: "Home", within: 5)
+        toggle("Alert for all calendars")
+        toggle("Include events marked Free")
+        toggle("Include tentative and unanswered")
+        let field = app.textFields.firstMatch
+        reveal(field).click()
+        field.typeText("Design\r")
+        waitFor(control("Remove Design"), 5)
+        // Both choices show in the menu.
+        openMenu()
+        waitFor(control("Alert for Lunch"), 5)
+        XCTAssertFalse(control("Alert for Design Review").exists)
+    }
+
+    func testAlertHours() {
+        launch()
+        openSettings("Meetings")
+        reveal(window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Alert hours'")).firstMatch).click()
+        toggle("Only during these hours")
+        see("Days", within: 5)
+        toggle("Monday")
+    }
+
+    func testStatus() {
+        launch()
+        openSettings("Status")
+        see("Ready", within: 10)
+        XCTAssertTrue(shows("Allowed"))
+        button("Check now").click()
+        see("Ready", within: 10)
+    }
+
+    // MARK: - Setup
+
+    func testSetupEndsWithAlertsOn() {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAShowSetup"]
+        app.launch()
+        see("Never miss a meeting", within: 10)
+        button("Get started").click()
+        waitFor(button("Allow calendar access"), 5)
+        button("Allow calendar access").click()
+        see("Your alerts", within: 10)
+        pick("1 minute before", from: "Alert time")
+        button("Turn on alerts").click()
+        waitUntil("Setup is gone") { !self.shows("Your alerts") }
+        // The next start goes straight to the meetings, with the choice made.
+        app.terminate()
+        app.launchArguments = ["-MADemo", "-MAMute", "-MAMenuWindow"]
+        app.launch()
+        see("Design Review", within: 10)
+        XCTAssertFalse(shows("Never miss a meeting"))
+        XCTAssertTrue(shows(startingWith: "Alert "), "\(texts().map(\.text))")
+    }
+
+    // MARK: - Helpers
+
+    private func launch(_ extra: String...) {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAInUse", "-MAMenuWindow"] + extra
+        app.launch()
+    }
+
+    private func openMenu() {
+        waitFor(control("Quit"), 5)
+    }
+
+    /// Since macOS 27 a program of its own shows the menu bar items.
+    private func bell() -> XCUIElement? {
+        let host = XCUIApplication(bundleIdentifier: "com.apple.MenuBarAgent")
+        let ours = NSPredicate(format: "label CONTAINS 'Schedule Siren' OR title CONTAINS 'Schedule Siren' OR label CONTAINS 'Design Review' OR title CONTAINS 'Design Review'")
+        return [app.statusItems.firstMatch, host.statusItems.matching(ours).firstMatch].first { $0.waitForExistence(timeout: 5) }
+    }
+
+    /// The settings or setup window.
+    private var window: XCUIElement { app.windows.matching(NSPredicate(format: "title != 'Schedule Siren'")).firstMatch }
+
+    /// Today or Upcoming, in the window's sidebar.
+    private func openPage(_ name: String) {
+        let row = app.windows.firstMatch.outlines.firstMatch.staticTexts.matching(
+            NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
+        waitFor(row, 5)
+        row.click()
+    }
+
+    /// The window's rows show a meeting's title as a button: a click opens
+    /// its details.
+    private func meeting(_ title: String) -> CGRect? {
+        var found: CGRect?
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .menuBar || found != nil { return }
+            if node.elementType == .button, node.label == title { found = node.frame }
+            node.children.forEach(visit)
+        }
+        if let root = try? app.snapshot() { visit(root) }
+        return found
+    }
+
+    private func lists(_ title: String) -> Bool { meeting(title) != nil }
+
+    private func click(_ frame: CGRect) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - window.frame.minX, dy: frame.midY - window.frame.minY)).click()
+    }
+
+    private func reopenMenuIfClosed() { if !control("Quit").waitForExistence(timeout: 2) { openMenu() } }
+
+    /// The window opens on the tab that was used last.
+    private func openSettings(_ tab: String) {
+        openMenu()
+        control("Settings").click()
+        let item = window.descendants(matching: .any).matching(named(tab, [.button, .radioButton, .tab, .toolbarButton])).firstMatch
+        waitFor(item, 5)
+        item.click()
+    }
+
+    /// Ignores clicks at first, so that none meant for another app counts.
+    private func answer(_ label: String) {
+        waitUntil("\(label) can be clicked") { self.button(label).isEnabled }
+        button(label).click()
+        XCTAssertTrue(button(label).waitForNonExistence(timeout: 10), "The alert didn't close")
+    }
+
+    private func named(_ label: String, _ types: [XCUIElement.ElementType]) -> NSPredicate {
+        NSPredicate(format: "elementType IN %@ AND (label == %@ OR title == %@)", types.map(\.rawValue), label, label)
+    }
+
+    private func button(_ label: String) -> XCUIElement { app.buttons.matching(named(label, [.button])).firstMatch }
+
+    private func control(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(named(label, [.button, .menuButton, .popUpButton, .checkBox, .switch, .toggle])).firstMatch
+    }
+
+    /// Every text on the app's windows with its place. Compared here, because
+    /// a query for `value` misses the texts that only have a label.
+    private func texts() -> [(text: String, frame: CGRect)] {
+        var found: [(String, CGRect)] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .menuBar { return }
+            if node.elementType == .staticText {
+                let text = [node.value as? String, node.label, node.title].compactMap(\.self).first { !$0.isEmpty }
+                if let text { found.append((text, node.frame)) }
+            }
+            node.children.forEach(visit)
+        }
+        if let root = try? app.snapshot() { visit(root) }
+        return found
+    }
+
+    private func shows(_ text: String) -> Bool { texts().contains { $0.text == text } }
+    private func shows(startingWith text: String) -> Bool { texts().contains { $0.text.hasPrefix(text) } }
+    private func shows(containing text: String) -> Bool { texts().contains { $0.text.contains(text) } }
+
+    private func see(_ text: String, within seconds: TimeInterval) { waitUntil("“\(text)” shows", within: seconds) { self.shows(text) } }
+    private func see(startingWith text: String, within seconds: TimeInterval) {
+        waitUntil("“\(text)…” shows", within: seconds) { self.shows(startingWith: text) }
+    }
+    private func see(containing text: String, within seconds: TimeInterval) {
+        waitUntil("“…\(text)…” shows", within: seconds) { self.shows(containing: text) }
+    }
+
+    private func isOn(_ element: XCUIElement) -> Bool? {
+        guard element.exists else { return nil }
+        return (element.value as? NSNumber)?.boolValue ?? (element.value as? String).map { $0 == "1" }
+    }
+
+    /// The control on the same line as its title, which is a text of its own.
+    private func inRow(_ title: String, _ types: [XCUIElement.ElementType]) -> XCUIElement {
+        let own = window.descendants(matching: .any).matching(named(title, types)).firstMatch
+        if own.exists { return reveal(own) }
+        waitUntil(title) { self.shows(title) }
+        let window = window
+        func place() -> CGRect { texts().first { $0.text == title }?.frame ?? .null }
+        for _ in 0..<12 where !window.frame.insetBy(dx: 0, dy: 40).contains(CGPoint(x: place().midX, y: place().midY)) {
+            window.scroll(byDeltaX: 0, deltaY: place().midY < window.frame.midY ? 80 : -80)
+        }
+        let y = place().midY
+        let all = window.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@", types.map(\.rawValue))).allElementsBoundByIndex
+        guard let nearest = all.min(by: { abs($0.frame.midY - y) < abs($1.frame.midY - y) }), abs(nearest.frame.midY - y) < 30 else {
+            fail("Nothing to click beside \(title)")
+            return window
+        }
+        return nearest
+    }
+
+    private func toggle(_ title: String) {
+        let types: [XCUIElement.ElementType] = [.checkBox, .switch, .toggle]
+        let before = isOn(inRow(title, types))
+        inRow(title, types).click()
+        waitUntil("\(title) changes") { self.isOn(self.inRow(title, types)) != before }
+    }
+
+    private func pick(_ choice: String, from title: String) {
+        inRow(title, [.popUpButton, .menuButton]).click()
+        let item = app.menuItems[choice].firstMatch
+        waitFor(item, 5)
+        item.click()
+    }
+
+    /// Scrolls the settings down to what is below the edge.
+    @discardableResult
+    private func reveal(_ element: XCUIElement) -> XCUIElement {
+        for _ in 0..<10 where !(element.exists && element.isHittable) {
+            window.scroll(byDeltaX: 0, deltaY: -80)
+        }
+        return element
+    }
+
+    private func waitUntil(_ what: String, within seconds: TimeInterval = 10, _ condition: () -> Bool) {
+        let end = Date() + seconds
+        while !condition() {
+            guard Date() < end else { return fail("\(what): didn't happen") }
+            RunLoop.current.run(until: Date() + 0.2)
+        }
+    }
+
+    private func waitFor(_ element: XCUIElement, _ seconds: TimeInterval) {
+        if !element.waitForExistence(timeout: seconds) { fail("\(element) is missing") }
+    }
+}

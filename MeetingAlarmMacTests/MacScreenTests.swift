@@ -1,0 +1,374 @@
+import AppKit
+import MeetingAlarmCore
+import SwiftUI
+import Testing
+
+/// Holds a view in a window that never reaches the screen, and presses its
+/// controls through their accessibility elements.
+@MainActor
+final class MacScreen {
+    private let window: NSWindow
+
+    /// SwiftUI only builds its accessibility tree when something asks for it.
+    private static let turnOnAccessibility: Void = NSApplication.shared.accessibilitySetValue(
+        true as NSNumber, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+
+    init(_ view: some View, size: CGSize = CGSize(width: 560, height: 1600)) {
+        Self.turnOnAccessibility
+        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    /// Kept in TEST_RUNNER_MAC_IMAGES, when that names a folder.
+    func save(_ name: String, dark: Bool = false) throws {
+        guard let folder = ProcessInfo.processInfo.environment["MAC_IMAGES"], let view = window.contentView else { return }
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        view.layoutSubtreeIfNeeded()
+        let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: image)
+        try image.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: name + ".png"))
+    }
+
+    private func elements() -> [NSObject] {
+        window.contentView?.layoutSubtreeIfNeeded()
+        var found: [NSObject] = [], seen = Set<ObjectIdentifier>()
+        func visit(_ object: NSObject) {
+            guard seen.insert(ObjectIdentifier(object)).inserted else { return }
+            found.append(object)
+            for case let child as NSObject in Self.read(object, "accessibilityChildren") as? [Any] ?? [] { visit(child) }
+            (object as? NSView)?.subviews.forEach(visit)
+        }
+        if let view = window.contentView { visit(view) }
+        return found
+    }
+
+    /// Elements come in many classes; all answer the same selectors.
+    private static func read(_ object: NSObject, _ name: String) -> Any? {
+        let selector = Selector(name)
+        return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
+    }
+
+    private static func texts(_ object: NSObject) -> [String] {
+        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { read(object, $0) as? String }
+    }
+
+    var texts: [String] { elements().flatMap(Self.texts).filter { !$0.isEmpty } }
+
+    func shows(_ text: String) async -> Bool {
+        for _ in 0..<40 {
+            if texts.contains(where: { $0.contains(text) }) { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    func press(_ label: String, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0..<40 {
+            let all = elements()
+            let controls = all.enumerated().compactMap { index, element -> NSObject? in
+                guard Self.texts(element).contains(label) else { return nil }
+                // A switch has no name of its own: its label comes just before it.
+                let isText = Self.read(element, "accessibilityRole") as? String == "AXStaticText"
+                guard isText else { return element }
+                return all.dropFirst(index + 1).prefix(2).first { Self.read($0, "accessibilityRole") as? String == "AXCheckBox" }
+            }
+            if let control = controls.first {
+                // A switch answers "false" although it changes, so tests
+                // check what the press did.
+                typealias Press = @convention(c) (NSObject, Selector) -> Bool
+                let press = #selector(NSAccessibilityProtocol.accessibilityPerformPress)
+                _ = unsafeBitCast(control.method(for: press), to: Press.self)(control, press)
+                try? await Task.sleep(for: .milliseconds(80))
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        Issue.record("\(label) can't be pressed. There is: \(texts)", sourceLocation: sourceLocation)
+    }
+}
+
+/// Redraws with the coordinator, as the settings window does.
+private struct Hours: View {
+    @ObservedObject var app: MacCoordinator
+    var body: some View { WorkingHoursPage(hours: app.setting(\.workingHours)).formStyle(.grouped) }
+}
+
+/// The Mac's windows and menu with their own settings and fictional
+/// meetings. Nothing is shown, and no real calendar or login item is touched.
+@Suite(.serialized) @MainActor
+struct MacScreenTests {
+    @Test func theMenuTurnsAlertsOffAndOnAndPauses() async {
+        let rig = Rig(titles: ["Fictional"], startsIn: 900)
+        await rig.app.check()
+        let menu = MacScreen(MenuView(coordinator: rig.app), size: CGSize(width: 360, height: 500))
+        #expect(await menu.shows("Fictional"))
+        await menu.press("Alert for Fictional")
+        #expect(await rig.waits { rig.app.outcome?.lines.first?.isAlarmOffByUser == true })
+        await rig.app.setPaused(true, until: Date() + 3600)
+        #expect(await menu.shows("Alerts are paused until"))
+        await menu.press("Resume")
+        #expect(await rig.waits { !rig.app.isPaused })
+        rig.app.settings.alertsOnMac = false
+        await rig.app.check()
+        #expect(await menu.shows("Alerts are off on this Mac."))
+        await menu.press("Turn on")
+        #expect(rig.app.settings.alertsOnMac)
+    }
+
+    /// The window shows the iPhone's Today: the next meeting, then the rest.
+    @Test func theWindowShowsTodayAndTurnsAnAlertOff() async throws {
+        let rig = Rig(titles: ["Fictional"], startsIn: 900)
+        await rig.app.check()
+        let today = MacScreen(TodayPage(coordinator: rig.app), size: CGSize(width: 860, height: 600))
+        #expect(await today.shows("Fictional"))
+        #expect(await today.shows("Remaining today"))
+        #expect(await today.shows("Nothing else today."))
+        await today.press("Alert for Fictional")
+        #expect(await rig.waits { rig.app.outcome?.lines.first?.isAlarmOffByUser == true })
+        #expect(await today.shows("Alert off"))
+        #expect(!today.texts.contains { $0.localizedCaseInsensitiveContains("alarm") && !$0.contains("Schedule Siren") }, "The Mac says alert")
+    }
+
+    @Test func theWindowShowsTheComingDaysAndAMeetingsDetails() async throws {
+        let rig = Rig(titles: ["Fictional"], startsIn: 2 * 24 * 3600)
+        await rig.app.check()
+        let upcoming = MacScreen(UpcomingPage(coordinator: rig.app), size: CGSize(width: 860, height: 600))
+        #expect(await upcoming.shows("1 alert in the next 7 days"))
+        #expect(await upcoming.shows("Fictional"))
+        #expect(await upcoming.shows("Alerts you at"), "The details of the first meeting are open")
+        #expect(!upcoming.texts.contains { $0.contains("will ring") || $0.contains("Alarm ") })
+        await upcoming.press("Show an alert")
+        #expect(await rig.waits { rig.app.outcome?.lines.first?.isAlarmOffByUser == true })
+        #expect(await upcoming.shows("No alerts in the next 7 days"))
+    }
+
+    @Test func aMeetingCanHaveItsOwnAlertTime() async throws {
+        let rig = Rig(titles: ["Fictional"], startsIn: 7200)
+        await rig.app.check()
+        let id = try #require(rig.app.outcome?.lines.first?.id)
+        await rig.app.setLeadTime(minutes: 30, for: id)
+        let line = try #require(rig.app.outcome?.lines.first)
+        #expect(line.leadOverride?.minutes == 30 && line.isVerified)
+        #expect(line.plannedAlarmDate == line.startDate - 1800)
+        await rig.app.setLeadTime(minutes: nil, for: id)
+        #expect(rig.app.outcome?.lines.first?.leadOverride == nil)
+    }
+
+    @Test func theWindowSaysWhyNothingIsListed() async {
+        let refused = Rig(permissions: MacPermissions(status: { .denied }))
+        await refused.app.check()
+        let empty = Rig(titles: [])
+        await empty.app.check()
+        for (app, text) in [(refused.app, "can't see your calendar"), (empty.app, "No meetings")] {
+            #expect(await MacScreen(TodayPage(coordinator: app)).shows(text))
+            #expect(await MacScreen(UpcomingPage(coordinator: app)).shows(text))
+        }
+    }
+
+    @Test func theMenuOpensTheWindow() async {
+        let rig = Rig(startsIn: 900)
+        await rig.app.check()
+        await MacScreen(MenuView(coordinator: rig.app)).press("All meetings")
+        #expect(rig.app.windowRequests == 1)
+    }
+
+    @Test func theWholeWindowRenders() async throws {
+        let rig = Rig(calendar: DemoCalendar())
+        await rig.app.check()
+        for (page, name, text) in [(MainView.Page.today, "today", "Remaining today"), (.upcoming, "upcoming", "Roadmap")] {
+            let screen = MacScreen(MainView(coordinator: rig.app, page: page), size: CGSize(width: 980, height: 660))
+            #expect(await screen.shows(text))
+            try screen.save("window-\(name)-light")
+            try screen.save("window-\(name)-dark", dark: true)
+        }
+        let line = try #require(rig.app.outcome?.lines.first { $0.title == "Roadmap" })
+        let details = MacScreen(MeetingDetailsList(line: line, now: rig.app.now, coordinator: rig.app).background(Theme.page), size: CGSize(width: 440, height: 460))
+        #expect(await details.shows("Alert for this meeting"))
+        try details.save("window-details-light")
+    }
+
+    @Test func theMenuAsksForWhatIsMissing() async {
+        let refused = Rig(permissions: MacPermissions(status: { .denied }, ask: { false }))
+        var opened = 0
+        refused.app.openCalendarPrivacy = { opened += 1 }
+        await refused.app.check()
+        let menu = MacScreen(MenuView(coordinator: refused.app))
+        #expect(await menu.shows("can't see your calendar"))
+        await menu.press("Allow")
+        #expect(opened == 1)
+        let new = Rig { $0.onboardingCompleted = false }
+        #expect(await MacScreen(MenuView(coordinator: new.app)).shows("Finish setting up"))
+        let away = Rig(startsIn: 900) { $0.skippedAlerts = [Date(), Date()] }
+        await away.app.check()
+        #expect(await MacScreen(MenuView(coordinator: away.app)).shows("2 alerts stayed silent today"))
+    }
+
+    @Test func theMenuBarLabelShowsTheState() async {
+        for (configure, calendar) in [({ _ in }, true), ({ $0.alarmsPaused = true }, true), ({ _ in }, false)] as [((SettingsStore) -> Void, Bool)] {
+            let rig = Rig(permissions: MacPermissions(status: { calendar ? .fullAccess : .denied }), startsIn: 900, configure: configure)
+            await rig.app.check()
+            let image = ImageRenderer(content: MenuBarLabel(coordinator: rig.app)).nsImage
+            #expect((image?.size.width ?? 0) > 10)
+        }
+    }
+
+    @Test func settingsAreSavedAsTheyChange() async {
+        let rig = Rig(startsIn: 900)
+        let general = MacScreen(GeneralSettings(coordinator: rig.app).formStyle(.grouped))
+        await general.press("Show alerts on this Mac")
+        #expect(!rig.app.settings.alertsOnMac)
+        #expect(await general.shows("Privacy policy"))
+        await general.press("Remove shortcut")
+        #expect(rig.app.settings.joinShortcut == nil)
+        let alerts = MacScreen(AlertSettings(coordinator: rig.app).formStyle(.grouped))
+        await alerts.press("Use each event's own alert times")
+        #expect(rig.app.settings.usesEventAlerts)
+        await alerts.press("Show meeting titles in alerts and widgets")
+        #expect(!rig.app.settings.snapshotShowsTitles)
+    }
+
+    @Test func meetingChoicesAreSavedAsTheyChange() async {
+        let rig = Rig(startsIn: 900) { $0.excludedKeywords = ["lunch"]; $0.selectedCalendarIDs = [] }
+        let screen = MacScreen(MeetingSettings(coordinator: rig.app).formStyle(.grouped))
+        #expect(await screen.shows("No calendars selected"))
+        await screen.press("Remove lunch")
+        #expect(rig.app.settings.excludedKeywords.isEmpty)
+        await screen.press("Only meetings with other people")
+        #expect(rig.app.settings.requiresOtherAttendees)
+        await screen.press("Alert for all calendars")
+        #expect(rig.app.settings.selectedCalendarIDs == nil)
+        let hours = MacScreen(Hours(app: rig.app))
+        await hours.press("Only during these hours")
+        #expect(rig.app.settings.workingHours?.weekdays == [2, 3, 4, 5, 6])
+        #expect(await hours.shows("Days"))
+        #expect(WorkingHoursPage.summary(rig.app.settings.workingHours) != "Any time")
+    }
+
+    @Test func statusSaysWhetherAlertsWork() async {
+        let rig = Rig(startsIn: 900)
+        let screen = MacScreen(StatusSettings(coordinator: rig.app).formStyle(.grouped))
+        #expect(await screen.shows("Not checked yet"))
+        await screen.press("Check now")
+        #expect(await screen.shows("Ready"))
+        await rig.app.setPaused(true)
+        #expect(await screen.shows("Paused"))
+        let refused = Rig(permissions: MacPermissions(status: { .denied }))
+        await refused.app.check()
+        #expect(await MacScreen(StatusSettings(coordinator: refused.app).formStyle(.grouped)).shows("Problems"))
+        #expect(await MacScreen(MacSettingsView(coordinator: rig.app)).shows("Show alerts on this Mac"))
+    }
+
+    @Test func setupLeadsFromWelcomeToAlerts() async {
+        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { true })) { $0.onboardingCompleted = false }
+        let screen = MacScreen(SetupView(coordinator: rig.app))
+        await screen.press("Get started")
+        await screen.press("Allow calendar access")
+        #expect(await screen.shows("Your alerts"))
+        var loginItem: Bool?
+        rig.app.changeLoginItem = { loginItem = $0; return true }
+        await screen.press("Turn on alerts")
+        #expect(await rig.waits { !rig.app.needsSetup && rig.app.outcome != nil })
+        #expect(loginItem == true)
+    }
+
+    @Test func theAlertIsAnsweredWithItsButtons() async throws {
+        let rig = Rig()
+        await rig.app.check()
+        #expect(await rig.waits { !rig.app.alerts.isEmpty })
+        let alert = MacScreen(AlertView(coordinator: rig.app), size: CGSize(width: 1400, height: 900))
+        #expect(await alert.shows("Fictional"))
+        try await Task.sleep(for: .milliseconds(800)) // ignores input at first
+        await alert.press("Snooze 5 minutes")
+        #expect(await rig.waits { rig.app.alerts.isEmpty })
+    }
+
+    @Test func joinOpensTheLinkOfTheMeetingNearestToNow() async throws {
+        let rig = Rig()
+        var opened: [URL] = []
+        rig.app.openLink = { opened.append($0) }
+        #expect(!rig.app.joinNext(), "Nothing is known before the first check")
+        await rig.app.check()
+        #expect(rig.app.joinNext())
+        #expect(await rig.waits { !rig.app.alerts.isEmpty })
+        #expect(rig.app.joinNext(), "Joins from the alert and closes it")
+        #expect(await rig.waits { rig.app.alerts.isEmpty })
+        #expect(opened.map(\.host) == ["zoom.us", "zoom.us"])
+    }
+
+    @Test func theNotificationAnswersTheAlertToo() async throws {
+        for action in [AlertNotifications.Action.snooze, .join] {
+            let rig = Rig()
+            var opened = 0
+            rig.app.openLink = { _ in opened += 1 }
+            await rig.app.check()
+            #expect(await rig.waits { !rig.app.alerts.isEmpty })
+            let id = try #require(rig.app.alerts.first).id
+            rig.app.notificationAnswered(.open, alertID: id)
+            rig.app.notificationAnswered(action, alertID: "another alert")
+            #expect(!rig.app.alerts.isEmpty && opened == 0)
+            rig.app.notificationAnswered(action, alertID: id)
+            #expect(await rig.waits { rig.app.alerts.isEmpty })
+            #expect(opened == (action == .join ? 1 : 0))
+        }
+    }
+
+    @Test func theTestAlertRings() async {
+        let rig = Rig(startsIn: 900)
+        await rig.app.check()
+        rig.app.sendTestAlert()
+        #expect(await rig.waits { rig.app.alerts.first?.meetings.first?.title == "Test alert" })
+    }
+
+    @Test func aRefusedLoginItemIsExplained() async {
+        let rig = Rig(startsIn: 900)
+        rig.app.changeLoginItem = { _ in false }
+        let screen = MacScreen(GeneralSettings(coordinator: rig.app).formStyle(.grouped))
+        await screen.press("Open at login")
+        #expect(await screen.shows("macOS didn't change the login setting"))
+        #expect(!rig.app.opensAtLogin)
+    }
+
+    @Test func singleCalendarsCanBeChosen() async {
+        let rig = Rig(startsIn: 900) { $0.selectedCalendarIDs = ["work"] }
+        let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional", meetingCount: 1),
+                       CalendarService.CalendarChoice(id: "home", title: "Home", sourceName: "Fictional", meetingCount: 2)]
+        let screen = MacScreen(MeetingSettings(coordinator: rig.app, choices: choices).formStyle(.grouped))
+        await screen.press("Home — Fictional, 2 meetings in the next 7 days")
+        #expect(rig.app.settings.selectedCalendarIDs == ["work", "home"])
+        await screen.press("Work — Fictional, 1 meeting in the next 7 days")
+        #expect(rig.app.settings.selectedCalendarIDs == ["home"])
+    }
+
+    @Test func aCustomAlertTimeIsChecked() async {
+        for (text, expected, message) in [("25", 25, nil), ("soon", nil, "whole number"), ("9999", nil, "Enter 0")] as [(String, Int?, String?)] {
+            var minutes: Int?
+            let picker = LeadTimePicker(
+                title: "Alert time", minutes: Binding(get: { minutes }, set: { minutes = $0 }), isCustom: true, customText: text)
+            let screen = MacScreen(Form { picker }.formStyle(.grouped))
+            await screen.press("Apply custom lead")
+            #expect(minutes == expected)
+            if let message { #expect(await screen.shows(message)) }
+        }
+    }
+
+    @Test func demoMeetingsAreFictionalAndAroundNow() throws {
+        let meetings = try DemoCalendar().fetchOccurrences(from: Date() - 3600, to: Date() + 7200, calendarIDs: nil)
+        #expect(meetings.map(\.title) == ["Morning Sync", "Design Review", "Lunch", "1:1 with Alex"])
+    }
+
+    @Test func shortcutsAnswerOrSayWhySetupIsMissing() async {
+        #expect(MacCoordinator.shared.needsSetup, "The test bundle has settings of its own")
+        await #expect(throws: ShortcutError.self) { _ = try await NextMeetingIntent().perform() }
+        await #expect(throws: ShortcutError.self) { _ = try await JoinNextMeetingIntent().perform() }
+        await #expect(throws: ShortcutError.self) { _ = try await PauseAlertsIntent().perform() }
+        await #expect(throws: ShortcutError.self) { _ = try await ResumeAlertsIntent().perform() }
+        #expect(MacShortcuts.appShortcuts.count == 4)
+    }
+
+    @Test func leadTimesAreNamed() {
+        #expect([0, 1, 10].map(LeadTimeText.label) == ["At start", "1 minute before", "10 minutes before"])
+        #expect(Set(AlarmSound.choices.map(\.name)).count == 4)
+    }
+}

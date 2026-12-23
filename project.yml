@@ -1,0 +1,412 @@
+name: MeetingAlarm
+options:
+  bundleIdPrefix: com.0xh4ck32.schedulesiren
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.3"
+  minimumXcodeGenVersion: "2.38.0"
+packages:
+  MeetingAlarmCore:
+    path: MeetingAlarmCore
+settings:
+  base:
+    # One version and one build number for the iPhone, Watch and Mac apps and
+    # their widgets. The build number only goes up, also when the version
+    # changes: the Mac App Store never takes a number twice. Raise it with
+    # `bundle exec fastlane bump`, also when widgets are added or removed,
+    # because iOS can keep the old widget list while it stays the same.
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "22"
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    WATCHOS_DEPLOYMENT_TARGET: "26.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEVELOPMENT_TEAM: QRXQF4FX63
+    CODE_SIGN_IDENTITY: "Apple Development"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MeetingAlarm:
+    type: application
+    platform: iOS
+    sources:
+      - path: MeetingAlarm
+      - path: Shared
+    info:
+      path: MeetingAlarm/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads your calendar events on this device so it can schedule real alarms for your meetings. Your calendar data never leaves your devices."
+        NSAlarmKitUsageDescription: "Schedule Siren sets system alarms that sound when your meetings start, even when your device is locked or on silent."
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.0xh4ck32.schedulesiren.refresh
+        # Without it iOS refuses every background refresh request.
+        UIBackgroundModes:
+          - fetch
+        # Only hashes, no encryption, so App Store Connect need not ask.
+        ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        # Join on the Watch continues on the iPhone.
+        NSUserActivityTypes:
+          - com.0xh4ck32.schedulesiren.join
+        CFBundleURLTypes:
+          - CFBundleURLName: com.0xh4ck32.schedulesiren
+            CFBundleURLSchemes:
+              - schedulesiren
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # See deviceName in Shared/Wording.swift.
+        MADeviceName: iPhone
+        MADeviceName~ipad: iPad
+        # iPad apps resize with their window, so every direction is needed.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: MeetingAlarm/MeetingAlarm.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: MeetingAlarmCore
+      - target: MeetingAlarmWidget
+      - target: MeetingAlarmWatch
+  MeetingAlarmWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MeetingAlarmWidget
+      - path: Shared
+    info:
+      path: MeetingAlarmWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: MeetingAlarmWidget/MeetingAlarmWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.widget
+    dependencies:
+      - package: MeetingAlarmCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+  MeetingAlarmWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: MeetingAlarmWatch
+      - path: Shared/ShowcaseMeetings.swift
+      - path: Shared/Theme.swift
+      - path: Shared/Wording.swift
+      - path: MeetingAlarmWidget/SnapshotReading.swift
+    info:
+      path: MeetingAlarmWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.0xh4ck32.schedulesiren
+        NSUserActivityTypes:
+          - com.0xh4ck32.schedulesiren.join
+    entitlements:
+      path: MeetingAlarmWatch/MeetingAlarmWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: MeetingAlarmCore
+      - target: MeetingAlarmWatchWidget
+  MeetingAlarmWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: MeetingAlarmWatchWidget
+      - path: Shared/Theme.swift
+      - path: Shared/Wording.swift
+      - path: MeetingAlarmWidget/SnapshotReading.swift
+      - path: MeetingAlarmWidget/LockScreenMeetingWidget.swift
+    info:
+      path: MeetingAlarmWatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: MeetingAlarmWatchWidget/MeetingAlarmWatchWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.watchkitapp.widget
+    dependencies:
+      - package: MeetingAlarmCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+  # The Mac menu bar app (PRD 13.2). No network entitlement on purpose: MR-10.
+  MeetingAlarmMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: MeetingAlarmMac
+      - path: MeetingAlarm/Sounds
+      - path: Shared/Theme.swift
+      - path: Shared/Wording.swift
+      - path: MeetingAlarm/App/AlarmSound.swift
+      - path: MeetingAlarm/App/SettingsStore.swift
+      - path: MeetingAlarm/PoC/CalendarService.swift
+      - path: MeetingAlarm/PoC/StoreAdapters.swift
+      - path: MeetingAlarm/UI/AlarmStatus.swift
+      - path: MeetingAlarm/UI/LeadTimePicker.swift
+      - path: MeetingAlarm/UI/WorkingHoursPage.swift
+      - path: MeetingAlarm/UI/AgendaRow.swift
+      - path: MeetingAlarm/UI/MeetingDetails.swift
+      - path: MeetingAlarm/UI/Shared.swift
+      - path: MeetingAlarm/UI/UpcomingAgenda.swift
+      - path: MeetingAlarm/UI/WeekStrip.swift
+    info:
+      path: MeetingAlarmMac/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren
+        CFBundleName: Schedule Siren
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSUIElement: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.0xh4ck32.schedulesiren
+            CFBundleURLSchemes:
+              - schedulesiren
+        LSApplicationCategoryType: public.app-category.productivity
+        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads the calendar events on this Mac so it can alert you when your meetings start. Your calendar data never leaves this Mac."
+    entitlements:
+      path: MeetingAlarmMac/MeetingAlarmMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.personal-information.calendars: true
+        com.apple.security.application-groups:
+          - QRXQF4FX63.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren
+        PRODUCT_NAME: Schedule Siren
+        PRODUCT_MODULE_NAME: MeetingAlarmMac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - package: MeetingAlarmCore
+      - target: MeetingAlarmMacWidget
+  # The iPhone's Home Screen widgets, for the Mac's desktop.
+  MeetingAlarmMacWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: MeetingAlarmMacWidget
+      - path: MeetingAlarmWidget/HomeScreenWidgets.swift
+      - path: MeetingAlarmWidget/SnapshotReading.swift
+      - path: Shared/Theme.swift
+      - path: Shared/Wording.swift
+    info:
+      path: MeetingAlarmMacWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Schedule Siren
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: MeetingAlarmMacWidget/MeetingAlarmMacWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - QRXQF4FX63.com.0xh4ck32.schedulesiren
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.widget
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - package: MeetingAlarmCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+  # Compiles the app's files instead of starting the app, which would put a
+  # second bell in the menu bar.
+  MeetingAlarmMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MeetingAlarmMacTests
+      # Tests of code that both apps share.
+      - path: MeetingAlarmTests/ParticipationTests.swift
+      - path: MeetingAlarmTests/CalendarChoiceTests.swift
+      - path: MeetingAlarmTests/CalendarEventTests.swift
+      - path: MeetingAlarmTests/WordingTests.swift
+      - path: MeetingAlarmMac
+        excludes: [MeetingAlarmMacApp.swift, Info.plist, "*.entitlements", Assets.xcassets]
+      - path: MeetingAlarmWidget/HomeScreenWidgets.swift
+      - path: MeetingAlarmWidget/SnapshotReading.swift
+      - path: MeetingAlarm/Sounds
+      - path: Shared/Theme.swift
+      - path: Shared/ShowcaseMeetings.swift
+      - path: Shared/Wording.swift
+      - path: MeetingAlarm/App/AlarmSound.swift
+      - path: MeetingAlarm/App/SettingsStore.swift
+      - path: MeetingAlarm/PoC/CalendarService.swift
+      - path: MeetingAlarm/PoC/StoreAdapters.swift
+      - path: MeetingAlarm/UI/AlarmStatus.swift
+      - path: MeetingAlarm/UI/LeadTimePicker.swift
+      - path: MeetingAlarm/UI/WorkingHoursPage.swift
+      - path: MeetingAlarm/UI/AgendaRow.swift
+      - path: MeetingAlarm/UI/MeetingDetails.swift
+      - path: MeetingAlarm/UI/Shared.swift
+      - path: MeetingAlarm/UI/UpcomingAgenda.swift
+      - path: MeetingAlarm/UI/WeekStrip.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.mac.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - package: MeetingAlarmCore
+  # Starts the real app with fictional meetings; needs a person at the Mac.
+  MeetingAlarmMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: MeetingAlarmMacUITests
+    dependencies:
+      - target: MeetingAlarmMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.mac.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MeetingAlarmMac
+  MeetingAlarmTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MeetingAlarmTests
+      # Widget views are rendered in unit tests; the bundle's @main is not.
+      - path: MeetingAlarmWidget
+        excludes: [MeetingAlarmWidgetBundle.swift, Info.plist, "*.entitlements"]
+      - path: MeetingAlarmWatchWidget/WatchWidgets.swift
+      - path: Shared
+    info:
+      path: MeetingAlarmTests/Info.plist
+      properties:
+        CFBundleDisplayName: MeetingAlarmTests
+    dependencies:
+      - target: MeetingAlarm
+      - package: MeetingAlarmCore
+  MeetingAlarmUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MeetingAlarmUITests
+    dependencies:
+      - target: MeetingAlarm
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MeetingAlarm
+  # Runs inside the Watch app on a simulator; no iPhone is needed.
+  MeetingAlarmWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources:
+      - path: MeetingAlarmWatchTests
+    dependencies:
+      - target: MeetingAlarmWatch
+      - package: MeetingAlarmCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.watchtests
+        GENERATE_INFOPLIST_FILE: YES
+  # Needs the paired iPhone app running: use tools/watchtest.sh.
+  MeetingAlarmWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: MeetingAlarmWatchUITests
+    dependencies:
+      - target: MeetingAlarmWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren.watchuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MeetingAlarmWatch
+schemes:
+  MeetingAlarmMac:
+    build:
+      targets:
+        MeetingAlarmMac: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MeetingAlarmMacTests
+    archive:
+      config: Release
+  # Apart from the unit tests, because it takes over the screen. No automatic
+  # screenshots: they would show whatever else is on the Mac.
+  MeetingAlarmMacUI:
+    build:
+      targets:
+        MeetingAlarmMac: all
+    test:
+      config: Debug
+      captureScreenshotsAutomatically: false
+      targets:
+        - MeetingAlarmMacUITests
+  MeetingAlarmWatch:
+    build:
+      targets:
+        MeetingAlarmWatch: all
+    test:
+      config: Debug
+      targets:
+        - MeetingAlarmWatchTests
+        - MeetingAlarmWatchUITests
+  MeetingAlarm:
+    build:
+      targets:
+        MeetingAlarm: all
+        MeetingAlarmWidget: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - MeetingAlarmTests
+        - MeetingAlarmUITests
+    profile:
+      config: Release
+    archive:
+      config: Release

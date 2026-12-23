@@ -1,0 +1,341 @@
+import EventKit
+import MeetingAlarmCore
+import SwiftUI
+import Testing
+import UserNotifications
+@testable import MeetingAlarm
+
+/// Every iPhone screen in its states, drawn and pressed inside the test app.
+/// Meetings are fictional. One at a time: the screens share the coordinator.
+@Suite(.serialized) @MainActor
+final class ScreenTests {
+    private let app = AppCoordinator.shared
+    private let now = Date()
+
+    init() { reset() }
+
+    private func reset() {
+        for key in SettingsStore.allKeys { UserDefaults.standard.removeObject(forKey: key) }
+        app.settings.onboardingCompleted = true
+        app.outcome = nil
+        app.deliveryIssues = []
+        app.joinChoices = []
+        app.ringing = []
+        app.calendarAccessGranted = true
+        app.alarmAuthorized = true
+    }
+
+    private func line(
+        _ title: String, _ hours: Double, _ decision: EligibilityDecision = .eligible, planned: Bool = true, verified: Bool = true,
+        off: Bool = false, lead: Double = 0, link: Bool = false, fallback: Bool = false, paused: Bool = false, snoozed: Bool = false, dates: Int = 0
+    ) -> AgendaLine {
+        let start = now.addingTimeInterval(hours * 3600)
+        let ring = start.addingTimeInterval(-lead * 60)
+        return AgendaLine(
+            id: title, title: title, startDate: start, decision: decision, plannedAlarmDate: planned ? ring : nil,
+            isFallbackToStart: fallback, isVerified: verified, isAlarmOffByUser: off,
+            verifiedAlarmDates: (0..<dates).map { ring.addingTimeInterval(Double($0) * 300) },
+            joinLink: link ? MeetingLinkDetector.link(eventURL: "https://zoom.us/j/5550100123", location: nil, notes: nil) : nil,
+            endDate: start.addingTimeInterval(3600), isSilencedByPause: paused,
+            snoozedUntil: snoozed ? now.addingTimeInterval(300) : nil)
+    }
+
+    private var everyKind: [AgendaLine] {
+        [line("Started", -0.2, link: true), line("Next", 0.4, link: true), line("Early", 0.8, lead: 10), line("Off", 0.9, planned: false, verified: false, off: true),
+         line("Gap", 1, planned: false, verified: false), line("Planned", 1.1, verified: false), line("Declined", 1.2, .excluded(.declinedInvitation), planned: false, verified: false),
+         line("All day", 1.3, .excluded(.allDay), planned: false, verified: false), line("Late", 1.4, fallback: true), line("Later", 50, dates: 2)]
+    }
+
+    private func outcome(
+        _ lines: [AgendaLine] = [], health: SnapshotHealth = .healthy, missing: Int = 0, failures: [String] = [], wasRead: Bool = true
+    ) -> ReconciliationOutcome {
+        ReconciliationOutcome(
+            lines: lines, unscheduledOccurrenceIDs: [], lastCalendarReadAt: wasRead ? now : nil, lastReconciliationAt: wasRead ? now : nil,
+            verifiedAlarmCount: lines.filter(\.isVerified).count, unscheduledCount: missing,
+            coverageEnd: now.addingTimeInterval(7 * 86400), health: health, failures: failures)
+    }
+
+    // MARK: A ringing alarm
+
+    @Test func aRingingAlarmOffersEveryAnswer() async throws {
+        app.outcome = outcome([line("Next", 0, link: true), line("Other", 1)])
+        app.ringing = [RingingAlarm(id: UUID(), memberIDs: ["Next"], snoozeMinutes: 5)]
+        let host = try ScreenHost(RingingAlarmView(coordinator: app))
+        for text in ["Next", "Join", "Snooze 5 minutes", "Stop"] { #expect(await host.shows(text), "\(host.labels)") }
+        #expect(!host.labels.contains { $0.contains("Other") })
+        // Without Snooze, and with a meeting that isn't known yet.
+        app.ringing = [RingingAlarm(id: UUID(), memberIDs: ["Gone"], snoozeMinutes: nil)]
+        #expect(await host.shows("Meeting"))
+        #expect(!host.labels.contains { $0.contains("Snooze") || $0 == "Join" })
+        host.close()
+    }
+
+    // MARK: Today and Upcoming
+
+    /// Regression: a countdown inside a ticking timeline kept the app at 75%
+    /// CPU with nobody touching it, although the screen looked and worked right.
+    @Test func screensWithACountdownRestOnceDrawn() async throws {
+        app.outcome = outcome([line("Next", 0.02, link: true)])
+        for (index, screen) in [AnyView(TodayView(coordinator: app)), AnyView(UpcomingView(coordinator: app)),
+                       AnyView(MeetingDetailsSheet(line: line("Next", 0.02), coordinator: app))].enumerated() {
+            let host = try ScreenHost(screen, size: CGSize(width: 402, height: 874))
+            #expect(await host.shows("Next"), "screen \(index): \(host.labels)")
+            try await Task.sleep(for: .seconds(1))
+            let before = Self.cpuTime()
+            try await Task.sleep(for: .seconds(2))
+            #expect(Self.cpuTime() - before < 0.6)
+            host.close()
+        }
+    }
+
+    private static func cpuTime() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return [usage.ru_utime, usage.ru_stime].reduce(0) { $0 + Double($1.tv_sec) + Double($1.tv_usec) / 1e6 }
+    }
+
+    @Test(arguments: [false, true]) func todayAndUpcomingShowEveryKindOfMeeting(isRegular: Bool) async throws {
+        app.outcome = outcome(everyKind, missing: 1)
+        let today = try ScreenHost(TodayView(coordinator: app), isRegular: isRegular)
+        #expect(await today.shows("Next"))
+        today.close()
+        let upcoming = try ScreenHost(UpcomingView(coordinator: app), isRegular: isRegular)
+        #expect(await upcoming.shows("Later"))
+        #expect(await upcoming.shows("1 alarm not set"))
+        upcoming.close()
+    }
+
+    @Test func largeTextKeepsTheWholeTitle() async throws {
+        app.outcome = outcome(everyKind)
+        let screen = try ScreenHost(UpcomingView(coordinator: app).environment(\.dynamicTypeSize, .accessibility3), size: CGSize(width: 402, height: 6000))
+        defer { screen.close() }
+        #expect(await screen.shows("Declined"))
+    }
+
+    @Test func emptyScreensOnlySayNoMeetingsAfterReadingTheCalendar() async throws {
+        let cases: [(ReconciliationOutcome?, String)] = [
+            (nil, "Refresh to load your meetings."), (outcome(), "No meetings in the next 7 days."),
+            (outcome(failures: ["Fictional failure"], wasRead: false), "Fictional failure"),
+            (outcome(wasRead: false), "couldn't be loaded"),
+        ]
+        for (result, text) in cases {
+            app.outcome = result
+            let screen = try ScreenHost(UpcomingView(coordinator: app))
+            #expect(await screen.shows(text))
+            screen.close()
+        }
+        app.outcome = nil
+        let today = try ScreenHost(TodayView(coordinator: app))
+        #expect(await today.shows("Refresh to load your agenda."))
+        app.outcome = outcome()
+        #expect(await today.shows("No meetings left today"))
+        today.close()
+    }
+
+    @Test func aPauseAndMissingPermissionsComeFirst() async throws {
+        await app.setPaused(true, until: now.addingTimeInterval(3600))
+        app.calendarAccessGranted = false
+        app.alarmAuthorized = false
+        let screen = try ScreenHost(UpcomingView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Alarms paused until"))
+        #expect(await screen.shows("Permissions needed"))
+        await screen.tap("Resume alarms")
+        #expect(!app.settings.alarmsPaused && app.settings.pausedUntil == nil)
+        await app.setPaused(true)
+        #expect(await screen.shows("No meeting will ring until you resume."))
+        await app.setPaused(false)
+    }
+
+    @Test func whatCouldNotBeRepairedIsShownWithAWayToTryAgain() async throws {
+        app.outcome = outcome([line("Next", 1)], health: .needsAttention, failures: ["1 alarm couldn't be set."])
+        for screen in [AnyView(TodayView(coordinator: app)), AnyView(UpcomingView(coordinator: app))] {
+            let host = try ScreenHost(screen)
+            #expect(await host.shows("1 alarm couldn't be set."))
+            #expect(await host.shows("Try again"))
+            host.close()
+        }
+        app.outcome = outcome(failures: ["Fictional failure"], wasRead: false)
+        let today = try ScreenHost(TodayView(coordinator: app))
+        #expect(await today.shows("Your meetings couldn't be loaded."))
+        today.close()
+    }
+
+    @Test func notificationsAreOfferedUntilAnswered() async throws {
+        app.outcome = outcome([line("Next", 1)])
+        app.warningPermission = .notDetermined
+        defer { app.warningPermission = .authorized }
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Turn on notifications"))
+        await screen.tap("Not now")
+        #expect(app.settings.declinedWarnings)
+        for _ in 0..<40 where screen.labels.contains("Turn on notifications") { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!screen.labels.contains("Turn on notifications"))
+        for (permission, text) in [(UNAuthorizationStatus.notDetermined, "Grant"), (.denied, "Open Settings")] {
+            app.warningPermission = permission
+            let settings = try ScreenHost(SettingsView(coordinator: app), size: CGSize(width: 402, height: 4000))
+            #expect(await settings.shows(text))
+            settings.close()
+        }
+    }
+
+    // MARK: Details and status
+
+    @Test func detailsExplainEveryKindOfMeeting() async throws {
+        let cases: [(AgendaLine, String)] = [
+            (line("Next", 1, link: true), "Alarm rings at"), (line("Two", 1, dates: 2), "Then at"),
+            (line("Late", 1, fallback: true), "usual earlier time"), (line("Planned", 1, verified: false), "Planned for"),
+            (line("Off", 1, planned: false, verified: false, off: true), "Ring an alarm"), (line("Started", -0.2), "has started"),
+            (line("Snoozed", -0.01, snoozed: true), "rings again at"), (line("Paused", 1, paused: true), "Resume them"),
+            (line("Declined", 1, .excluded(.declinedInvitation), planned: false, verified: false), "No alarm will ring"),
+            (line("All day", 1, .excluded(.allDay), planned: false, verified: false), "all day"),
+        ]
+        for (line, text) in cases {
+            app.outcome = outcome([line])
+            let screen = try ScreenHost(MeetingDetailsSheet(line: line, coordinator: app))
+            #expect(await screen.shows(text), "\(line.title)")
+            screen.close()
+        }
+    }
+
+    @Test func alarmStatusListsEachProblemOnce() async throws {
+        let states: [(SnapshotHealth, String)] = [(.healthy, "Healthy"), (.stale, "May be out of date"), (.needsAttention, "Needs attention"), (.paused, "Paused")]
+        for (health, text) in states {
+            app.outcome = outcome(health: health, failures: ["Fictional problem"])
+            app.deliveryIssues = ["Fictional problem"]
+            let screen = try ScreenHost(SyncHealthView(coordinator: app))
+            #expect(await screen.shows(text))
+            #expect(screen.labels.filter { $0.contains("Fictional problem") }.count == 1)
+            screen.close()
+        }
+        app.outcome = nil
+        app.deliveryIssues = []
+        let screen = try ScreenHost(SyncHealthView(coordinator: app))
+        #expect(await screen.shows("Not checked yet"))
+        screen.close()
+    }
+
+    // MARK: Settings
+
+    @Test func settingsShowAndChangeWhatIsSaved() async throws {
+        app.settings.extraLeadMinutes = [5]
+        app.outcome = outcome(everyKind, health: .needsAttention, missing: 2)
+        let screen = try ScreenHost(SettingsView(coordinator: app), size: CGSize(width: 402, height: 4000))
+        defer { screen.close() }
+        #expect(await screen.shows("Third alarm"))
+        await screen.tap("Only meetings with other people")
+        #expect(app.settings.requiresOtherAttendees)
+        await screen.tap("Include tentative and unanswered")
+        #expect(!app.settings.includesTentativeAndUnanswered)
+        await screen.tap("Show meeting titles in widgets")
+        #expect(!app.settings.snapshotShowsTitles)
+        #expect(await screen.shows("Privacy policy"))
+    }
+
+    /// The Apple Watch gets the next two days of meetings, so the iPhone must
+    /// not claim that they stay on it.
+    @Test func privacyTextsAllowForTheWatch() async throws {
+        let permission = try #require(Bundle.main.object(forInfoDictionaryKey: "NSCalendarsFullAccessUsageDescription") as? String)
+        #expect(permission.contains("never leaves your devices"))
+        let screen = try ScreenHost(OnboardingView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Everything stays on your devices."))
+    }
+
+    @Test func soundsCalendarsAndHoursHaveTheirPages() async throws {
+        let sounds = try ScreenHost(NavigationStack { SoundSettingsPage(coordinator: app) })
+        for sound in [AlarmSound.chime, .system] {
+            await sounds.tap(sound.name)
+            #expect(app.settings.sound == sound)
+        }
+        sounds.close()
+        let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional"),
+                       CalendarService.CalendarChoice(id: "home", title: "Home", sourceName: "Fictional")]
+        app.settings.calendarLeadMinutes = ["work": 10]
+        let calendars = try ScreenHost(NavigationStack { CalendarLeadPage(coordinator: app, choices: choices) })
+        #expect(await calendars.shows("Home"))
+        calendars.close()
+        let hours = try ScreenHost(NavigationStack { WorkingHoursPage(hours: app.setting(\.workingHours)) })
+        await hours.tap("Only during these hours")
+        #expect(app.settings.workingHours?.weekdays == [2, 3, 4, 5, 6])
+        hours.close()
+    }
+
+    @Test func coverageSummaryNamesTheState() {
+        #expect(CoverageSummary(outcome: nil).title == "Not checked yet")
+        #expect(CoverageSummary(outcome: outcome([line("A", 1)])).title == "1 alarm set")
+        #expect(CoverageSummary(outcome: outcome(health: .paused)).title == "Alarms paused")
+        #expect(CoverageSummary(outcome: outcome(health: .stale)).title == "May be out of date")
+        #expect(CoverageSummary(outcome: outcome(health: .needsAttention, missing: 2)).detail.hasPrefix("2 alarms not set"))
+    }
+
+    // MARK: First run
+
+    @Test func setupWorksWithoutAnyPermission() async throws {
+        app.calendarAccessGranted = false
+        app.alarmAuthorized = false
+        let screen = try ScreenHost(OnboardingView(coordinator: app))
+        defer { screen.close() }
+        await screen.tap("Get started")
+        await screen.tap("Not now")
+        #expect(await screen.shows("Hard to miss"))
+        await screen.tap("Not now")
+        #expect(await screen.shows("When should it ring?"))
+        await screen.tap("Continue")
+        #expect(await screen.shows("Setup isn't finished"))
+    }
+
+    @Test func setupWithPermissionsShowsCalendarsAndAPreview() async throws {
+        try DemoDataSeeder.seed()
+        let screen = try ScreenHost(OnboardingView(coordinator: app))
+        defer { screen.close() }
+        await screen.tap("Get started")
+        await screen.tap("Continue")
+        #expect(await screen.shows("Which calendars ring?"))
+        await screen.tap("Use all calendars")
+        app.alarmAuthorized = true
+        await screen.tap("Continue")
+        #expect(await screen.shows("When should it ring?"))
+        app.calendarAccessGranted = true
+        await screen.tap("Continue")
+        #expect(await screen.shows("Your next 7 days"))
+        #expect(await screen.shows("Fictional Standup"))
+    }
+
+    // MARK: Shortcuts, Watch and alarm buttons
+
+    @Test func shortcutsCheckPauseAndResume() async throws {
+        try DemoDataSeeder.seed()
+        app.refreshAuthorizationStates()
+        _ = try? await SyncAlarmsIntent().perform()
+        _ = try? await NextMeetingIntent().perform()
+        let pause = PauseAlarmsIntent()
+        pause.duration = Measurement(value: 1, unit: .hours)
+        _ = try? await pause.perform()
+        #expect(app.settings.pausedUntil != nil)
+        pause.duration = nil
+        _ = try? await pause.perform()
+        #expect(app.settings.alarmsPaused)
+        _ = try? await ResumeAlarmsIntent().perform()
+        #expect(!app.settings.alarmsPaused)
+        #expect(MeetingAlarmShortcuts.appShortcuts.count == 4)
+    }
+
+    @Test func theWatchGetsAnAnswerToEveryRequest() async throws {
+        #expect(await app.answer(nil).result == .failed)
+        for request in [WatchRequest.refresh, .pause(until: nil), .resume, .setAlarm(id: "gone", enabled: false), .setAlarm(id: "gone", enabled: true)] {
+            #expect(await app.answer(request).state.needsSetup == false)
+        }
+        #expect(await app.answer(.join(id: "gone")).result == .linkGone)
+    }
+
+    @Test func aMeetingKeepsItsOwnAlarmTime() async {
+        await app.setLeadTime(minutes: 10, for: "gone")
+        await app.setLeadTime(minutes: 100_000, for: "gone")
+        #expect(app.deliveryIssues.contains { $0.contains("couldn't be saved") })
+        await app.setLeadTime(minutes: nil, for: "gone")
+        for index in 0..<30 { app.reportIssue("\(index)") }
+        #expect(app.deliveryIssues.count == 20)
+    }
+}

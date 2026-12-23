@@ -1,0 +1,171 @@
+# TestFlight and App Store releases. How to use it: docs/RELEASING.md
+require "find"
+require "open3"
+
+opt_out_usage
+skip_docs
+
+ROOT = File.expand_path("..", __dir__)
+PROJECT = File.join(ROOT, "MeetingAlarm.xcodeproj")
+PROJECT_YML = File.join(ROOT, "project.yml")
+# One App Store listing for all platforms.
+APP_ID = "com.0xh4ck32.schedulesiren"
+OUTPUT = File.join(ROOT, "build", "release")
+
+def project_setting(name)
+  File.read(PROJECT_YML)[/^    #{name}: "([^"]+)"$/, 1] || UI.user_error!("#{name} is missing from project.yml")
+end
+
+def version
+  project_setting("MARKETING_VERSION")
+end
+
+def build_number
+  project_setting("CURRENT_PROJECT_VERSION")
+end
+
+# Only for App Store Connect. Signing uses the Apple account in Xcode, so the
+# key needs no more than the App Manager role.
+def connect
+  missing = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].select { |name| ENV[name].to_s.empty? }
+  UI.user_error!("Set #{missing.join(', ')} in fastlane/.env (see docs/RELEASING.md)") unless missing.empty?
+  path = File.expand_path(ENV["ASC_KEY_PATH"])
+  UI.user_error!("There is no key file at #{path}") unless File.exist?(path)
+  app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key_filepath: path)
+end
+
+def ensure_releasable
+  ensure_git_branch(branch: "main")
+  ensure_git_status_clean
+end
+
+def ensure_new_build_number(platform, store_name)
+  latest = latest_testflight_build_number(app_identifier: APP_ID, platform: store_name, initial_build_number: 0).to_i
+  return if build_number.to_i > latest
+  UI.user_error!("#{platform}: build #{latest} is already at Apple. Run `bundle exec fastlane bump`, commit and try again.")
+end
+
+# Every app and widget inside the archive must carry the project's numbers:
+# Apple rejects a widget or Watch app that differs from its app.
+def check_numbers(archive)
+  expected = "#{version} (#{build_number})"
+  plists = Find.find("#{archive}/Products/Applications").grep(%r{\.(app|appex)(/Contents)?/Info\.plist$})
+  UI.user_error!("No app found in #{archive}") if plists.empty?
+  plists.each do |plist|
+    found = %w[CFBundleShortVersionString CFBundleVersion].map do |key|
+      out, status = Open3.capture2("/usr/libexec/PlistBuddy", "-c", "Print :#{key}", plist)
+      status.success? ? out.strip : "none"
+    end
+    name = plist.sub("#{archive}/Products/Applications/", "").sub(%r{(/Contents)?/Info.plist$}, "")
+    UI.user_error!("#{name} is #{found[0]} (#{found[1]}), expected #{expected}") unless "#{found[0]} (#{found[1]})" == expected
+    UI.success("#{name}: #{expected}")
+  end
+end
+
+def build(platform, package:)
+  sh(File.join(ROOT, "tools", "generate_project.sh"))
+  mac = platform == :mac
+  name = mac ? "MeetingAlarmMac" : "MeetingAlarm"
+  archive = File.join(OUTPUT, "#{name}-#{version}-#{build_number}.xcarchive")
+  options = {
+    project: PROJECT,
+    scheme: name,
+    configuration: "Release",
+    archive_path: archive,
+    derived_data_path: File.join(OUTPUT, "DerivedData"),
+    buildlog_path: File.join(OUTPUT, "logs"),
+    output_directory: OUTPUT,
+    output_name: "#{name}-#{version}-#{build_number}"
+  }
+  if package
+    # Lets Xcode create Apple's distribution certificate and profiles.
+    options[:xcargs] = "-allowProvisioningUpdates"
+    options[:export_xcargs] = "-allowProvisioningUpdates"
+    options[:export_options] = {
+      method: "app-store-connect",
+      destination: "export",
+      signingStyle: "automatic",
+      teamID: CredentialsManager::AppfileConfig.try_fetch_value(:team_id),
+      # Otherwise Xcode may pick another build number than project.yml's.
+      manageAppVersionAndBuildNumber: false
+    }
+  else
+    # Unsigned, so it also works before Apple knows the app's IDs.
+    options[:skip_codesigning] = true
+    options[mac ? :skip_package_pkg : :skip_package_ipa] = true
+  end
+  mac ? build_mac_app(**options) : build_ios_app(**options)
+  check_numbers(archive)
+end
+
+# Everything is checked and built before the first upload, so a problem with one
+# app doesn't leave testers with only the other.
+def upload_beta(*platforms)
+  ensure_releasable
+  connect
+  store_names = { ios: "ios", mac: "osx" }
+  platforms.each { |platform| ensure_new_build_number(platform, store_names[platform]) }
+  platforms.each { |platform| build(platform, package: true) }
+  platforms.each do |platform|
+    package = platform == :mac ? { pkg: lane_context[SharedValues::PKG_OUTPUT_PATH] } : { ipa: lane_context[SharedValues::IPA_OUTPUT_PATH] }
+    upload_to_testflight(app_identifier: APP_ID, app_platform: store_names[platform], skip_waiting_for_build_processing: true, **package)
+  end
+end
+
+# Submits a build that testers already have, so nothing is built again.
+def submit(platform, number)
+  UI.user_error!("Say which TestFlight build, for example build:19") if number.to_s.empty?
+  connect
+  UI.user_error!("Stopped") unless UI.confirm("Submit version #{version}, build #{number}, to App Review?")
+  upload_to_app_store(
+    app_identifier: APP_ID,
+    platform: platform == :mac ? "osx" : "ios",
+    app_version: version,
+    build_number: number.to_s,
+    skip_binary_upload: true,
+    # The listing is edited in App Store Connect.
+    skip_metadata: true,
+    skip_screenshots: true,
+    submit_for_review: true,
+    # Once approved, it waits for a person to press Release.
+    automatic_release: false,
+    precheck_include_in_app_purchases: false,
+    force: true
+  )
+end
+
+desc "Raise the build number shared by all apps"
+lane :bump do
+  number = build_number.to_i + 1
+  text = File.read(PROJECT_YML).sub(/^    CURRENT_PROJECT_VERSION: "\d+"$/, "    CURRENT_PROJECT_VERSION: \"#{number}\"")
+  File.write(PROJECT_YML, text)
+  sh(File.join(ROOT, "tools", "generate_project.sh"))
+  UI.success("Build number is now #{number}. Commit project.yml.")
+end
+
+desc "Build the iPhone, Watch and Mac apps for release; uploads nothing"
+lane :check do
+  build(:ios, package: false)
+  build(:mac, package: false)
+end
+
+desc "Upload the iPhone, Watch and Mac apps to TestFlight"
+lane(:beta) { upload_beta(:ios, :mac) }
+
+import "screenshots.rb"
+
+platform :ios do
+  desc "Upload only the iPhone and Watch apps to TestFlight"
+  lane(:beta) { upload_beta(:ios) }
+
+  desc "Submit a TestFlight build to App Review, for example build:19"
+  lane(:release) { |options| submit(:ios, options[:build]) }
+end
+
+platform :mac do
+  desc "Upload only the Mac app to TestFlight"
+  lane(:beta) { upload_beta(:mac) }
+
+  desc "Submit a TestFlight build to App Review, for example build:19"
+  lane(:release) { |options| submit(:mac, options[:build]) }
+end

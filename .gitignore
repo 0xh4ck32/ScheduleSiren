@@ -1,0 +1,36 @@
+# Xcode
+*.xcodeproj
+!default.xcworkspace
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# macOS
+.DS_Store
+
+# Secrets / signing material — never commit
+*.mobileprovision
+*.p12
+*.cer
+Signing/
+
+# fastlane: the App Store Connect key and local output
+*.p8
+fastlane/.env*
+!fastlane/.env.example
+fastlane/report.xml
+fastlane/README.md
+fastlane/test_output/
+fastlane/screenshots/
+vendor/bundle/
+.bundle/
