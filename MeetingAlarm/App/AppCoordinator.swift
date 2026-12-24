@@ -313,6 +313,7 @@ final class AppCoordinator: MeetingChoices {
         } catch {
             settings.testAlarm = nil
             AlarmLog.alarmkit.error("test alarm failed: \(error.localizedDescription, privacy: .public)")
+            FieldReports.send(ProblemReport(.testAlarmNotSet, error: error))
             reportIssue("The test alarm couldn't be set. Please try again.")
         }
     }

@@ -13,6 +13,7 @@ struct MeetingAlarmApp: App {
         // passes -MAUITestReset so every run starts clean. DEBUG-only.
         AppCoordinator.resetTestStateIfNeeded()
         #endif
+        ProblemReporter.start()
         // Remote alarm-delivery test (PoC T2): -MAArmTestAlarm arms the
         // 2-minute test alarm at launch so presentation can be verified
         // on a physical device without manual interaction. Launch-argument

@@ -61,6 +61,7 @@ struct MeetingAlarmMacApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ProblemReporter.start(settings: MacCoordinator.shared.settings)
         MacCoordinator.shared.start()
         // Without a Dock icon the setup window would open behind others.
         if MacCoordinator.shared.needsSetup { NSApp.activate() }

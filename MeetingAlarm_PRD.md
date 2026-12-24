@@ -36,7 +36,7 @@ The app is designed for busy professionals with back-to-back meetings. It is not
 - Home Screen and Lock Screen widgets; manual refresh action where supported.
 - Live Activity/countdown presentation using AlarmKit-compatible widget extension where applicable.
 - One-tap opening of validated online meeting links where available.
-- No accounts, ads, remote backend, AI, remote analytics, or app-controlled networking.
+- No accounts, ads, remote backend, AI, remote analytics, or app-controlled networking, except problem reports (PR-09).
 - Physical-device reliability validation and clear documentation of iOS limitations.
 
 ### Committed platform expansion (after the iPhone MVP)
@@ -184,7 +184,7 @@ Store only the minimum information necessary for alarm ownership, matching, over
 
 | ID | Requirement |
 |---|---|
-| PR-01 | No application-controlled backend, accounts, cloud storage, provider OAuth, advertising, tracking, third-party analytics, or AI. |
+| PR-01 | No application-controlled backend, accounts, cloud storage, provider OAuth, advertising, tracking, third-party analytics, or AI. Problem reports are the one exception: PR-09. |
 | PR-02 | Core scheduler and widgets initiate no external network requests; no dependencies requiring internet access at runtime. iOS calendar-provider sync and user-initiated opening of meeting links are separate OS/third-party operations, not transmission by the app's synchronization engine. |
 | PR-03 | No calendar mutation of any kind. Treat the full EventKit permission as read-only in application code; isolate the reader interface from calendar-write APIs. |
 | PR-04 | Minimize and protect local data, exclude unnecessary sensitive caches from backups, disable CloudKit/iCloud sync for app data, and use a generic/private title option for Lock Screen, widgets and alarms. |
@@ -192,6 +192,7 @@ Store only the minimum information necessary for alarm ownership, matching, over
 | PR-06 | Validate all inputs including offsets, dates, calendar selections, URL schemes/hosts, identifier mappings and serialized state. Do not automatically open arbitrary URLs embedded in an event. Use exact/approved domain matching or deliberately confirm an unfamiliar HTTPS link. |
 | PR-07 | Use least-privilege permissions and review entitlements, privacy manifest, App Store privacy disclosures, required permission purpose strings and dependency licenses. |
 | PR-08 | Reset/deletion operations and permission revocation must fail safely; avoid orphaned alarms or presenting stale private information. |
+| PR-09 | The iPhone, iPad and Mac apps may send crashes, hangs and alarm problems to Sentry, without calendar content and only while "Send problem reports" is on. Widgets and the Watch app send nothing. Added December 24, 2026. |
 
 Do not make marketing claims of zero data collection by Apple or external calendar providers; the app itself does not collect or share calendar content. Calendar providers continue their existing iOS-managed sync. No third-party tracking SDKs are permitted.
 
@@ -332,4 +333,4 @@ Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntim
 | MR-07 | Shortcuts actions: Next meeting, Join next meeting, Pause alarms until. |
 | MR-08 | Sync health in the menu: last calendar read, alerts scheduled, skipped alerts, and calendar or permission problems, using the FR-15 model. |
 | MR-09 | Launch at login and live in the menu bar. Warn in the menu if launch at login is off, and explain in onboarding that a sleeping or unattended Mac does not alert and the iPhone alarm is the backstop. |
-| MR-10 | No calendar writes, no network, no direct Google or Microsoft sign-in, and no app data in iCloud (PR-01 to PR-04). |
+| MR-10 | No calendar writes, no network except problem reports (PR-09), no direct Google or Microsoft sign-in, and no app data in iCloud (PR-01 to PR-04). |

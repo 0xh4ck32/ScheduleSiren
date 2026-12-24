@@ -30,6 +30,9 @@ widgets. Nothing else sets a number.
 4. Copy `fastlane/.env.example` to `fastlane/.env` and fill it in. Git ignores
    the copy.
 
+5. Sign in to Sentry with `sentry auth login` (see [SENTRY.md](SENTRY.md)).
+   `beta` sends each build's symbols there and stops if it can't.
+
 The first upload lets Xcode create the distribution certificate and App Store
 profiles in the Apple developer account.
 
@@ -41,6 +44,7 @@ profiles in the Apple developer account.
 | `bundle exec fastlane bump` | Raises the shared build number |
 | `bundle exec fastlane screenshots` | Takes the App Store screenshots, see [SCREENSHOTS.md](SCREENSHOTS.md). Uploads nothing |
 | `bundle exec fastlane beta` | Builds the iPhone app with its Watch app and the Mac app, then uploads both to TestFlight |
+| `bundle exec fastlane symbols` | Sends the symbols of the current build to Sentry again. `beta` does this itself |
 | `bundle exec fastlane ios beta` | Only the iPhone app with its Watch app |
 | `bundle exec fastlane mac beta` | Only the Mac app |
 | `bundle exec fastlane ios release build:19` | Submits a TestFlight build to App Review, after asking |

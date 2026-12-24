@@ -270,6 +270,10 @@ public actor ReconciliationCoordinator {
     /// Alarms the app sets for something other than a meeting: the test alarm.
     private let otherAlarmIDs: @Sendable () -> Set<String>
     private let clock: @Sendable () -> Date
+    private let report: @Sendable (ProblemReport) -> Void
+    /// Why the last change in this check failed. Most such failures are
+    /// repaired at once, so it is reported only with an alarm that stays wrong.
+    private var lastChangeError: (any Error)?
 
     private let overrideApplicator = OverrideApplicator()
     private let groupBuilder = AlarmGroupBuilder()
@@ -288,7 +292,8 @@ public actor ReconciliationCoordinator {
         snapshots: any SnapshotWriting,
         refresh: any RefreshScheduling,
         otherAlarmIDs: @escaping @Sendable () -> Set<String> = { [] },
-        clock: @escaping @Sendable () -> Date
+        clock: @escaping @Sendable () -> Date,
+        report: @escaping @Sendable (ProblemReport) -> Void = FieldReports.send
     ) {
         self.calendar = calendar
         self.alarms = alarms
@@ -299,6 +304,7 @@ public actor ReconciliationCoordinator {
         self.refresh = refresh
         self.otherAlarmIDs = otherAlarmIDs
         self.clock = clock
+        self.report = report
     }
 
     /// Records a user stop/snooze observed from AlarmKit state (FR-07).
@@ -345,6 +351,7 @@ public actor ReconciliationCoordinator {
             }.map(\.alarmID))
             if stopped.count < vanished.count {
                 AlarmLog.reconcile.error("\(vanished.count - stopped.count, privacy: .public) alarm(s) vanished before they were due")
+                report(ProblemReport(.alarmsVanished, count: vanished.count - stopped.count))
             }
             guard !stopped.isEmpty else { return vanished.count }
             for id in stopped { try recordDismissals(forStoppedAlarm: id, kind: .stopped) }
@@ -352,6 +359,7 @@ public actor ReconciliationCoordinator {
             return vanished.count
         } catch {
             AlarmLog.reconcile.error("recording stopped alarms failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.stopNotSaved, error: error))
             return 0
         }
     }
@@ -431,6 +439,7 @@ public actor ReconciliationCoordinator {
 
     private func performReconcile(config: ReconciliationConfiguration) async -> ReconciliationOutcome {
         let startedAt = Date()
+        lastChangeError = nil
         AlarmLog.reconcile.debug(
             "start: paused=\(config.paused, privacy: .public) calendarFilter=\(config.calendarIDs?.count ?? -1, privacy: .public) horizonDays=\(config.horizonDays, privacy: .public) alarmsPerMeeting=\(config.leads.defaults.count, privacy: .public)"
         )
@@ -457,6 +466,7 @@ public actor ReconciliationCoordinator {
         } catch {
             requestRefreshIfNeeded(paused: config.paused) // retry opportunistically later
             AlarmLog.reconcile.error("abort: calendar read failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.calendarNotRead, error: error))
             return abort(failures: ["We couldn't read your calendar. Please try again."])
         }
         let lastCalendarReadAt = clock()
@@ -477,6 +487,7 @@ public actor ReconciliationCoordinator {
             } catch {
                 requestRefreshIfNeeded(paused: config.paused)
                 AlarmLog.reconcile.error("abort: user preferences read failed: \(error.localizedDescription, privacy: .public)")
+                report(ProblemReport(.choicesNotRead, error: error))
                 return abort(failures: ["We couldn't load your alarm settings. Please try again."])
             }
         }
@@ -488,6 +499,7 @@ public actor ReconciliationCoordinator {
         } catch {
             requestRefreshIfNeeded(paused: config.paused)
             AlarmLog.reconcile.error("abort: alarm state read failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.alarmsNotRead, error: error))
             return abort(failures: ["We couldn't check your alarms. Please try again."])
         }
 
@@ -497,6 +509,7 @@ public actor ReconciliationCoordinator {
         } catch {
             requestRefreshIfNeeded(paused: config.paused)
             AlarmLog.reconcile.error("abort: ownership records read failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.recordsNotRead, error: error))
             return abort(failures: ["We couldn't load your alarm records. Please try again."])
         }
 
@@ -538,6 +551,7 @@ public actor ReconciliationCoordinator {
             } catch {
                 isObservedCurrent = false
                 AlarmLog.reconcile.error("verification read failed: \(error.localizedDescription, privacy: .public)")
+                report(ProblemReport(.alarmsNotRead, error: error))
                 failures.append("We couldn't verify your alarms. Please try again.")
                 break
             }
@@ -549,6 +563,8 @@ public actor ReconciliationCoordinator {
         let verifiedIDs = isObservedCurrent ? Set(observed.keys) : []
         if isObservedCurrent {
             let (toSet, toRemove) = plan.openWork
+            if toSet > 0 { report(ProblemReport(.alarmsNotSet, count: toSet, error: lastChangeError)) }
+            if toRemove > 0 { report(ProblemReport(.alarmsNotRemoved, count: toRemove, error: lastChangeError)) }
             if toSet > 0 { failures.append(toSet == 1 ? "1 alarm couldn't be set." : "\(toSet) alarms couldn't be set.") }
             if toRemove > 0 {
                 failures.append(toRemove == 1
@@ -650,6 +666,7 @@ public actor ReconciliationCoordinator {
             try snapshots.writeSnapshot(snapshot)
         } catch {
             AlarmLog.reconcile.error("snapshot write failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.widgetsNotUpdated, error: error))
             failures.append("We couldn't update your widget's information. Please try again.")
         }
 
@@ -660,6 +677,8 @@ public actor ReconciliationCoordinator {
         AlarmLog.reconcile.info(
             "done: verified=\(verifiedCount, privacy: .public) gaps=\(plan.unscheduled.count, privacy: .public) failures=\(failures.count, privacy: .public) health=\(String(describing: health), privacy: .public) elapsedMs=\(elapsedMillis, privacy: .public)"
         )
+        FieldReports.addStep(
+            "check: verified=\(verifiedCount) gaps=\(plan.unscheduled.count) failures=\(failures.count) health=\(health) elapsedMs=\(elapsedMillis)")
 
         return ReconciliationOutcome(
             lines: lines,
@@ -722,6 +741,7 @@ public actor ReconciliationCoordinator {
             } catch {
                 if alarms.observedCapacityLimit != knownLimit { return }
                 AlarmLog.reconcile.error("action failed: \(error.localizedDescription, privacy: .public)")
+                lastChangeError = error
                 // Idempotent-cleanup recovery (real-device evidence,
                 // device test 2026-12-18): when cancelling fails, re-read
                 // AlarmKit — if an alarm is CONFIRMED GONE (a fired
@@ -787,6 +807,7 @@ public actor ReconciliationCoordinator {
             try ownership.saveOwnership(owned)
         } catch {
             AlarmLog.reconcile.error("ownership checkpoint save failed: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.recordsNotSaved, error: error))
             failures.append("We couldn't save your alarm records. Please try again.")
         }
     }

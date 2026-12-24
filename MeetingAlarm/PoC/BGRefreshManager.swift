@@ -73,6 +73,10 @@ enum BGRefreshManager {
             return nil
         } catch {
             AlarmLog.bg.error("BG refresh submit failed: \(error.localizedDescription, privacy: .public)")
+            // "Unavailable" also means that the user turned background refresh off.
+            if (error as? BGTaskScheduler.Error)?.code != .unavailable {
+                FieldReports.send(ProblemReport(.backgroundRefreshRefused, error: error))
+            }
             // PR-05: the raw NSError stays in the os_log line above — the UI
             // only ever sees a human sentence.
             return "Background refresh couldn't complete. Alarms already set will still ring."

@@ -37,7 +37,7 @@ struct SetupView: View {
         page("Never miss a meeting") {
             point("macwindow", "Hard to miss", "When a meeting is due, an alert with sound covers your screen, even over full-screen apps.")
             point("iphone", "Your iPhone is the backup", "This Mac only alerts while you're using it. When it sleeps or you're away, rely on the alarm on your iPhone.")
-            point("lock.fill", "Private", "Everything stays on this Mac. No account, and nothing is uploaded.")
+            point("lock.fill", "Private", "Your calendar stays on this Mac. No account and no ads.")
         } actions: {
             primary("Get started") { step = .calendar }
         }

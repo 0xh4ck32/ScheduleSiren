@@ -8,6 +8,8 @@
 	<array>
 		<string>QRXQF4FX63.com.0xh4ck32.schedulesiren</string>
 	</array>
+	<key>com.apple.security.network.client</key>
+	<true/>
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
 </dict>

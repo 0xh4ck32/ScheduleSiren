@@ -5,8 +5,8 @@ import os
 /// SANITIZATION RULE (PR-05, enforced in review): log lines carry COUNTS,
 /// opaque identifiers (alarm UUIDs, occurrence keys), durations, and
 /// statuses — never meeting titles, attendee names, locations, or any
-/// user calendar content. Logs never leave the device: no backend, no
-/// analytics, no transmission (PR-01/PR-02). Capture workflows live in
+/// user calendar content. Logs never leave the device. What the
+/// app may send is in `FieldReports`, separate from these (PR-09). Capture workflows live in
 /// docs/TESTING.md (simulator: `simctl spawn ... log stream`; device:
 /// Console/Xcode or `log collect`).
 public enum AlarmLog {

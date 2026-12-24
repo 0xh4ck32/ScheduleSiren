@@ -219,6 +219,8 @@ struct MacScreenTests {
         let general = MacScreen(GeneralSettings(coordinator: rig.app).formStyle(.grouped))
         await general.press("Show alerts on this Mac")
         #expect(!rig.app.settings.alertsOnMac)
+        await general.press("Send problem reports")
+        #expect(!rig.app.settings.sendsProblemReports)
         #expect(await general.shows("Privacy policy"))
         await general.press("Remove shortcut")
         #expect(rig.app.settings.joinShortcut == nil)

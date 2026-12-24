@@ -48,7 +48,7 @@ Key decisions (reversible; recorded here, owner may override):
 - **Read-only calendar discipline (PR-03)**: the app target exposes exactly one
   `CalendarReading` protocol implemented over `EKEventStore`; no EKEvent write
   API is referenced anywhere outside that adapter's type-checked boundary.
-- **No networking**: no URLSession/CFNetwork usage; privacy manifest declares
+- **No networking** (until December 24, 2026; since then problem reports, PR-09): no URLSession/CFNetwork usage; privacy manifest declares
   no tracking; no third-party dependencies at all.
 
 ## Testing infrastructure

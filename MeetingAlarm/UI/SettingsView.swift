@@ -350,7 +350,7 @@ struct SettingsView: View {
 
     // MARK: - Privacy (FR-17, PR-04)
 
-    private var privacySection: some View {
+    @ViewBuilder private var privacySection: some View {
         Section {
             Toggle("Show meeting titles in widgets", isOn: $showsTitles)
                 .tint(Theme.switchOn)
@@ -358,11 +358,23 @@ struct SettingsView: View {
                     coordinator.settings.snapshotShowsTitles = newValue
                     Task { await coordinator.reconcile() }
                 }
-            Link("Privacy policy", destination: privacyPolicyURL)
         } header: {
             Text("Privacy")
         } footer: {
             Text("When off, widgets and snoozed alarms on the Lock Screen never show meeting titles. Inside the app, your agenda is always visible.")
+        }
+        Section {
+            Toggle("Send problem reports", isOn: Binding(
+                get: { coordinator.settings.sendsProblemReports },
+                set: {
+                    coordinator.objectWillChange.send()
+                    coordinator.settings.sendsProblemReports = $0
+                    ProblemReporter.update(isOn: $0)
+                }))
+                .tint(Theme.switchOn)
+            Link("Privacy policy", destination: privacyPolicyURL)
+        } footer: {
+            Text(problemReportsNote)
         }
     }
 

@@ -19,5 +19,7 @@ let deviceName = "Mac"
 let deviceName = Bundle.main.object(forInfoDictionaryKey: "MADeviceName") as? String ?? "iPhone"
 #endif
 
+let problemReportsNote = "Reports help us fix crashes and \(alarmNoun)s that don't go off. They never include your meetings or calendars."
+
 /// Also the address in the App Store listing, which App Review requires in the app too.
 let privacyPolicyURL = URL(string: "https://0xh4ck32.github.io/ScheduleSiren/privacy/")!

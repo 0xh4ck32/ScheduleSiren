@@ -11,6 +11,13 @@ private final class Clock: @unchecked Sendable {
     var now = start.addingTimeInterval(-7200)
 }
 
+private final class SentReports: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reports: [ProblemReport] = []
+    func add(_ report: ProblemReport) { lock.withLock { reports.append(report) } }
+    var all: [ProblemReport] { lock.withLock { reports } }
+}
+
 private struct Rig {
     static let testAlarm = UUID()
     let clock = Clock()
@@ -19,6 +26,7 @@ private struct Rig {
     let ownership = FakeOwnershipStore()
     let overrides = FakeOverrideStore()
     let snapshots = FakeSnapshotWriter()
+    let reports = SentReports()
     let coordinator: ReconciliationCoordinator
 
     init(_ occurrences: [MeetingOccurrence] = [meeting()]) {
@@ -26,7 +34,8 @@ private struct Rig {
         coordinator = ReconciliationCoordinator(
             calendar: calendar, alarms: alarms, permissions: FakePermissions(), ownership: ownership,
             overrides: overrides, snapshots: snapshots, refresh: FakeRefreshScheduler(),
-            otherAlarmIDs: { [Self.testAlarm.uuidString] }, clock: { [clock] in clock.now })
+            otherAlarmIDs: { [Self.testAlarm.uuidString] }, clock: { [clock] in clock.now },
+            report: { [reports] in reports.add($0) })
     }
 
     func run(paused: Bool = false) async -> ReconciliationOutcome {
@@ -207,4 +216,47 @@ private func outcome(_ health: SnapshotHealth = .healthy, checked: Date? = local
     // Nothing is expected to ring, and no checks run, until alarms resume.
     let paused = CheckWarnings(outcome: outcome(.paused), pausedOpenEnded: true, calendar: berlin)
     #expect(paused == CheckWarnings(problem: nil, overdue: .none))
+}
+
+// MARK: - Problem reports (PR-09)
+
+@Test func alarmsThatStayWrongAreReportedWithTheCause() async {
+    let rig = Rig()
+    let leftover = UUID()
+    rig.alarms.seedRegistered(id: leftover, date: start)
+    rig.alarms.cancelFailures = [leftover.uuidString]
+    _ = await rig.run()
+    #expect(rig.reports.all == [ProblemReport(.alarmsNotRemoved, count: 1, error: FakeError.cancel)])
+}
+
+@Test func anAlarmTheSystemDropsIsReported() async {
+    let rig = Rig()
+    rig.alarms.silentlyDropped = .max
+    _ = await rig.run()
+    #expect(rig.reports.all == [ProblemReport(.alarmsNotSet, count: 1)])
+}
+
+@Test func anUnreadableCalendarIsReported() async {
+    let rig = Rig()
+    rig.calendar.fetchError = FakeError.calendarRead
+    _ = await rig.run()
+    #expect(rig.reports.all == [ProblemReport(.calendarNotRead, error: FakeError.calendarRead)])
+}
+
+@Test func goodAndRepairedChecksReportNothing() async {
+    let rig = Rig()
+    let leftover = UUID()
+    rig.alarms.seedRegistered(id: leftover, date: start)
+    rig.alarms.cancelFailuresOnce = [leftover.uuidString]
+    _ = await rig.run()
+    _ = await rig.run()
+    #expect(rig.reports.all.isEmpty)
+}
+
+@Test func aReportNeverQuotesTheError() {
+    let error = NSError(domain: "Fictional", code: 7, userInfo: [NSLocalizedDescriptionKey: "Salary talk with Alex"])
+    let report = ProblemReport(.alarmsNotSet, count: 2, error: error)
+    #expect(report.errorDomain == "Fictional")
+    #expect(report.errorCode == 7)
+    #expect(!String(describing: report).contains("Alex"))
 }

@@ -44,8 +44,8 @@ public enum HistoryEvent: Equatable, Sendable {
 }
 
 /// A short text file of checks, launches and swipes, so that a late check can
-/// be explained afterwards. It stays on the device and holds no calendar
-/// content (PR-05). docs/TESTING.md says how to read it from a phone.
+/// be explained afterwards. The file stays on the device and holds no calendar
+/// content (PR-05); a problem report carries the latest events (`FieldReports`). docs/TESTING.md says how to read it from a phone.
 public final class History: @unchecked Sendable {
     public static let fileName = "history.txt"
 
@@ -59,6 +59,7 @@ public final class History: @unchecked Sendable {
     }
 
     public func add(_ event: HistoryEvent, at date: Date = Date()) {
+        FieldReports.addStep(event.text)
         lock.lock()
         defer { lock.unlock() }
         var lines = read()

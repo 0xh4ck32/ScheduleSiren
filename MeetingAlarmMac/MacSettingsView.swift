@@ -50,7 +50,16 @@ struct GeneralSettings: View {
                 Footer("Works in every app. Opens the video call of the meeting nearest to now.")
             }
             Section {
+                Toggle("Send problem reports", isOn: Binding(
+                    get: { coordinator.settings.sendsProblemReports },
+                    set: {
+                        coordinator.objectWillChange.send()
+                        coordinator.settings.sendsProblemReports = $0
+                        ProblemReporter.update(isOn: $0)
+                    }))
                 Link("Privacy policy", destination: privacyPolicyURL)
+            } footer: {
+                Footer(problemReportsNote)
             }
         }
     }

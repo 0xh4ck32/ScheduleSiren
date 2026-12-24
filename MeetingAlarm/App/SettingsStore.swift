@@ -16,8 +16,15 @@ final class SettingsStore {
         "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID",
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
-        "testAlarm", "lastWarning", "declinedWarnings",
+        "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports",
     ].map { "settings.\($0).v1" }
+
+    /// Crashes and alarm problems go to the developer (PR-09). Each device
+    /// has its own switch.
+    var sendsProblemReports: Bool {
+        get { defaults.object(forKey: "settings.sendsProblemReports.v1") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "settings.sendsProblemReports.v1") }
+    }
 
     /// FR-03 advance notice in minutes (UI validates against LeadTime's
     /// range per FR-19 before writing).

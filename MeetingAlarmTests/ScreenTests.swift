@@ -230,6 +230,8 @@ final class ScreenTests {
         #expect(!app.settings.includesTentativeAndUnanswered)
         await screen.tap("Show meeting titles in widgets")
         #expect(!app.settings.snapshotShowsTitles)
+        await screen.tap("Send problem reports")
+        #expect(!app.settings.sendsProblemReports)
         #expect(await screen.shows("Privacy policy"))
     }
 
@@ -240,7 +242,7 @@ final class ScreenTests {
         #expect(permission.contains("never leaves your devices"))
         let screen = try ScreenHost(OnboardingView(coordinator: app))
         defer { screen.close() }
-        #expect(await screen.shows("Everything stays on your devices."))
+        #expect(await screen.shows("Your calendar stays on your devices."))
     }
 
     @Test func soundsCalendarsAndHoursHaveTheirPages() async throws {

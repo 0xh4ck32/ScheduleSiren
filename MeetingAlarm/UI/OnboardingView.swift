@@ -47,7 +47,7 @@ struct OnboardingView: View {
             Section {
                 point("alarm.fill", "Real alarms", "Meetings ring like your morning alarm, even in Silent mode or a Focus.")
                 point("arrow.triangle.2.circlepath", "Set for you", "Alarms follow your calendar when meetings move or are canceled.")
-                point("lock.fill", "Private", "Everything stays on your devices. No account, and nothing is uploaded.")
+                point("lock.fill", "Private", "Your calendar stays on your devices. No account and no ads.")
             }
         } actions: {
             primary("Get started") { go(.calendarAccess) }

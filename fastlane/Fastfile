@@ -11,6 +11,7 @@ PROJECT_YML = File.join(ROOT, "project.yml")
 # One App Store listing for all platforms.
 APP_ID = "com.0xh4ck32.schedulesiren"
 OUTPUT = File.join(ROOT, "build", "release")
+SENTRY_PROJECT = "softwaredevelopmentio/schedule-siren"
 
 def project_setting(name)
   File.read(PROJECT_YML)[/^    #{name}: "([^"]+)"$/, 1] || UI.user_error!("#{name} is missing from project.yml")
@@ -32,6 +33,21 @@ def connect
   path = File.expand_path(ENV["ASC_KEY_PATH"])
   UI.user_error!("There is no key file at #{path}") unless File.exist?(path)
   app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key_filepath: path)
+end
+
+# Without its symbols, a crash report from a build shows addresses instead of
+# names. Uses the Sentry account that is signed in on this Mac, or
+# SENTRY_AUTH_TOKEN.
+def sentry(*arguments)
+  sh("sentry", *arguments)
+rescue Errno::ENOENT
+  UI.user_error!("Install the Sentry command line tool, see docs/SENTRY.md")
+end
+
+def upload_symbols
+  archives = Dir[File.join(OUTPUT, "*-#{version}-#{build_number}.xcarchive")]
+  UI.user_error!("No archive of build #{build_number} in #{OUTPUT}") if archives.empty?
+  sentry("debug-file", "upload", SENTRY_PROJECT, *archives.map { |archive| File.join(archive, "dSYMs") }, "--wait")
 end
 
 def ensure_releasable
@@ -103,9 +119,12 @@ end
 def upload_beta(*platforms)
   ensure_releasable
   connect
+  # Before the long builds, so a missing sign-in shows up at once.
+  sentry("project", "view", SENTRY_PROJECT)
   store_names = { ios: "ios", mac: "osx" }
   platforms.each { |platform| ensure_new_build_number(platform, store_names[platform]) }
   platforms.each { |platform| build(platform, package: true) }
+  upload_symbols
   platforms.each do |platform|
     package = platform == :mac ? { pkg: lane_context[SharedValues::PKG_OUTPUT_PATH] } : { ipa: lane_context[SharedValues::IPA_OUTPUT_PATH] }
     upload_to_testflight(app_identifier: APP_ID, app_platform: store_names[platform], skip_waiting_for_build_processing: true, **package)
@@ -148,6 +167,9 @@ lane :check do
   build(:ios, package: false)
   build(:mac, package: false)
 end
+
+desc "Send the symbols of the last release build to Sentry again"
+lane(:symbols) { upload_symbols }
 
 desc "Upload the iPhone, Watch and Mac apps to TestFlight"
 lane(:beta) { upload_beta(:ios, :mac) }
