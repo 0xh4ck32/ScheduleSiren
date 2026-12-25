@@ -11,6 +11,7 @@ PARTS=("$@"); [ $# = 0 ] && PARTS=(core iphone watch mac)
 DATA="${DERIVED_DATA:-$PWD/build/coverage}"
 OUT="$DATA/results"
 SIM_UDID=6843A3AF-DE95-470D-A6A6-86F841C552C3
+IPAD_UDID=F3C6866F-FF37-48EB-922B-B14C393AA16B
 mkdir -p "$OUT"
 FAILED=0
 
@@ -61,7 +62,13 @@ sys.exit(percent < 80)' "$(swift test --package-path MeetingAlarmCore --show-cod
       run iphone-ringing env TEST_RUNNER_RING_ALARM=1 xcodebuild test -project MeetingAlarm.xcodeproj -derivedDataPath "$DATA" \
         -enableCodeCoverage YES -quiet "${IPHONE[@]}" -only-testing:MeetingAlarmUITests/RingingInAppUITests \
         -parallel-testing-enabled NO -resultBundlePath "$OUT/iphone-ringing.xcresult"
-      xcrun xcresulttool merge "$OUT/iphone-e2e.xcresult" "$OUT/iphone-ringing.xcresult" --output-path "$OUT/iphone-e2e-all.xcresult" > /dev/null
+      # The iPad has layouts of its own.
+      xcrun simctl boot $IPAD_UDID 2>/dev/null
+      xcrun simctl bootstatus $IPAD_UDID -b > /dev/null
+      xcrun simctl privacy $IPAD_UDID grant calendar com.0xh4ck32.schedulesiren
+      run iphone-ipad tests -scheme MeetingAlarm -destination "platform=iOS Simulator,id=$IPAD_UDID" -parallel-testing-enabled NO \
+        -only-testing:MeetingAlarmUITests/SmokeUITests -only-testing:MeetingAlarmUITests/PauseUITests -resultBundlePath "$OUT/iphone-ipad.xcresult"
+      xcrun xcresulttool merge "$OUT/iphone-e2e.xcresult" "$OUT/iphone-ringing.xcresult" "$OUT/iphone-ipad.xcresult" --output-path "$OUT/iphone-e2e-all.xcresult" > /dev/null
       result "iPhone app, unit" "$OUT/iphone-unit.xcresult" MeetingAlarm.app
       result "iPhone app, end to end" "$OUT/iphone-e2e-all.xcresult" MeetingAlarm.app
       result "iPhone widgets, unit" "$OUT/iphone-unit.xcresult" MeetingAlarmTests.xctest /MeetingAlarmWidget/

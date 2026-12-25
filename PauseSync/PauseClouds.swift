@@ -17,12 +17,14 @@ enum PauseClouds {
 
 #if DEBUG
 /// For the end-to-end tests and pictures (`-MAPauseDevices`): a Mac or iPhone
-/// that answers at once, and an iPad that never does.
+/// that answers at once, and an iPad that never does. With
+/// `-MAPauseDevicesStuck` the iPad answers a pause, but not a resume.
 actor DemoPauseCloud: PauseCloud {
     private var pause: SharedPause?
     private var own: [UUID: SharedDevice] = [:]
     private var answering: SharedDevice
-    private let silent: SharedDevice
+    private var silent: SharedDevice
+    private let isStuck = CommandLine.arguments.contains("-MAPauseDevicesStuck")
 
     init() {
         let now = Date(), end = now.addingTimeInterval(6 * 86400)
@@ -45,6 +47,9 @@ actor DemoPauseCloud: PauseCloud {
         answering = SharedDevice(
             id: answering.id, kind: answering.kind, hasWatch: answering.hasWatch, confirmed: self.pause,
             alarmsUntil: answering.alarmsUntil, seenAt: Date())
+        if isStuck, pause.isPaused {
+            silent = SharedDevice(id: silent.id, kind: silent.kind, confirmed: self.pause, alarmsUntil: silent.alarmsUntil, seenAt: Date())
+        }
         return made
     }
     func save(_ device: SharedDevice) { own[device.id] = device }

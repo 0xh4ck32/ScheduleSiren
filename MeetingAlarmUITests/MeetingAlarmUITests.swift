@@ -942,6 +942,23 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textStarting("Alarms paused").waitForNonExistence(timeout: 10))
     }
 
+    /// A device that didn't hear of the resume stays silent, so the app says so.
+    func testADeviceThatStaysPausedIsShown() throws {
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments = ["-MAPauseDevices", "-MAPauseDevicesStuck"]
+        app.launch()
+        openSettings()
+        let pause = toggle("Pause all alarms")
+        tapUntil(pause, verify: { button("Pause for 1 hour").exists })
+        button("Pause for 1 hour").tap()
+        openToday()
+        XCTAssertTrue(buttonStarting(isWide ? "iPad 2, paused" : "iPad, paused").appears(within: 15))
+        button("Resume alarms").tap()
+        XCTAssertTrue(textContaining("may still be paused").appears(within: 25))
+        captureScreen("29-still-paused-elsewhere")
+    }
+
     /// PRD §3.1.7 test alarm: arm → armed status → cancel.
     func testTestAlarmArmCancel() throws {
         ensurePermissions()

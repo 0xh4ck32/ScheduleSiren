@@ -138,10 +138,13 @@ anyone's iCloud.
 `-MAPauseDevices` (Debug builds only) starts the iPhone or Mac app with two
 other devices: one that confirms a pause at once, and an iPad that never does.
 After 8 seconds the iPad's icon gets the bell.
+With `-MAPauseDevicesStuck` as well, the iPad confirms a pause but not a resume.
 
 `CloudKitPauseCloud` itself can only be tried on signed builds with an iCloud
 container (`MACloudContainer` in Info.plist). Without that key the app doesn't
-share. Only real devices can show:
+share. Measured on
+2026-12-24 from the Mac to an iPhone Duo: about 2 seconds, with the app in the
+background and with the app ended by the system. Only real devices can show:
 
 - That a pause wakes the closed app on another device, and how long it takes.
 - That a Mac fetches the pause after sleep before it shows an alert.
