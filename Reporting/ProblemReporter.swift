@@ -59,6 +59,7 @@ enum ProblemReporter {
 
     nonisolated static func configure(_ options: Options) {
         options.dsn = address
+        label(options, source: .current)
         #if DEBUG
         options.environment = "development"
         #endif
@@ -73,9 +74,19 @@ enum ProblemReporter {
         options.enableAutoPerformanceTracing = false
         // Would tell us each time someone uses the app.
         options.enableAutoSessionTracking = false
-        // iOS and macOS also report hangs and heavy use of the processor.
+        // iOS and macOS report hangs and heavy use of the processor themselves.
+        // Sentry's own hang tracker took a suspended app for a hanging one
+        // after background checks; Sentry has deprecated it for that.
         options.enableMetricKit = true
+        options.enableAppHangTracking = false
         options.beforeSend = removingUnknownTexts
+    }
+
+    nonisolated static func label(_ options: Options, source: InstallSource) {
+        options.environment = source.rawValue
+        // Installing a new build ends the running app, which looks the same as
+        // the system ending it. MetricKit still reports real cases.
+        options.enableWatchdogTerminationTracking = source != .direct
     }
 
     nonisolated static func event(for report: ProblemReport) -> Event {
