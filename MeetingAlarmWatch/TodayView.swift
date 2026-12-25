@@ -78,7 +78,7 @@ struct TodayView: View {
     @ViewBuilder
     private func noticeSection(_ notice: WidgetContent.Notice, pause: PauseOverview?) -> some View {
         Section {
-            NoticeRow(notice: notice)
+            NoticeRow(notice: notice, ringingWarning: pause?.ringingWarning)
             switch notice {
             case .paused:
                 if let pause { DeviceRows(overview: pause) }
@@ -175,6 +175,8 @@ struct DeviceRows: View {
 
 struct NoticeRow: View {
     let notice: WidgetContent.Notice
+    /// "iPad may still ring…", up here because the devices are further down.
+    var ringingWarning: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -192,9 +194,9 @@ struct NoticeRow: View {
         }
     }
 
-    private var detail: String {
+    var detail: String {
         switch notice {
-        case .paused(let end): PauseText.detail(until: end)
+        case .paused(let end): ringingWarning ?? PauseText.detail(until: end)
         case .offOnPhone: "No meeting will ring here or on your iPhone."
         case .needsAttention: "Alarm status says what is wrong."
         case .stale: "Your iPhone hasn't sent an update recently."
@@ -211,7 +213,7 @@ private struct NextMeetingRow: View {
     private var isArmed: Bool {
         switch row.alarm {
         case .verified, .snoozed: !isPending
-        case .passed, .off, .missing, .unknown: false
+        case .passed, .off, .paused, .missing, .unknown: false
         }
     }
 
@@ -291,7 +293,7 @@ struct MeetingLabel: View {
         switch alarm {
         case .verified, .snoozed: Theme.amber
         case .missing, .unknown: Theme.warning
-        case .passed, .off: Theme.secondaryText
+        case .passed, .off, .paused: Theme.secondaryText
         case nil: Theme.accent
         }
     }

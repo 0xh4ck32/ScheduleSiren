@@ -166,7 +166,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// stays here.
     var configuration: ReconciliationConfiguration {
         var config = settings.currentConfiguration()
-        if !settings.ringsOnThisDevice { config.paused = true }
+        if !settings.ringsOnThisDevice { (config.paused, config.isTurnedOff) = (true, true) }
         return config
     }
 

@@ -64,7 +64,7 @@ struct LeadTimePicker: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
-                Button("Apply custom lead", action: applyCustom)
+                Button("Set time", action: applyCustom)
                     .disabled(customText.isEmpty)
             }
         }

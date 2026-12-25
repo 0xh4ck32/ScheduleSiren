@@ -10,6 +10,7 @@ import SwiftUI
 struct UpcomingView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sheetLine: AgendaLine?
     @State private var selectedID: String?
     @State private var topDay = TopDay()
@@ -111,11 +112,14 @@ struct UpcomingView: View {
     @ViewBuilder
     private func daySection(_ day: AgendaDay, _ agenda: UpcomingAgenda) -> some View {
         Section {
-            HStack(alignment: .firstTextBaseline) {
+            // Side by side, the largest text would break "Tomorrow" in two.
+            let isLarge = typeSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 Text(day.title(now: agenda.now))
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(day.date, format: .dateTime.month().day())
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)

@@ -2,9 +2,8 @@ import MeetingAlarmCore
 import SwiftUI
 
 /// Sync health (PRD §5): last calendar read and verified reconciliation,
-/// active coverage, pending issues, refresh action, concise guidance.
-/// Honest by construction: separates "calendar read" from "alarm
-/// verification" (FR-15) and states platform limits without promises.
+/// active coverage, pending issues and a refresh action. Separates "calendar
+/// read" from "alarm verification" (FR-15).
 struct SyncHealthView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.dismiss) private var dismiss
@@ -35,7 +34,7 @@ struct SyncHealthView: View {
                 }
                 Section("Problems") {
                     if issues.isEmpty {
-                        Text("None.").foregroundStyle(.secondary)
+                        Text("None.").foregroundStyle(Theme.secondaryText)
                     } else {
                         ForEach(issues, id: \.self) { issue in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -60,12 +59,8 @@ struct SyncHealthView: View {
                     }
                     .disabled(coordinator.isReconciling)
                 } footer: {
-                    Text("This reads your calendar now and confirms every alarm is set. iOS decides when (if) background updates happen — this app never promises a fixed interval.")
-                }
-                Section("Guidance") {
-                    Text("“Calendars checked” means your calendar was read just now. A calendar provider may still be updating in the background, so a meeting changed moments before it starts could be missed. Schedule Siren can't promise zero missed events.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text("Reads your calendar and confirms every alarm is set.")
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             .headerProminence(.increased)

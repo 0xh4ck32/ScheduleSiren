@@ -116,6 +116,9 @@ public struct ReconciliationConfiguration: Sendable {
     /// (all owned alarms cancelled); calendar still read for an
     /// informative agenda; see `refreshesWhilePaused`.
     public var paused: Bool
+    /// `paused` because alarms are turned off on this device, which widgets
+    /// must not call a pause.
+    public var isTurnedOff = false
     /// Timed pause: alarms before this moment are cancelled, later ones stay
     /// scheduled. Ignored once it has passed.
     public var pausedUntil: Date?
@@ -662,7 +665,8 @@ public actor ReconciliationCoordinator {
                     alarmGroupKey: snooze.map { $0.alarm.occurrenceIDs.count > 1 ? $0.alarm.alarmID : nil } ?? groupKeys[line.id],
                     laterAlarmDates: Array(line.verifiedAlarmDates.dropFirst()),
                     alarmState: verified ? .verified : line.isAlarmOffByUser ? .off : .missing,
-                    snoozedUntil: snooze?.until
+                    snoozedUntil: snooze?.until,
+                    isPaused: !verified && line.isSilencedByPause && !config.isTurnedOff ? true : nil
                 )
             }
         let snapshot = SyncSnapshot(

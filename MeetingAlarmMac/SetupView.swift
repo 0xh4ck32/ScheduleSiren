@@ -15,7 +15,7 @@ struct SetupView: View {
     @State private var opensAtLogin = true
     /// nil until calendar access is given; tests bring their own.
     @State var choices: [CalendarService.CalendarChoice]?
-    @State private var selected: Set<String> = []
+    @State private var picked = SetupCalendars()
     @State private var plan: [AgendaLine] = []
     @State private var planFailed = false
     @StateObject private var preview = SoundPreview()
@@ -81,10 +81,10 @@ struct SetupView: View {
     private var calendars: some View {
         page("Which calendars alert?") {
             Form {
-                CalendarSwitches(choices: choices ?? [], selected: $selected)
+                CalendarSwitches(choices: choices ?? [], selected: $picked.selected)
                 Section("Missing a calendar?") {
                     Text("Add your Google or Outlook account in System Settings under Internet Accounts. Its meetings then appear here.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             .modifier(SetupForm())
@@ -92,15 +92,18 @@ struct SetupView: View {
             if choices?.isEmpty != false {
                 primary("Continue") { step = .alerts }
             } else {
-                Button("Use all calendars") {
-                    coordinator.settings.selectedCalendarIDs = nil
-                    step = .alerts
+                // With all of them on, Continue does the same.
+                if !picked.usesAll {
+                    Button("Use all calendars") {
+                        coordinator.settings.selectedCalendarIDs = nil
+                        step = .alerts
+                    }
                 }
                 primary("Continue") {
-                    coordinator.settings.selectedCalendarIDs = Array(selected)
+                    coordinator.settings.selectedCalendarIDs = picked.result
                     step = .alerts
                 }
-                .disabled(selected.isEmpty)
+                .disabled(picked.isEmpty)
             }
         }
     }
@@ -168,6 +171,7 @@ struct SetupView: View {
 
     private func toCalendars() {
         if choices == nil { choices = MacEnvironment.calendarChoices() }
+        picked = SetupCalendars(choices: choices ?? [], saved: coordinator.settings.selectedCalendarIDs)
         step = .calendars
     }
 
@@ -196,7 +200,7 @@ struct SetupView: View {
             Image(systemName: symbol).font(.title3).foregroundStyle(Theme.accent).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(text).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)

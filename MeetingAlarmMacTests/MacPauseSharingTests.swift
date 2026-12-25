@@ -91,6 +91,7 @@ import Testing
         let screen = MacScreen(VStack { MacNotices(coordinator: rig.app) }.frame(width: 360))
         #expect(await screen.shows("iPad, may still ring"))
         #expect(await screen.shows("iPhone, paused"))
+        #expect(await screen.shows("iPad may still ring. Open Schedule Siren there to pause it."), "Without a click")
         await screen.press("iPad, may still ring")
         #expect(await screen.shows("Paused on your iPhone. iPad may still ring."))
         await cloud.receive(SharedPause(isPaused: false, until: nil, changedAt: Date() - 90, source: .iPhone))

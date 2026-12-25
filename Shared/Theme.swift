@@ -17,6 +17,9 @@ enum Theme {
     static let verified = dynamic(light: 0x1E7A34, dark: 0x4CD970)
     /// Secondary text in rows; the system's secondary grey is about 3.4:1.
     static let secondaryText = dynamic(light: 0x5E5C72, dark: 0xB4B2C8)
+    /// The same in widgets. See-through, so it also stays quieter than the
+    /// main text when iOS recolours the widget.
+    static let widgetSecondary = Color.primary.opacity(0.7)
     static let warning = dynamic(light: 0x9A4B00, dark: 0xFFB454)
 
     /// Row of the meeting shown beside the list.

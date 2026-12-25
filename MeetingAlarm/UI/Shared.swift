@@ -56,13 +56,15 @@ struct RingArcs: View {
 /// in every other state, so one glance tells whether it will ring.
 struct AlarmCardSurface: ViewModifier {
     let isArmed: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
         content
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .topTrailing) {
-                if isArmed { RingArcs() }
+                // The largest text needs that corner.
+                if isArmed, !typeSize.isAccessibilitySize { RingArcs() }
             }
             .background(isArmed ? Theme.armedField : Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -105,12 +107,22 @@ struct JoinButton: View {
     let link: MeetingLink
     var isOnArmedCard = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
-            Label("Join with \(link.provider.name)", systemImage: "video.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 32)
+            Group {
+                // The icon would cover the largest text.
+                if typeSize.isAccessibilitySize {
+                    Text("Join with \(link.provider.name)")
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label("Join with \(link.provider.name)", systemImage: "video.fill")
+                }
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 32)
         }
         .filled(isOnArmedCard ? Theme.amber : Theme.switchOn, text: isOnArmedCard ? Theme.armedField : .white)
     }
@@ -136,7 +148,7 @@ struct NextMeetingCard: View {
         let ends = lines.compactMap { AlarmStatus(line: $0).isSnoozed ? $0.snoozedUntil : nil }
         return ends.count == lines.count ? ends.min() : nil
     }
-    private var secondary: Color { isArmed ? Theme.armedSecondary : .secondary }
+    private var secondary: Color { isArmed ? Theme.armedSecondary : Theme.secondaryText }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

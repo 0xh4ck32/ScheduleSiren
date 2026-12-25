@@ -16,6 +16,7 @@ import SwiftUI
 struct TodayView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedLine: AgendaLine?
 
     private var lines: [AgendaLine] { coordinator.outcome?.lines ?? [] }
@@ -34,7 +35,8 @@ struct TodayView: View {
             }
             .headerProminence(.increased)
             .navigationTitle("Today")
-            .navigationSubtitle(Text(Date(), format: .dateTime.weekday(.wide).month(.wide).day()))
+            .navigationSubtitle(Text(Date(), format: typeSize.isAccessibilitySize
+                ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.weekday(.wide).month(.wide).day()))
             .toolbar {
                 AlarmToolbar(coordinator: coordinator)
             }
@@ -105,7 +107,7 @@ struct TodayView: View {
         Section {
             if agenda.rest.isEmpty {
                 Text(emptyText(agenda))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
             } else {
                 ForEach(agenda.rest) { line in
                     AgendaRowView(
@@ -125,6 +127,7 @@ struct TodayView: View {
         } footer: {
             if let checked = coordinator.outcome?.lastReconciliationAt {
                 Text("Alarms last checked at \(checked.formatted(.dateTime.hour().minute()))")
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }

@@ -1,8 +1,8 @@
 import MeetingAlarmCore
 import SwiftUI
 
-/// The person's devices, each with a sign for what it confirmed. A tap
-/// explains the signs in words.
+/// The person's devices, each with a sign for what it confirmed. A device
+/// that may still ring is always named in words; a tap explains every sign.
 struct PauseDevicesView: View {
     let overview: PauseOverview
     /// After a resume the words are always there.
@@ -25,8 +25,8 @@ struct PauseDevicesView: View {
                 }
             }
             .padding(.leading, -8)
-            if explains, isExplained {
-                Text(overview.explanation)
+            if explains, let text = isExplained ? overview.explanation : overview.ringingWarning {
+                Text(text)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

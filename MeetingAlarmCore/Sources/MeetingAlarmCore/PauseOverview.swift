@@ -119,18 +119,25 @@ public struct PauseOverview: Sendable, Hashable, Codable {
             ? "Open Schedule Siren on each of them to resume their alarms." : "Open Schedule Siren there to resume its alarms."
     }
 
+    /// Which devices may still ring and what to do about it. Always shown;
+    /// nil when there is no such device.
+    public var ringingWarning: String? {
+        let names = names(.mayRing)
+        return switch names.count {
+        case 0: nil
+        case 1: "\(names[0]) may still ring. Open Schedule Siren there to pause it."
+        default: "\(names.formatted(.list(type: .and))) may still ring. Open Schedule Siren on each of them to pause it."
+        }
+    }
+
     /// The icons in words, shown after a tap on them.
     public var explanation: String {
         var parts: [String] = []
         if let source { parts.append("Paused on your \(source.name).") }
-        let ringing = names(.mayRing), waiting = names(.waiting)
-        if ringing.count == 1 {
-            parts.append("\(ringing[0]) may still ring. Open Schedule Siren there to pause it.")
-        } else if ringing.count > 1 {
-            parts.append("\(ringing.formatted(.list(type: .and))) may still ring. Open Schedule Siren on each of them to pause it.")
-        }
+        let waiting = names(.waiting)
+        if let ringingWarning { parts.append(ringingWarning) }
         if !waiting.isEmpty { parts.append("Waiting for \(waiting.formatted(.list(type: .and))).") }
-        if ringing.isEmpty, waiting.isEmpty { parts.append("All your devices are paused.") }
+        if ringingWarning == nil, waiting.isEmpty { parts.append("All your devices are paused.") }
         return parts.joined(separator: " ")
     }
 }

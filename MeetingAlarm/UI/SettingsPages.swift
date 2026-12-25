@@ -31,6 +31,7 @@ struct SoundSettingsPage: View {
                 }
             } footer: {
                 Text("Tap a sound to hear it. The \(deviceName) alarm sound can't be previewed here; use a test alarm to hear it.")
+                    .foregroundStyle(Theme.secondaryText)
             }
             Section {
                 VolumePicker(sound: selection.wrappedValue, volume: volume) {
@@ -38,6 +39,7 @@ struct SoundSettingsPage: View {
                 }
             } footer: {
                 Text(VolumePicker.note(for: selection.wrappedValue))
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
         .navigationTitle("Alarm sound")

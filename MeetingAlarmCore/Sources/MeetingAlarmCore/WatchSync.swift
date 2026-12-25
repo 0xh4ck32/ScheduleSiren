@@ -147,7 +147,7 @@ private extension SnapshotMeeting {
         SnapshotMeeting(
             id: id, title: title?.shortForWatch, meetingStart: meetingStart, alarmDate: alarmDate, alarmVerified: alarmVerified,
             isFallbackToStart: isFallbackToStart, alarmGroupKey: alarmGroupKey, laterAlarmDates: laterAlarmDates,
-            alarmState: alarmState, snoozedUntil: snoozedUntil)
+            alarmState: alarmState, snoozedUntil: snoozedUntil, isPaused: isPaused)
     }
 }
 

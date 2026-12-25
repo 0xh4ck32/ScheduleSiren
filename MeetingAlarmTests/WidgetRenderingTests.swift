@@ -20,7 +20,8 @@ struct WidgetRenderingTests {
             return SnapshotMeeting(
                 id: "\(index)", title: title, meetingStart: start, alarmDate: start.addingTimeInterval(-lead),
                 alarmVerified: state == .verified, isFallbackToStart: false, alarmState: state,
-                snoozedUntil: snoozed && index == 0 ? Self.noon.addingTimeInterval(540) : nil)
+                snoozedUntil: snoozed && index == 0 ? Self.noon.addingTimeInterval(540) : nil,
+                isPaused: health == .paused)
         }
         let synced = Self.noon.addingTimeInterval(-age)
         let snapshot = SyncSnapshot(
@@ -177,15 +178,15 @@ struct WidgetRenderingTests {
 /// The start's time is never repeated as the alarm's.
 @MainActor
 struct WidgetWordingTests {
-    private func row(lead: Double, state: SnapshotAlarmState = .verified) throws -> WidgetContent.Row {
+    private func row(lead: Double, state: SnapshotAlarmState = .verified, isPaused: Bool = false) throws -> WidgetContent.Row {
         let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
         let start = noon.addingTimeInterval(3 * 3600)
         let meeting = SnapshotMeeting(
             id: "a", title: "Fictional", meetingStart: start, alarmDate: start.addingTimeInterval(-lead * 60),
-            alarmVerified: state == .verified, isFallbackToStart: false, alarmState: state)
+            alarmVerified: state == .verified, isFallbackToStart: false, alarmState: state, isPaused: isPaused)
         let snapshot = SyncSnapshot(
             version: SyncSnapshot.currentVersion, generatedAt: noon, meetings: [meeting], verifiedAlarmCount: 1,
-            unscheduledCount: 0, coverageEnd: nil, lastCalendarReadAt: noon, lastReconciliationAt: noon, health: .healthy)
+            unscheduledCount: 0, coverageEnd: nil, lastCalendarReadAt: noon, lastReconciliationAt: noon, health: isPaused ? .paused : .healthy)
         return try #require(WidgetContent(snapshot: snapshot, now: noon).rows.first)
     }
 
@@ -202,6 +203,7 @@ struct WidgetWordingTests {
         #expect(try row(lead: 0).alarmLabel == "Alarm at start")
         #expect(try row(lead: 5).alarmNote?.hasSuffix("before") == true)
         #expect(try row(lead: 0, state: .off).alarmNote == "Alarm off")
+        #expect(try row(lead: 0, state: .off, isPaused: true).alarmNote == "Paused")
         #expect(try row(lead: 0, state: .missing).alarmNote == "No alarm set")
     }
 }

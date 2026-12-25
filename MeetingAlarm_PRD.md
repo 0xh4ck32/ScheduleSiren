@@ -65,7 +65,7 @@ The app is designed for busy professionals with back-to-back meetings. It is not
 
 1. Explain the value of genuine alarms and the privacy model.
 2. Request EventKit calendar authorization and AlarmKit authorization in context, explaining each before presenting the system prompt.
-3. Show available calendars; let the user explicitly select which calendars to monitor. Recommend their work calendar, but do not silently activate every calendar.
+3. Show available calendars; every calendar starts on, and the user turns off the ones that must not ring (owner decision 2026-12-25). Calendars already chosen stay as they are.
 4. Default to alarms at the event start, with optional presets and a custom lead time.
 5. Present a preview showing included/excluded events and alarm times.
 6. Enable automatic scheduling after user confirmation, reconcile, and report verified results.

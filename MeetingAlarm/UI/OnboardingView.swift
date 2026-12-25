@@ -7,6 +7,7 @@ import SwiftUI
 struct OnboardingView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Step { case welcome, calendarAccess, calendars, alarms, timing, preview, finish }
 
@@ -14,7 +15,7 @@ struct OnboardingView: View {
     @State private var wasAsked = false
     @State private var isWorking = false
     @State private var choices: [CalendarService.CalendarChoice] = []
-    @State private var selected: Set<String> = []
+    @State private var picked = SetupCalendars()
     @State private var lead: Int? = 0
     @State private var plan: [AgendaLine] = []
     @State private var planFailed = false
@@ -84,24 +85,27 @@ struct OnboardingView: View {
 
     private var calendars: some View {
         page("Which calendars ring?") {
-            CalendarSwitches(choices: choices, selected: $selected)
+            CalendarSwitches(choices: choices, selected: $picked.selected)
             Section("Missing a calendar?") {
                 Text("Add your Google or Outlook account in the Settings app under Apps → Calendar → Calendar Accounts. Its meetings then appear here.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
             }
         } actions: {
             if choices.isEmpty {
                 primary("Continue") { go(.alarms) }
             } else {
                 primary("Continue") {
-                    coordinator.settings.selectedCalendarIDs = Array(selected)
+                    coordinator.settings.selectedCalendarIDs = picked.result
                     go(.alarms)
                 }
-                .disabled(selected.isEmpty)
-                secondary("Use all calendars") {
-                    coordinator.settings.selectedCalendarIDs = nil
-                    go(.alarms)
+                .disabled(picked.isEmpty)
+                // With all of them on, Continue does the same.
+                if !picked.usesAll {
+                    secondary("Use all calendars") {
+                        coordinator.settings.selectedCalendarIDs = nil
+                        go(.alarms)
+                    }
                 }
             }
         }
@@ -141,6 +145,7 @@ struct OnboardingView: View {
                 LeadTimePicker(title: "Alarm time", minutes: $lead)
             } footer: {
                 Text("You can add more alarms, or choose a different time for a single meeting, later.")
+                    .foregroundStyle(Theme.secondaryText)
             }
             Section {
                 Picker("Sound", selection: Binding(
@@ -153,6 +158,7 @@ struct OnboardingView: View {
                 }
             } footer: {
                 Text(VolumePicker.note(for: sound.wrappedValue))
+                    .foregroundStyle(Theme.secondaryText)
             }
         } actions: {
             primary("Continue") {
@@ -201,6 +207,7 @@ struct OnboardingView: View {
                     }
                 } footer: {
                     Text("Rings in 2 minutes. Lock your \(deviceName) to see it full screen.")
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
         } actions: {
@@ -247,15 +254,19 @@ struct OnboardingView: View {
     }
 
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        // Beside the largest text, the icon would take the words' room.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(Theme.accent)
-                .frame(width: 30)
+                .frame(width: isLarge ? nil : 30)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(text).font(.subheadline).foregroundStyle(.secondary)
+                Text(text).font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
         }
         .padding(.vertical, 4)
@@ -272,7 +283,11 @@ struct OnboardingView: View {
 
     private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+            Text(title)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 34)
         }
         .buttonStyle(.borderedProminent)
         .tint(Theme.switchOn)
@@ -297,6 +312,7 @@ struct OnboardingView: View {
 
     private func loadCalendars() {
         choices = CalendarService.calendarChoices()
+        picked = SetupCalendars(choices: choices, saved: coordinator.settings.selectedCalendarIDs)
     }
 
     private func openSettings() {
