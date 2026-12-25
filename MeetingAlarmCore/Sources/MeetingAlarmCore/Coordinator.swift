@@ -114,11 +114,15 @@ public struct ReconciliationConfiguration: Sendable {
     public var snapshotShowsTitles: Bool
     /// Explicit pause (§6.3.6 cleanup condition): desired plan stays empty
     /// (all owned alarms cancelled); calendar still read for an
-    /// informative agenda; no background-refresh requests.
+    /// informative agenda; see `refreshesWhilePaused`.
     public var paused: Bool
     /// Timed pause: alarms before this moment are cancelled, later ones stay
     /// scheduled. Ignored once it has passed.
     public var pausedUntil: Date?
+    /// Background checks go on during a pause without an end, so that a
+    /// device notices when another one resumed. Off for a device that
+    /// pauses alone.
+    public var refreshesWhilePaused = false
     /// nil = all calendars; otherwise restrict reads to these calendar
     /// identifiers (PRD §5 Settings: calendar selection).
     public var calendarIDs: [String]?
@@ -464,7 +468,7 @@ public actor ReconciliationCoordinator {
                 from: now, to: horizonEnd, calendarIDs: config.calendarIDs
             )
         } catch {
-            requestRefreshIfNeeded(paused: config.paused) // retry opportunistically later
+            requestRefreshIfNeeded(config) // retry opportunistically later
             AlarmLog.reconcile.error("abort: calendar read failed: \(error.localizedDescription, privacy: .public)")
             report(ProblemReport(.calendarNotRead, error: error))
             return abort(failures: ["We couldn't read your calendar. Please try again."])
@@ -485,7 +489,7 @@ public actor ReconciliationCoordinator {
                 userOverrides = try overrides.loadOverrides()
                 dismissals = try overrides.loadDismissals().filter { !$0.isFalseStop }
             } catch {
-                requestRefreshIfNeeded(paused: config.paused)
+                requestRefreshIfNeeded(config)
                 AlarmLog.reconcile.error("abort: user preferences read failed: \(error.localizedDescription, privacy: .public)")
                 report(ProblemReport(.choicesNotRead, error: error))
                 return abort(failures: ["We couldn't load your alarm settings. Please try again."])
@@ -497,7 +501,7 @@ public actor ReconciliationCoordinator {
         do {
             registered = try alarms.registeredAlarms()
         } catch {
-            requestRefreshIfNeeded(paused: config.paused)
+            requestRefreshIfNeeded(config)
             AlarmLog.reconcile.error("abort: alarm state read failed: \(error.localizedDescription, privacy: .public)")
             report(ProblemReport(.alarmsNotRead, error: error))
             return abort(failures: ["We couldn't check your alarms. Please try again."])
@@ -507,7 +511,7 @@ public actor ReconciliationCoordinator {
         do {
             owned = try ownership.loadOwnership()
         } catch {
-            requestRefreshIfNeeded(paused: config.paused)
+            requestRefreshIfNeeded(config)
             AlarmLog.reconcile.error("abort: ownership records read failed: \(error.localizedDescription, privacy: .public)")
             report(ProblemReport(.recordsNotRead, error: error))
             return abort(failures: ["We couldn't load your alarm records. Please try again."])
@@ -671,7 +675,7 @@ public actor ReconciliationCoordinator {
         }
 
         // FR-10: request the next opportunistic background refresh.
-        requestRefreshIfNeeded(paused: config.paused)
+        requestRefreshIfNeeded(config)
 
         let elapsedMillis = Int(Date().timeIntervalSince(startedAt) * 1000)
         AlarmLog.reconcile.info(
@@ -823,8 +827,8 @@ public actor ReconciliationCoordinator {
 
     /// FR-10: never keep the background loop busy while the user has
     /// explicitly paused alarms (§6.3.6) — pausing means stop working.
-    private func requestRefreshIfNeeded(paused: Bool) {
-        if !paused { refresh.requestNextRefresh() }
+    private func requestRefreshIfNeeded(_ config: ReconciliationConfiguration) {
+        if !config.paused || config.refreshesWhilePaused { refresh.requestNextRefresh() }
     }
 
     private struct ActionSummary {

@@ -573,6 +573,10 @@ private final class FailingReadAlarms: AlarmScheduling, @unchecked Sendable {
     #expect(snapshots.written.last?.health == .paused)
     #expect(snapshots.written.last?.meetings.map(\.alarmState) == [.off, .off])
     #expect(refresh.requestCount == 1, "Paused app must not keep the refresh loop busy")
+
+    pausedConfig.refreshesWhilePaused = true
+    _ = await c.reconcile(config: pausedConfig)
+    #expect(refresh.requestCount == 2, "Another device may resume, so checks go on")
 }
 
 @Test func pausedStillReadsCalendarForAnInformativeAgenda() async {
