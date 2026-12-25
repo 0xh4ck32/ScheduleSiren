@@ -196,7 +196,9 @@ final class ScreenTests {
     }
 
     @Test func theTabsShowTheirScreens() async throws {
-        app.outcome = outcome([line("Next", 1)])
+        // Still today, also late in the evening.
+        let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
+        app.outcome = outcome([line("Next", min(1, midnight.timeIntervalSince(now) / 7200))])
         let screen = try ScreenHost(RootView())
         defer { screen.close() }
         for tab in ["Today", "Upcoming", "Settings"] { #expect(await screen.shows(tab)) }
