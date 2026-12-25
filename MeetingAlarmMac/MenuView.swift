@@ -54,6 +54,7 @@ struct MenuView: View {
             footer
         }
         .frame(width: 360)
+        .environment(\.alarmsAreOff, !coordinator.settings.alertsOnMac)
         .onAppear { Task { await coordinator.check() } }
     }
 
@@ -79,7 +80,7 @@ struct MenuView: View {
             if !coordinator.needsSetup {
                 Button("All meetings") { coordinator.openedAgain() }.help("Open Today and Upcoming in a window")
             }
-            if !coordinator.isPaused, coordinator.settings.alertsOnMac, !coordinator.needsSetup { PauseMenu(coordinator: coordinator) }
+            if !coordinator.isPaused, coordinator.settings.alertsOnMac, !coordinator.needsSetup { PauseMenu { end in Task { await coordinator.setPaused(true, until: end) } } }
             Button {
                 openSettings()
                 NSApp.activate()
@@ -104,6 +105,7 @@ struct MenuAgenda: View {
     var onJoin: (MeetingLink) -> Void = { _ in }
     var onSelect: (AgendaLine) -> Void = { _ in }
     @State private var hoveredID: String?
+    @Environment(\.alarmsAreOff) private var alarmsAreOff
 
     var body: some View {
         if lines.isEmpty {
@@ -143,7 +145,7 @@ struct MenuAgenda: View {
                 Text(line.title).fontWeight(isQuiet ? .regular : .medium).lineLimit(1).help(line.title)
                     .accessibilityHint("Shows meeting details")
                     .accessibilityAction { onSelect(line) }
-                if let text = line.ringText(status) {
+                if let text = line.ringText(status, isOff: alarmsAreOff) {
                     Text(status == .verified && !line.ringsAtStart ? "Alert \(text)" : text)
                         .font(.footnote)
                         .foregroundStyle(status == .gap ? Theme.warning : status.isSnoozed ? Theme.verified : Theme.secondaryText)
@@ -174,17 +176,17 @@ struct MenuAgenda: View {
     @ViewBuilder
     private func bell(_ line: AgendaLine, _ status: AlarmStatus) -> some View {
         switch status {
-        case .alreadyStarted, .gap, .excluded, .paused:
+        case .alreadyStarted, .gap, .excluded:
             Color.clear.frame(width: 24, height: 24)
-        case .verified, .active, .snoozed, .offByUser, .planned:
+        case .verified, .active, .snoozed, .offByUser, .planned, .paused:
             Button { onToggle(line, line.isAlarmOffByUser) } label: {
                 Image(systemName: line.isAlarmOffByUser ? "bell.slash" : "bell.fill")
-                    .foregroundStyle(line.isAlarmOffByUser ? Theme.secondaryText : Theme.accent)
+                    .foregroundStyle(line.isAlarmOffByUser || status == .paused ? Theme.secondaryText : Theme.accent)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!canToggle)
+            .disabled(!canToggle || status == .paused)
             .help(line.isAlarmOffByUser ? "Turn this alert on" : "Turn this alert off")
             .accessibilityRepresentation {
                 Toggle("Alert for \(line.title)", isOn: Binding(get: { !line.isAlarmOffByUser }, set: { onToggle(line, $0) }))

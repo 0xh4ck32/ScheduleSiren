@@ -18,7 +18,7 @@ struct MainView: View {
         .tabViewStyle(.sidebarAdaptable)
         .toolbar {
             ToolbarItemGroup {
-                if !coordinator.isPaused, coordinator.settings.alertsOnMac { PauseMenu(coordinator: coordinator) }
+                if !coordinator.isPaused, coordinator.settings.alertsOnMac { PauseMenu { end in Task { await coordinator.setPaused(true, until: end) } } }
                 Button { Task { await coordinator.check() } } label: {
                     Label("Check calendar now", systemImage: "arrow.triangle.2.circlepath")
                 }
@@ -29,6 +29,7 @@ struct MainView: View {
             }
         }
         .tint(Theme.accent)
+        .environment(\.alarmsAreOff, !coordinator.settings.alertsOnMac)
         .frame(minWidth: 860, minHeight: 480)
         .onAppear { Task { await coordinator.check() } }
         // Also when this window opens because of the click.
@@ -51,10 +52,13 @@ struct TodayPage: View {
         HStack(spacing: 0) {
             if !agenda.next.isEmpty {
                 ScrollView {
-                    NextMeetingCard(
-                        lines: agenda.next,
-                        onToggleAlarm: { line, isOn in Task { await coordinator.setAlarmEnabled(isOn, for: line.id) } },
-                        onJoin: coordinator.join, onSelect: { selected = $0 })
+                    VStack(spacing: 12) {
+                        NoticeCard(coordinator: coordinator)
+                        NextMeetingCard(
+                            lines: agenda.next,
+                            onToggleAlarm: { line, isOn in Task { await coordinator.setAlarmEnabled(isOn, for: line.id) } },
+                            onJoin: coordinator.join, onSelect: { selected = $0 })
+                    }
                     .padding(20)
                 }
                 .frame(width: 340)
@@ -62,7 +66,7 @@ struct TodayPage: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    NoticeCard(coordinator: coordinator)
+                    if agenda.next.isEmpty { NoticeCard(coordinator: coordinator) }
                     Text("Remaining today").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     if agenda.rest.isEmpty {
                         if let text = emptyText(agenda) { Text(text).foregroundStyle(Theme.secondaryText) }

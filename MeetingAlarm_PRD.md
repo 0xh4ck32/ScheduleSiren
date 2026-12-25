@@ -111,6 +111,8 @@ Use the requirement IDs for implementation tasks and acceptance tests. All MVP i
 | FR-21 | Provide an in-app explanation of local processing and an option to reset app preferences and cached meeting data. Reset must attempt cancellation of app-owned alarms before clearing their identities; retain enough state to retry cleanup if cancellation fails. |
 | FR-22 | Provide local, opt-in troubleshooting details (counts, timing and sanitized errors). No telemetry upload or automatic sharing. If user chooses to export diagnostics, preview/redact and invoke standard local sharing explicitly. |
 | FR-23 | Event details show the start, end and duration, the place, the organizer and invited people with their replies, and the notes. An address opens in Apple Maps or an installed Google Maps or Waze (in the browser on the Mac), only after a tap. A link in the notes that is not a known meeting link is shown in full before it opens (PR-06). These details stay in memory: never in snapshots, logs or problem reports. Added December 25, 2026. |
+| FR-24 | The same features, settings and wording on iPhone, iPad, Apple Watch and Mac, unless the platform rules one out or it makes no sense there. Differences kept on purpose: "alert" on the Mac and "alarm" elsewhere, a sidebar and Settings window on the Mac, and the Watch as a companion that asks the iPhone. |
+| FR-25 | Each device can be set not to ring, without touching the others. On the iPhone this also silences the Apple Watch, and the app says so. |
 
 ### Meeting eligibility and conflicts
 
@@ -309,11 +311,14 @@ Sequence: finish the iPhone MVP gaps that the Watch reuses (snooze, Join, Live A
 |---|---|
 | WR-01 | Complications for the supported watch face families showing the next meeting time, a countdown, and alarm status (armed, problem, paused). Honor the "hide titles" privacy setting. |
 | WR-02 | Smart Stack widget with the next two meetings and alarm status. The iPhone Live Activity countdown appears in the Smart Stack through the system. |
-| WR-03 | Today view in the app: today's meetings, alarm time, verified status, and last sync time. |
-| WR-04 | Turn one meeting's alarm off or on, and pause or resume all alarms. The Watch sends the request to the iPhone, which reconciles; the Watch shows the change as pending until the iPhone confirms it. |
+| WR-03 | Today view in the app: the next meeting on a card, today's other meetings, alarm time, verified status, and last sync time. Upcoming lists the next 7 days. Meetings that won't ring are listed with the reason (FR-04). |
+| WR-04 | Turn one meeting's alarm off or on, and pause or resume all alarms. The Watch sends the request to the iPhone, which reconciles; the Watch shows the change as pending until the iPhone confirms it. The same goes for one meeting's alarm time. |
 | WR-05 | Join action that hands the validated meeting link to the iPhone. Do not open meeting links on the Watch. |
 | WR-06 | Verify on hardware that forwarded alarms present Stop and Snooze on the Watch and that Snooze on the Watch matches the iPhone behavior (FR-07). |
 | WR-07 | Show the age of the data received from the iPhone. Never show "armed" from a stale snapshot (FR-15). |
+| WR-09 | A settings page that changes the iPhone's settings: ringing on the iPhone, alarm times, sound, volume, snooze, calendars, keywords, alarm hours, filters and hidden titles. The settings are asked for when the page opens and not saved on the Watch. |
+| WR-10 | Alarm status with a check on request, which devices are paused, and a test alarm that rings on the iPhone. |
+| WR-11 | Shortcuts and Siri: Next Meeting, Sync, Pause and Resume, answered only when the iPhone confirmed the change. No Join: watchOS can't open a video call. |
 | WR-08 | Sync only through WatchConnectivity between the paired devices. No server, iCloud, or network transfer. Send only the minimum widget-level data; the place, people and notes of one meeting only when it is opened on the Watch, which does not save them, and not while titles are hidden (FR-23). |
 
 Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntimeSession` (system Open/Stop alert, scheduling limits), custom sounds on the Watch.
@@ -328,11 +333,11 @@ Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntim
 |---|---|
 | MR-01 | Menu bar item showing the next meeting and a countdown, with title, time only, or icon only display options (privacy). |
 | MR-02 | Menu bar dropdown with today's meetings, alarm status per meeting, Join, per-meeting on/off, pause all, and last calendar check. |
-| MR-03 | When the active-use rule is met, show a full-screen alert at alarm time on every display, over full-screen apps, with sound, the meeting title (or generic label) and time, and Join, Snooze and Dismiss. |
+| MR-03 | When the active-use rule is met, show a full-screen alert at alarm time on every display, over full-screen apps, with sound, the meeting title (or generic label) and time, and Join, Snooze and Stop. |
 | MR-04 | When the active-use rule is met, also post a time-sensitive local notification as a backup to the full-screen alert. When it is not met, post no alert and no sound. |
 | MR-05 | One-click Join from the alert and the menu, and a global keyboard shortcut to join the next meeting. Use the same validated link rules as FR-18 and PR-06. |
 | MR-06 | Settings for calendars, lead time, filters and keyword exclusions, a few bundled sounds, alert volume (Low, Medium or High as a share of the Mac's own volume, Medium at first, also offered in setup, never shared with other devices), launch at login, and which displays to cover. Calendar choice is separate from the iPhone because Mac calendars can differ. |
-| MR-07 | Shortcuts actions: Next meeting, Join next meeting, Pause alarms until. |
-| MR-08 | Sync health in the menu: last calendar read, alerts scheduled, skipped alerts, and calendar or permission problems, using the FR-15 model. |
+| MR-07 | Shortcuts actions, the same as on the iPhone: Next Meeting, Join Next Meeting, Sync Alarms Now, Pause Alarms (for a duration or until a time) and Resume Alarms. |
+| MR-08 | Sync health in the menu: last calendar read, alerts scheduled, skipped alerts, and calendar or permission problems, using the FR-15 model. A problem is also a notification while no window is open. |
 | MR-09 | Launch at login and live in the menu bar. Warn in the menu if launch at login is off, and explain in onboarding that a sleeping or unattended Mac does not alert and the iPhone alarm is the backstop. |
 | MR-10 | No calendar writes, no network except problem reports (PR-09) and shared pauses (PR-10), no direct Google or Microsoft sign-in, and no other app data in iCloud (PR-01 to PR-04). |

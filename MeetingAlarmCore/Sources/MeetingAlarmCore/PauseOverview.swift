@@ -1,8 +1,8 @@
 import Foundation
 
 /// What the paused message shows for each device.
-public struct PauseOverview: Sendable, Hashable {
-    public enum Sign: Sendable, Hashable, CaseIterable {
+public struct PauseOverview: Sendable, Hashable, Codable {
+    public enum Sign: Sendable, Hashable, Codable, CaseIterable {
         /// It confirmed the pause.
         case paused
         /// It hasn't confirmed the pause.
@@ -14,7 +14,7 @@ public struct PauseOverview: Sendable, Hashable {
         /// It hasn't confirmed the resume.
         case mayBePaused
 
-        var text: String {
+        public var text: String {
             switch self {
             case .paused: "paused"
             case .mayRing: "may still ring"
@@ -25,7 +25,7 @@ public struct PauseOverview: Sendable, Hashable {
         }
     }
 
-    public struct Device: Sendable, Hashable, Identifiable {
+    public struct Device: Sendable, Hashable, Codable, Identifiable {
         public let id: String
         public let kind: DeviceKind
         /// "iPad", or "iPad 2" for the second one.

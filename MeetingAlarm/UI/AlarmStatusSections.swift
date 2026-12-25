@@ -21,6 +21,20 @@ struct RefreshButton: View {
     }
 }
 
+/// Pause and refresh, in the toolbar of Today and Upcoming.
+struct AlarmToolbar: ToolbarContent {
+    @ObservedObject var coordinator: AppCoordinator
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if !coordinator.isPaused, coordinator.settings.ringsOnThisDevice {
+                PauseMenu { end in Task { await coordinator.setPaused(true, until: end) } }
+            }
+            RefreshButton(coordinator: coordinator)
+        }
+    }
+}
+
 /// Why alarms can't ring, with the button that fixes it. Shown first on
 /// Today and Upcoming.
 struct AlarmStatusSections: View {
@@ -29,22 +43,31 @@ struct AlarmStatusSections: View {
 
     var body: some View {
         problems
-        if coordinator.isPaused {
+        if !coordinator.settings.ringsOnThisDevice {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(coordinator.pausedUntil.map { "Alarms paused until \(PauseEnd.text($0))" } ?? "Alarms paused")
+                    Text("Alarms are off on this \(deviceName)").font(.headline).foregroundStyle(Theme.warning)
+                    Text(deviceName == "iPhone" ? "No meeting will ring here or on your Apple Watch." : "No meeting will ring here.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Button("Turn on") { coordinator.setting(\.ringsOnThisDevice).wrappedValue = true }
+            }
+        } else if coordinator.isPaused {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(PauseText.title(until: coordinator.pausedUntil))
                         .font(.headline)
                         .foregroundStyle(Theme.warning)
                     if let overview, !overview.devices.isEmpty {
                         PauseDevicesView(overview: overview).padding(.top, 6)
                     } else {
-                        Text(coordinator.pausedUntil == nil
-                            ? "No meeting will ring until you resume." : "Later alarms stay set.")
+                        Text(PauseText.detail(until: coordinator.pausedUntil))
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
-                Button("Resume alarms") {
+                Button("Resume") {
                     Task { await coordinator.setPaused(false) }
                 }
             }

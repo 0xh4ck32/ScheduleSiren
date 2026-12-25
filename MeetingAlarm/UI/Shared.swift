@@ -4,6 +4,7 @@ import SwiftUI
 // MARK: - Agenda model
 
 /// What Today shows: the next meeting that can ring, and the rest of the day.
+/// Running meetings come first there, to be joined late.
 struct TodayAgenda {
     /// Several when they start at the same moment; empty when none is left.
     let next: [AgendaLine]
@@ -21,8 +22,11 @@ struct TodayAgenda {
         let next = eligible.filter { $0.startDate == eligible.first?.startDate }
         self.next = next
         self.now = now
+        let running = lines
+            .filter { $0.decision == .eligible && $0.startDate <= now && ($0.endDate ?? $0.startDate) > now && !AlarmStatus(line: $0, now: now).isSnoozed }
+            .sorted { ($0.startDate, $0.title, $0.id) < ($1.startDate, $1.title, $1.id) }
         let nextIDs = Set(next.map(\.id))
-        rest = remaining.filter { !nextIDs.contains($0.id) }
+        rest = running + remaining.filter { !nextIDs.contains($0.id) }
     }
 }
 
@@ -122,6 +126,7 @@ struct NextMeetingCard: View {
     var onSelect: ((AgendaLine) -> Void)?
 
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 64
+    @Environment(\.alarmsAreOff) private var alarmsAreOff
 
     private var isArmed: Bool {
         lines.contains { let status = AlarmStatus(line: $0); return status == .verified || status.isSnoozed }
@@ -167,7 +172,7 @@ struct NextMeetingCard: View {
             .font(.subheadline)
             .foregroundStyle(secondary)
         HStack {
-            statusLabel(line, text: AlarmStatus(line: line).text)
+            statusLabel(line, text: AlarmStatus(line: line).text(isOff: alarmsAreOff))
                 .font(.subheadline.weight(.semibold))
             Spacer(minLength: 8)
             bell(line)
@@ -184,7 +189,7 @@ struct NextMeetingCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.title)
                     .font(.title3.weight(.semibold))
-                statusLabel(line, text: ringing(line).map { "\(alarmNoun.capitalized) \($0)" } ?? AlarmStatus(line: line).text)
+                statusLabel(line, text: ringing(line).map { "\(alarmNoun.capitalized) \($0)" } ?? AlarmStatus(line: line).text(isOff: alarmsAreOff))
                     .font(.subheadline)
             }
             Spacer(minLength: 8)

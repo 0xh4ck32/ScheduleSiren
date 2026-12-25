@@ -84,20 +84,7 @@ struct OnboardingView: View {
 
     private var calendars: some View {
         page("Which calendars ring?") {
-            ForEach(CalendarService.CalendarAccount.group(choices)) { account in
-                Section(account.name) {
-                    ForEach(account.calendars) { calendar in
-                        Toggle(isOn: Binding(
-                            get: { selected.contains(calendar.id) },
-                            set: { if $0 { selected.insert(calendar.id) } else { selected.remove(calendar.id) } }
-                        )) {
-                            CalendarChoiceLabel(choice: calendar)
-                        }
-                        .tint(Theme.switchOn)
-                        .accessibilityLabel("\(calendar.displayTitle), \(calendar.detail)")
-                    }
-                }
-            }
+            CalendarSwitches(choices: choices, selected: $selected)
             Section("Missing a calendar?") {
                 Text("Add your Google or Outlook account in the Settings app under Apps → Calendar → Calendar Accounts. Its meetings then appear here.")
                     .font(.subheadline)
@@ -186,30 +173,8 @@ struct OnboardingView: View {
     }
 
     private var planPreview: some View {
-        let ringing = plan.filter { $0.plannedAlarmDate != nil }
-        let silent = plan.filter { if case .excluded = $0.decision { true } else { false } }
-        return page("Your next 7 days") {
-            if planFailed {
-                Section { Text("We couldn't read your calendar. You can finish setup and refresh later.") }
-            } else if plan.isEmpty {
-                Section { Text("No meetings in the next 7 days. New ones are added as they appear.") }
-            }
-            if !ringing.isEmpty {
-                Section(coordinator.alarmAuthorized ? "Will ring" : "Would ring once alarms are allowed") {
-                    ForEach(ringing) { line in
-                        previewRow(line, detail: "Alarm at \((line.plannedAlarmDate ?? line.startDate).formatted(.dateTime.hour().minute()))")
-                    }
-                }
-            }
-            if !silent.isEmpty {
-                Section("Won't ring") {
-                    ForEach(silent) { line in
-                        if case .excluded(let reason) = line.decision {
-                            previewRow(line, detail: reason.displayText)
-                        }
-                    }
-                }
-            }
+        page("Your next 7 days") {
+            PlanPreview(plan: plan, hasFailed: planFailed, willRing: coordinator.alarmAuthorized)
         } actions: {
             primary(coordinator.alarmAuthorized ? "Turn on alarms" : "Continue") { go(.finish) }
             secondary("Change the alarm time") { go(.timing) }
@@ -271,12 +236,7 @@ struct OnboardingView: View {
 
     private func header(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "bell.fill")
-                .font(.system(size: 32)) // fixed: sits in a fixed badge
-                .foregroundStyle(Theme.amber)
-                .frame(width: 72, height: 72)
-                .background(Theme.armedField, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .accessibilityHidden(true)
+            AppBadge()
             Text(title)
                 .font(.largeTitle.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
@@ -308,16 +268,6 @@ struct OnboardingView: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.warning)
         }
-    }
-
-    private func previewRow(_ line: AgendaLine, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(line.title)
-            Text("\(line.startDate.formatted(.dateTime.weekday().hour().minute())) · \(detail)")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {

@@ -14,6 +14,7 @@ struct AgendaRowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var timeColumn: CGFloat = 54
 
+    @Environment(\.alarmsAreOff) private var alarmsAreOff
     private var status: AlarmStatus { AlarmStatus(line: line, now: now) }
 
     var body: some View {
@@ -121,8 +122,8 @@ struct AgendaRowView: View {
             title
                 .font(.body.weight(.medium))
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .accessibilityValue(line.ringText(status) == nil ? wording("Rings at start", mac: "Alert at start") : "")
-            if let ringText = line.ringText(status) {
+                .accessibilityValue(line.ringText(status, isOff: alarmsAreOff) == nil ? wording("Rings at start", mac: "Alert at start") : "")
+            if let ringText = line.ringText(status, isOff: alarmsAreOff) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     // The bell shows the normal states; a problem also gets its
                     // own symbol, so colour is never the only sign (PRD §5).

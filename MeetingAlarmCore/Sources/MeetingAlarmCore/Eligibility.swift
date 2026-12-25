@@ -78,7 +78,7 @@ public enum ParticipationStatus: Sendable, Hashable {
 
 /// Why an occurrence is not eligible (FR-04 requires the policy to be
 /// displayable, so exclusions carry a reason).
-public enum ExclusionReason: Sendable, Hashable {
+public enum ExclusionReason: Sendable, Hashable, Codable {
     case allDay
     case canceled
     /// Matched a user-configured exclusion keyword (FR-04); carries the

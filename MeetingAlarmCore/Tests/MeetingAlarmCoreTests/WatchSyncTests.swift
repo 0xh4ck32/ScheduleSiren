@@ -68,9 +68,60 @@ private func alarm(_ s: WatchState, now: Date) -> WidgetContent.Alarm? { WidgetC
     #expect(WidgetContent(state: s, now: at(9), calendar: utc, groupsSharedAlarms: false)?.rows.map(\.id) == ["a", "b"])
 }
 
-@Test func onlyTwoDaysLeaveTheIPhone() {
-    let s = state([meeting("a", at(10)), meeting("b", at(8, day: 20)), meeting("c", at(9, day: 20))])
+@Test func theNextSevenDaysReachTheWatch() {
+    let s = state([meeting("a", at(10)), meeting("b", at(8, day: 25)), meeting("c", at(9, day: 25))])
     #expect(s.snapshot?.meetings.map(\.id) == ["a", "b"])
+}
+
+@Test func meetingsThatWontRingAreSentWithTheReason() throws {
+    let s = state([], lines: [
+        line("rings", at(10), end: nil), line("over", at(7), end: at(8), decision: .excluded(.markedFree)),
+        line("free", at(11), end: at(12), decision: .excluded(.markedFree)),
+        line("word", at(12), end: at(13), decision: .excluded(.keywordExcluded("secret"))),
+        line("far", at(10, day: 26), end: nil, decision: .excluded(.canceled)),
+    ])
+    #expect(s.status?.skipped.map(\.id) == ["free", "word"])
+    #expect(s.status?.skipped.first?.reason == .markedFree)
+    #expect(s.status?.skipped.first?.title == "Fictional free")
+    #expect(!String(decoding: try JSONEncoder().encode(s), as: UTF8.self).contains("secret"), "A keyword can be part of a title")
+    #expect(state([], lines: [line("free", at(11), end: nil, decision: .excluded(.markedFree))], titles: false).status?.skipped.first?.title == nil)
+}
+
+@Test func ownAlarmTimesAndProblemsReachTheWatch() throws {
+    let own = AgendaLine(id: "own", title: "Fictional", startDate: at(10), decision: .eligible, plannedAlarmDate: at(9, 50), isFallbackToStart: false,
+                         isVerified: true, leadOverride: try LeadTime(minutes: 10))
+    #expect(state([], lines: [own, line("a", at(11), end: nil)]).status?.ownLeadMinutes == ["own": 10])
+    #expect(state([], worked: false).status?.problems == ["Fictional failure"])
+    #expect(state([], lines: [own], setup: true).status == nil)
+}
+
+@Test func theWatchKnowsWhenThePhoneIsSetNotToRing() {
+    let off = WatchState(snapshot: snapshot([], health: .paused), outcome: outcome(), needsSetup: false, showsTitles: true, ringsOnPhone: false, now: at(9))
+    #expect(off.status?.ringsOnPhone == false)
+    #expect(WidgetContent(state: off, now: at(9), calendar: utc)?.notice == .offOnPhone, "Not a pause: resuming wouldn't help")
+    #expect(!off.showsSame(as: WatchState(snapshot: snapshot([], health: .paused), outcome: outcome(), needsSetup: false, showsTitles: true, now: at(9))))
+}
+
+/// Saved before the update, or sent by an iPhone that isn't updated yet.
+@Test func aStateFromAnOlderVersionStillOpens() throws {
+    var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(state([meeting("a", at(10))]))) as? [String: Any])
+    old["status"] = nil
+    let read = try #require(WatchState(transferred: JSONSerialization.data(withJSONObject: old)))
+    #expect(read.status == nil && read.snapshot?.meetings.count == 1)
+}
+
+/// WatchConnectivity refuses messages over 64 KB.
+@Test func aVeryFullWeekStillFitsInAMessage() throws {
+    let name = String(repeating: "Fictional ", count: 30)
+    let meetings = (0..<100).map { _ in SnapshotMeeting(id: UUID().uuidString + UUID().uuidString, title: name, meetingStart: at(10), alarmDate: at(10),
+                                                  alarmVerified: true, isFallbackToStart: false, alarmGroupKey: UUID().uuidString) }
+    let lines = (0..<200).map { index in
+        AgendaLine(id: UUID().uuidString + "\(index)", title: name, startDate: at(11), decision: .excluded(.markedFree), plannedAlarmDate: nil,
+                   isFallbackToStart: false, isVerified: false)
+    }
+    let sent = state(meetings, lines: lines)
+    #expect(try JSONEncoder().encode(sent).count < 60_000)
+    #expect(sent.snapshot?.meetings.count == 100, "A meeting that rings is never left out")
 }
 
 @Test func joinCoversEligibleMeetingsWithALinkUntilTheyEnd() {
@@ -112,7 +163,10 @@ private func alarm(_ s: WatchState, now: Date) -> WidgetContent.Alarm? { WidgetC
 }
 
 @Test func messagesSurviveTheTrip() throws {
-    let requests: [WatchRequest] = [.refresh, .setAlarm(id: "a", enabled: false), .pause(until: at(12)), .pause(until: nil), .resume, .join(id: "a")]
+    let requests: [WatchRequest] = [.refresh, .setAlarm(id: "a", enabled: false), .pause(until: at(12)), .pause(until: nil), .resume, .join(id: "a"),
+                                   .setLeadTime(id: "a", minutes: 10), .setLeadTime(id: "a", minutes: nil), .testAlarm(true), .settings,
+                                   .change(.extraLeadMinutes([10, 0])), .change(.calendar(id: "work", rings: false)), .change(.workingHours(nil)),
+                                   .change(.calendarLead(id: "work", minutes: nil)), .change(.ringsOnPhone(false))]
     for request in requests {
         #expect(try JSONDecoder().decode(WatchRequest.self, from: JSONEncoder().encode(request)) == request)
     }

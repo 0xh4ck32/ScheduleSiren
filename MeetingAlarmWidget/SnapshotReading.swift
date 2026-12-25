@@ -97,9 +97,19 @@ extension WidgetContent.Alarm {
 }
 
 extension WidgetContent.Notice {
+    /// Where there is only room for the state, not for how long.
+    var silence: String? {
+        switch self {
+        case .paused: "Alarms paused"
+        case .offOnPhone: "Alarms off"
+        case .needsAttention, .stale: nil
+        }
+    }
+
     var symbol: String {
         switch self {
         case .paused: "pause.circle.fill"
+        case .offOnPhone: "bell.slash.fill"
         case .needsAttention: "exclamationmark.triangle.fill"
         case .stale: "clock.badge.exclamationmark"
         }
@@ -109,6 +119,7 @@ extension WidgetContent.Notice {
         switch self {
         case .paused(let until?): "Paused until \(PauseEnd.text(until))"
         case .paused(nil): "\(alarmNoun.capitalized)s paused"
+        case .offOnPhone: "Off on your iPhone"
         case .needsAttention: "Needs attention"
         case .stale: "May be out of date"
         }

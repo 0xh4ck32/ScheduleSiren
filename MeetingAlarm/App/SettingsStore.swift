@@ -17,7 +17,7 @@ final class SettingsStore {
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
         "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports",
-        "sharesPauses", "pauseSharing",
+        "sharesPauses", "pauseSharing", "ringsOnThisDevice",
     ].map { "settings.\($0).v1" }
 
     /// Crashes and alarm problems go to the developer (PR-09). Each device
@@ -25,6 +25,13 @@ final class SettingsStore {
     var sendsProblemReports: Bool {
         get { defaults.object(forKey: "settings.sendsProblemReports.v1") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "settings.sendsProblemReports.v1") }
+    }
+
+    /// Off leaves the ringing to the person's other devices. The Mac has a
+    /// switch of its own (`alertsOnMac`).
+    var ringsOnThisDevice: Bool {
+        get { defaults.object(forKey: "settings.ringsOnThisDevice.v1") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "settings.ringsOnThisDevice.v1") }
     }
 
     /// FR-03 advance notice in minutes (UI validates against LeadTime's

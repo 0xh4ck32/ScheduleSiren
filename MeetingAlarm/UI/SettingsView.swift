@@ -35,7 +35,9 @@ struct SettingsView: View {
             }
             .headerProminence(.increased)
             .navigationTitle("Settings")
-            .onAppear(perform: loadFromSettings)
+            .onAppear { paused = coordinator.isPaused }
+            // Also when the Watch changed them.
+            .onReceive(coordinator.$outcome) { _ in loadFromSettings() }
             .sheet(isPresented: $showingSyncHealth) {
                 SyncHealthView(coordinator: coordinator)
             }
@@ -47,7 +49,6 @@ struct SettingsView: View {
         keywords = settings.excludedKeywords
         includesTentative = settings.includesTentativeAndUnanswered
         showsTitles = settings.snapshotShowsTitles
-        paused = coordinator.isPaused
         calendarChoices = CalendarService.calendarChoices()
         allCalendars = settings.selectedCalendarIDs == nil
         selectedCalendarIDs = Set(settings.selectedCalendarIDs ?? [])
@@ -83,6 +84,15 @@ struct SettingsView: View {
             }
             .accessibilityLabel("View alarm status")
             .accessibilityValue("\(coverage.title). \(coverage.detail)")
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Ring alarms on this \(deviceName)", isOn: coordinator.setting(\.ringsOnThisDevice))
+                    .tint(Theme.switchOn)
+                Text(deviceName == "iPhone"
+                    ? "Your Apple Watch rings with this iPhone, so turning this off silences both. Your other devices keep ringing."
+                    : "Turn this off to leave alarms to your other devices.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+            }
             // Writes happen in the setter, not in onChange, so loading the
             // saved value never looks like the user flipping the switch.
             Toggle("Pause all alarms", isOn: Binding(
@@ -97,25 +107,19 @@ struct SettingsView: View {
                 }
             ))
             .tint(Theme.switchOn)
+            .disabled(!coordinator.settings.ringsOnThisDevice)
             .onChange(of: coordinator.isPaused) { _, isPaused in paused = isPaused }
             .confirmationDialog(
                 "Pause all alarms?",
                 isPresented: $showingPauseConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Pause for 1 hour") {
-                    Task { await coordinator.setPaused(true, until: Date().addingTimeInterval(3600)) }
-                }
-                Button("Pause for the rest of today") {
-                    let tomorrow = Calendar.current.dateInterval(of: .day, for: Date())?.end
-                    Task { await coordinator.setPaused(true, until: tomorrow) }
-                }
-                Button("Pause until a date…") {
+                PauseChoices {
+                    let end = $0
+                    Task { await coordinator.setPaused(true, until: end) }
+                } pickDate: {
                     paused = false
                     isPickingPauseEnd = true
-                }
-                Button("Pause until I resume", role: .destructive) {
-                    Task { await coordinator.setPaused(true) }
                 }
                 Button("Cancel", role: .cancel) { paused = false }
             } message: {
@@ -130,17 +134,17 @@ struct SettingsView: View {
         } header: {
             Text("Alarm coverage")
         } footer: {
-            if let until = coordinator.pausedUntil {
-                Text("Alarms are paused until \(PauseEnd.text(until)). Later alarms stay set.")
-                    .foregroundStyle(Theme.warning)
-            } else if paused {
-                Text("Alarms are paused. Resume from here or the Today screen.")
+            // Not `paused`, which is already on while the choices are open.
+            if coordinator.settings.ringsOnThisDevice, coordinator.isPaused {
+                Text("\(PauseText.title(until: coordinator.pausedUntil)). \(PauseText.detail(until: coordinator.pausedUntil))")
                     .foregroundStyle(Theme.warning)
             }
         }
     }
 
-    private var coverage: CoverageSummary { CoverageSummary(outcome: coordinator.outcome) }
+    private var coverage: CoverageSummary {
+        CoverageSummary(outcome: coordinator.outcome, isOff: !coordinator.settings.ringsOnThisDevice)
+    }
 
     // MARK: - Which meetings ring (PRD §5, FR-04)
 
@@ -175,7 +179,7 @@ struct SettingsView: View {
         } header: {
             Text("Which meetings ring")
         } footer: {
-            Text("All-day, canceled and declined events never ring. Tentative and unanswered are invitations you answered Maybe or haven't answered. Free is how an event shows your time in your calendar.")
+            Text(FilterText.events)
         }
     }
 
@@ -185,7 +189,7 @@ struct SettingsView: View {
                 // Setter, not onChange: loading a saved selection must not
                 // count as "switched off all calendars", which re-checks
                 // every calendar and overwrites the user's choice.
-                Toggle("Alarm on all calendars", isOn: Binding(
+                Toggle("Alarm for all calendars", isOn: Binding(
                     get: { allCalendars },
                     set: { on in
                         allCalendars = on
@@ -204,7 +208,7 @@ struct SettingsView: View {
                 // Up here, not after the last calendar, so it stays in view
                 // beside the switch that fixes it.
                 if !allCalendars, selectedCount == 0 {
-                    Text("No calendars selected — no alarms will be scheduled.")
+                    Text(FilterText.noCalendars)
                         .foregroundStyle(Theme.warning)
                 } else if allCalendars {
                     Text("Turn this off to choose which calendars ring.")
@@ -261,18 +265,17 @@ struct SettingsView: View {
                             Label("Remove \(keyword)", systemImage: "trash")
                                 .labelStyle(.iconOnly)
                         }
-                        .accessibilityLabel("Remove exclusion keyword \(keyword)")
                     }
                 }
                 HStack {
-                    TextField("Add exclusion keyword", text: $newKeyword)
+                    TextField("Add a keyword", text: $newKeyword)
                         .submitLabel(.done)
                         .onSubmit(addKeyword)
                     Button("Add", action: addKeyword)
                         .disabled(newKeyword.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("A keyword silences any meeting whose title contains it.")
+                Text(FilterText.keywords)
             }
         }
         .navigationTitle("Excluded keywords")
@@ -283,12 +286,12 @@ struct SettingsView: View {
 
     private var timingSection: some View {
         Section {
-            LeadTimePicker(title: "Advance notice", minutes: Binding(
+            LeadTimePicker(title: "Alarm time", minutes: Binding(
                 get: { coordinator.settings.leadMinutes },
                 set: { coordinator.setting(\.leadMinutes).wrappedValue = $0 ?? 0 }))
-            LeadTimePicker(title: "Second alarm", noneLabel: "Off", minutes: extraLead(0))
+            LeadTimePicker(title: "Second alarm", noneLabel: "Off", minutes: coordinator.extraLead(0))
             if !coordinator.settings.extraLeadMinutes.isEmpty {
-                LeadTimePicker(title: "Third alarm", noneLabel: "Off", minutes: extraLead(1))
+                LeadTimePicker(title: "Third alarm", noneLabel: "Off", minutes: coordinator.extraLead(1))
             }
             Toggle("Use each event's own alert times", isOn: coordinator.setting(\.usesEventAlerts))
                 .tint(Theme.switchOn)
@@ -306,20 +309,6 @@ struct SettingsView: View {
 
     private var customCalendarCount: Int {
         calendarChoices.filter { coordinator.settings.calendarLeadMinutes[$0.id] != nil }.count
-    }
-
-    private func extraLead(_ index: Int) -> Binding<Int?> {
-        Binding(
-            get: {
-                let extra = coordinator.settings.extraLeadMinutes
-                return extra.indices.contains(index) ? extra[index] : nil
-            },
-            set: { newValue in
-                var extra = coordinator.settings.extraLeadMinutes
-                if extra.indices.contains(index) { extra.remove(at: index) }
-                if let newValue { extra.insert(newValue, at: min(index, extra.count)) }
-                coordinator.setting(\.extraLeadMinutes).wrappedValue = extra
-            })
     }
 
     // MARK: - Snooze, sound and join (FR-07, FR-18, FR-19)
@@ -348,14 +337,9 @@ struct SettingsView: View {
     }
 
     private func addKeyword() {
-        let trimmed = newKeyword.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !keywords.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            newKeyword = ""
-            return
-        }
-        keywords.append(trimmed)
+        coordinator.settings.addKeyword(newKeyword)
+        keywords = coordinator.settings.excludedKeywords
         newKeyword = ""
-        coordinator.settings.excludedKeywords = keywords
         Task { await coordinator.reconcile() }
     }
 
@@ -363,7 +347,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var privacySection: some View {
         Section {
-            Toggle("Show meeting titles in widgets", isOn: $showsTitles)
+            Toggle("Show meeting titles in alarms and widgets", isOn: $showsTitles)
                 .tint(Theme.switchOn)
                 .onChange(of: showsTitles) { _, newValue in
                     coordinator.settings.snapshotShowsTitles = newValue
@@ -372,7 +356,7 @@ struct SettingsView: View {
         } header: {
             Text("Privacy")
         } footer: {
-            Text("When off, widgets and snoozed alarms on the Lock Screen never show meeting titles. Inside the app, your agenda is always visible.")
+            Text("When off, alarms and widgets say “Meeting” instead. Inside the app, your agenda is always visible.")
         }
         Section {
             Toggle("Send problem reports", isOn: Binding(
@@ -399,7 +383,7 @@ struct SettingsView: View {
                 if coordinator.calendarAccessGranted {
                     Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
-                    Button("Grant") {
+                    Button("Allow") {
                         Task { await coordinator.grantCalendarAccess() }
                     }
                 }
@@ -410,7 +394,7 @@ struct SettingsView: View {
                 if coordinator.alarmAuthorized {
                     Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
-                    Button("Grant") {
+                    Button("Allow") {
                         Task { await coordinator.grantAlarmAccess() }
                     }
                 }
@@ -420,7 +404,7 @@ struct SettingsView: View {
                 Spacer()
                 switch coordinator.warningPermission {
                 case .notDetermined:
-                    Button("Grant") { Task { await coordinator.allowWarnings() } }
+                    Button("Allow") { Task { await coordinator.allowWarnings() } }
                 case .denied:
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -442,22 +426,19 @@ struct SettingsView: View {
     private var testAlarmSection: some View {
         Section {
             if let fireDate = coordinator.testAlarmFireDate {
-                LabeledContent(
-                    "Status",
-                    value: "Armed — fires " + fireDate.formatted(.dateTime.hour().minute().second())
-                )
+                LabeledContent("Test alarm", value: "Rings at \(fireDate.formatted(.dateTime.hour().minute().second()))")
                 Button("Cancel test alarm", role: .destructive) {
                     coordinator.cancelTestAlarm()
                 }
             } else {
-                Button("Arm test alarm (fires in 2 minutes)") {
+                Button("Try a test alarm") {
                     Task { await coordinator.scheduleTestAlarm() }
                 }
             }
         } header: {
             Text("Test alarm")
         } footer: {
-            Text("Sets a real alarm without waiting for a meeting — so you can check the sound and timing.")
+            Text("Rings in 2 minutes with your sound and volume. Lock your \(deviceName) to see it full screen.")
         }
     }
 
@@ -492,7 +473,8 @@ struct CoverageSummary: Equatable {
 
     var symbol: String { isGood ? "bell.fill" : "exclamationmark.triangle.fill" }
 
-    init(outcome: ReconciliationOutcome?) {
+    /// - Parameter isOff: the user turned alarms off on this device.
+    init(outcome: ReconciliationOutcome?, isOff: Bool = false) {
         guard let outcome else {
             (title, detail, isGood) = ("Not checked yet", "Refresh to check your alarms", false)
             return
@@ -501,7 +483,7 @@ struct CoverageSummary: Equatable {
         let verified = count == 1 ? "1 alarm set" : "\(count) alarms set"
         let gaps = outcome.unscheduledCount
         switch outcome.health {
-        case .paused: (title, isGood) = ("Alarms paused", false)
+        case .paused: (title, isGood) = (isOff ? "Alarms are off on this \(deviceName)" : PauseText.title(until: nil), false)
         case .needsAttention: (title, isGood) = ("Needs attention", false)
         case .stale: (title, isGood) = ("May be out of date", false)
         case .healthy: (title, isGood) = (verified, true)

@@ -106,7 +106,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             if status == .paused {
                 // A change made now would overwrite the user's own choice
                 // without showing it.
-                Text(wording("Alarms are paused. Resume them to change this meeting's alarm.", mac: "Alerts are paused or off. Turn them on to change this meeting's alert."))
+                Text(wording("Alarms are paused or off. Turn them on to change this meeting's alarm.", mac: "Alerts are paused or off. Turn them on to change this meeting's alert."))
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
             } else if status == .alreadyStarted {
@@ -145,6 +145,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
         }
     }
 
+    @Environment(\.alarmsAreOff) private var alarmsAreOff
     private var status: AlarmStatus { AlarmStatus(line: line, now: now) }
 
     private var isAllDay: Bool { line.decision == .excluded(.allDay) }
@@ -176,7 +177,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             if !isArmed {
                 HStack(spacing: 8) {
                     Image(systemName: status.symbol).accessibilityHidden(true)
-                    Text(status.text)
+                    Text(status.text(isOff: alarmsAreOff))
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(status.color)

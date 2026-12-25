@@ -86,8 +86,8 @@ struct LockScreenInline: View {
 
     var body: some View {
         if let content = entry.content {
-            if case .paused = content.notice {
-                Label("Alarms paused", systemImage: "pause.circle")
+            if let notice = content.notice, let silence = notice.silence {
+                Label(silence, systemImage: notice.symbol)
             } else if let next = content.rows.first {
                 Label("\(next.shownTime.formatted(.dateTime.hour().minute())) \(next.title)", systemImage: next.alarm.symbol)
                     .accessibilityValue(next.alarmLabel)
@@ -108,8 +108,8 @@ struct LockScreenCircular: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 1) {
-                if case .paused = entry.content?.notice {
-                    Image(systemName: "pause.fill").accessibilityLabel("Alarms paused")
+                if let notice = entry.content?.notice, let silence = notice.silence {
+                    Image(systemName: notice.symbol).accessibilityLabel(silence)
                 } else if let next = entry.content?.rows.first {
                     Image(systemName: next.alarm.symbol)
                         .font(.caption)

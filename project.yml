@@ -135,6 +135,9 @@ targets:
     platform: watchOS
     sources:
       - path: MeetingAlarmWatch
+      - path: MeetingAlarm/UI/LeadTimePicker.swift
+      - path: MeetingAlarm/UI/WorkingHoursPage.swift
+      - path: PauseSync/PauseDevicesView.swift
       - path: PauseSync/PauseUntilDateView.swift
       - path: Shared/ShowcaseMeetings.swift
       - path: Shared/Theme.swift
@@ -204,6 +207,12 @@ targets:
       - path: MeetingAlarm/Sounds
       - path: Shared/Theme.swift
       - path: Shared/Wording.swift
+      - path: Shared/AppBadge.swift
+      - path: MeetingAlarm/App/SettingsEditing.swift
+      - path: MeetingAlarm/App/WarningNotifications.swift
+      - path: MeetingAlarm/UI/CalendarLeadPage.swift
+      - path: MeetingAlarm/UI/PauseControls.swift
+      - path: MeetingAlarm/UI/PlanPreview.swift
       - path: MeetingAlarm/App/AlarmSound.swift
       - path: MeetingAlarm/App/SettingsStore.swift
       - path: MeetingAlarm/PoC/CalendarService.swift
@@ -302,6 +311,7 @@ targets:
       - path: MeetingAlarmTests/CalendarEventTests.swift
       - path: MeetingAlarmTests/WordingTests.swift
       - path: MeetingAlarmTests/PauseStandIn.swift
+      - path: MeetingAlarmTests/WarningStandIn.swift
       - path: MeetingAlarmMac
         excludes: [MeetingAlarmMacApp.swift, Info.plist, "*.entitlements", Assets.xcassets]
       - path: Reporting
@@ -312,6 +322,12 @@ targets:
       - path: Shared/Theme.swift
       - path: Shared/ShowcaseMeetings.swift
       - path: Shared/Wording.swift
+      - path: Shared/AppBadge.swift
+      - path: MeetingAlarm/App/SettingsEditing.swift
+      - path: MeetingAlarm/App/WarningNotifications.swift
+      - path: MeetingAlarm/UI/CalendarLeadPage.swift
+      - path: MeetingAlarm/UI/PauseControls.swift
+      - path: MeetingAlarm/UI/PlanPreview.swift
       - path: MeetingAlarm/App/AlarmSound.swift
       - path: MeetingAlarm/App/SettingsStore.swift
       - path: MeetingAlarm/PoC/CalendarService.swift

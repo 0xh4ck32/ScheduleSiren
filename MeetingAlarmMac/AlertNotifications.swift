@@ -17,6 +17,8 @@ final class AlertNotifications: NSObject, UNUserNotificationCenterDelegate {
         _ = try? await center.requestAuthorization(options: [.alert])
     }
 
+    func permission() async -> UNAuthorizationStatus { await center.notificationSettings().authorizationStatus }
+
     func post(_ alert: ActiveAlert, snoozeMinutes: Int) {
         let canJoin = alert.meetings.contains { $0.link != nil }
         let snooze = UNNotificationAction(

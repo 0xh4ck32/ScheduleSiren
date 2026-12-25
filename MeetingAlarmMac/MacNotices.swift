@@ -13,10 +13,11 @@ struct MacNotices: View {
         } else if !coordinator.settings.alertsOnMac {
             row("Alerts are off on this Mac.", "Turn on") { coordinator.setting(\.alertsOnMac).wrappedValue = true }
         } else if coordinator.isPaused {
-            row(coordinator.pausedUntil.map { "Alerts are paused until \(Self.moment($0))." } ?? "Alerts are paused.", "Resume") {
+            let end = coordinator.pausedUntil, showsDevices = overview?.devices.isEmpty == false
+            row(PauseText.title(until: end) + "." + (showsDevices ? "" : " " + PauseText.detail(until: end)), "Resume") {
                 Task { await coordinator.setPaused(false) }
             }
-            if let overview, !overview.devices.isEmpty { devices(PauseDevicesView(overview: overview)) }
+            if let overview, showsDevices { devices(PauseDevicesView(overview: overview)) }
         } else {
             ForEach(coordinator.outcome?.failures ?? [], id: \.self) { row($0, "Try again") { Task { await coordinator.check() } } }
         }
@@ -52,8 +53,6 @@ struct MacNotices: View {
         view.padding(.horizontal, 14).padding(.vertical, 8)
         Divider()
     }
-
-    static func moment(_ date: Date) -> String { PauseEnd.text(date) }
 }
 
 struct Notice: View {
@@ -82,26 +81,4 @@ struct Notice: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
-}
-
-struct PauseMenu: View {
-    @ObservedObject var coordinator: MacCoordinator
-    @State private var isPickingEnd = false
-
-    var body: some View {
-        Menu {
-            Button("For 1 hour") { pause(until: Date() + 3600) }
-            Button("For the rest of today") { pause(until: Calendar.current.dateInterval(of: .day, for: Date())?.end) }
-            Button("Until a date…") { isPickingEnd = true }
-            Button("Until I resume") { pause(until: nil) }
-        } label: {
-            Label("Pause alerts", systemImage: "pause.circle").labelStyle(.iconOnly)
-        }
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Pause alerts")
-        .popover(isPresented: $isPickingEnd) { PauseUntilDateView { pause(until: $0) } }
-    }
-
-    private func pause(until: Date?) { Task { await coordinator.setPaused(true, until: until) } }
 }

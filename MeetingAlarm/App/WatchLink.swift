@@ -83,8 +83,11 @@ extension AppCoordinator {
     var watchState: WatchState {
         WatchState(
             snapshot: PoCStores.snapshotStore?.read(), outcome: outcome, needsSetup: needsOnboarding,
-            showsTitles: settings.snapshotShowsTitles, now: Date())
+            showsTitles: settings.snapshotShowsTitles, ringsOnPhone: settings.ringsOnThisDevice,
+            pause: sharing?.overview(now: Date()), testAlarmAt: testAlarmFireDate, now: Date())
     }
+
+    private var watchSettings: WatchSettings { WatchSettings(settings, calendars: CalendarService.calendarChoices()) }
 
     /// Nothing is sent before the first check after launch: until then the
     /// app doesn't know whether the alarms are still there.
@@ -102,6 +105,20 @@ extension AppCoordinator {
         case .setAlarm(let id, let enabled): await setAlarmEnabled(enabled, for: id)
         case .pause(let until): await setPaused(true, until: until, source: .watch)
         case .resume: await setPaused(false, source: .watch)
+        case .setLeadTime(let id, let minutes): await setLeadTime(minutes: minutes, for: id)
+        case .testAlarm(let isOn):
+            if outcome == nil { await reconcile(.watch) }
+            if isOn { await scheduleTestAlarm() } else { cancelTestAlarm() }
+            // Its own result: a problem with a meeting's alarm is another matter.
+            return WatchReply(result: !isOn || testAlarmFireDate != nil ? .done : .failed, state: watchState)
+        case .settings:
+            if outcome == nil { await reconcile(.watch) }
+            return WatchReply(result: .done, state: watchState, settings: watchSettings)
+        case .change(let change):
+            settings.apply(change, calendarIDs: CalendarService.calendarChoices().map(\.id))
+            objectWillChange.send()
+            await reconcile(.watch)
+            return WatchReply(result: outcome?.failures.isEmpty == true ? .done : .failed, state: watchState, settings: watchSettings)
         case .join(let id):
             // Started just for this: without a check the state would be empty.
             if outcome == nil { await reconcile(.watch) }

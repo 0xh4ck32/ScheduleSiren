@@ -28,24 +28,36 @@ struct MeetingView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        let today = model.state.flatMap { WidgetContent(state: $0, now: now, groupsSharedAlarms: false) }
-        let row = today?.rows.first { $0.id == id }
+        let agenda = model.state.flatMap { WatchAgenda(state: $0, now: now) }
+        let row = agenda?.row(id)
+        let skipped = agenda?.skipped(id)
         let current = model.state?.inProgress(at: now).first { $0.id == id }
-        if row == nil, current == nil {
-            Text("This meeting is over or no longer in your calendar.").foregroundStyle(Theme.secondaryText)
-        } else {
+        if let start = row?.start ?? skipped?.start ?? current?.start {
+            let end = details?.end ?? skipped?.end ?? model.state?.joinable.first { $0.id == id }?.end
+            let isAllDay = skipped?.reason == .allDay
             List {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row?.title ?? current?.title ?? AlarmTitleComposer.genericTitle).font(.headline)
-                    if let start = row?.start ?? current?.start {
-                        Text(EventTime.text(start: start, end: details?.end ?? current?.end)).foregroundStyle(Theme.secondaryText)
+                    Text(row?.title ?? skipped?.title ?? current?.title ?? AlarmTitleComposer.genericTitle).font(.headline)
+                    Group {
+                        Text(EventTime.day(start: start, end: end, isAllDay: isAllDay) + (isAllDay ? ", all day" : ""))
+                        if !isAllDay { Text(EventTime.text(start: start, end: end)) }
                     }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
                 }
                 .listRowBackground(Color.clear)
+                if let row { AlarmCard(row: row, isPending: model.pendingAlarms[id] != nil) }
                 if model.state?.canJoin(id) == true { joinSection }
-                if let row { alarmSection(row, notice: today?.notice) }
+                if let row { alarmSection(row, notice: agenda?.content.notice) }
+                if let skipped {
+                    Section("Alarm for this meeting") {
+                        Text("No alarm will ring for this event. Reason: \(skipped.reason.rowText).").foregroundStyle(Theme.secondaryText)
+                    }
+                }
                 if let info = details?.info { WatchInfoSections(info: info) }
             }
+        } else {
+            Text("This meeting is over or no longer in your calendar.").foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -73,23 +85,66 @@ struct MeetingView: View {
         }
     }
 
-    @ViewBuilder
     private func alarmSection(_ row: WidgetContent.Row, notice: WidgetContent.Notice?) -> some View {
         let pending = model.pendingAlarms[id]
-        Section {
-            if case .paused = notice {
+        let isWaiting = pending != nil || model.pendingTimes.contains(id)
+        return Section {
+            if notice?.silence != nil {
                 // Changing it now would overwrite the user's own choice unseen.
-                Text("Alarms are paused. Resume them to change this alarm.").foregroundStyle(Theme.secondaryText)
+                Text("Alarms are paused or off. Turn them on to change this meeting's alarm.").foregroundStyle(Theme.secondaryText)
             } else {
-                Toggle("Alarm", isOn: Binding(
+                Toggle("Ring an alarm", isOn: Binding(
                     get: { pending ?? (row.alarm != .off) },
                     set: { enabled in Task { await model.setAlarm(enabled, for: id) } }))
                     .tint(Theme.switchOn)
-                    .disabled(pending != nil)
+                    .disabled(isWaiting)
+                if row.alarm != .off, pending != false {
+                    LeadTimePicker(title: "Alarm time", noneLabel: "Default", minutes: Binding(
+                        get: { model.state?.status?.ownLeadMinutes[id] },
+                        set: { minutes in Task { await model.setLeadTime(minutes, for: id) } }))
+                        .disabled(isWaiting)
+                }
             }
+        } header: {
+            Text("Alarm for this meeting")
         } footer: {
-            Text(pending != nil ? "Waiting for iPhone" : row.alarmLabel)
+            if isWaiting { Text("Waiting for iPhone") }
         }
+    }
+}
+
+/// Alarm time and status; indigo only when the alarm is confirmed.
+private struct AlarmCard: View {
+    let row: WidgetContent.Row
+    let isPending: Bool
+
+    private var ring: (title: String, date: Date)? {
+        switch row.alarm {
+        case .verified(let date) where !isPending: ("Alarm rings at", date)
+        case .snoozed(let date) where !isPending: ("Snoozed, rings again at", date)
+        default: nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let ring {
+                Text(ring.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.armedSecondary)
+                Text(ring.date, format: .dateTime.hour().minute())
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                if row.isFallbackToStart {
+                    Text("At the start, because its usual earlier time had passed.").font(.footnote).foregroundStyle(Theme.armedSecondary)
+                }
+            } else {
+                Label(isPending ? "Waiting for iPhone" : row.alarmLabel, systemImage: row.alarm.symbol)
+                    .foregroundStyle(row.alarm == .missing || row.alarm == .unknown ? Theme.warning : Theme.secondaryText)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .listRowBackground(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ring == nil ? Theme.card : Theme.armedField))
     }
 }
 

@@ -219,16 +219,21 @@ class MeetingAlarmUITestCase: XCTestCase {
     @discardableResult
     func tapUntil(_ element: XCUIElement, verify: () -> Bool, attempts: Int = 3) -> Bool {
         for _ in 0..<attempts {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+            switchPoint(of: element).tap()
             Thread.sleep(forTimeInterval: 0.6)
             if verify() { return true }
         }
         return verify()
     }
 
+    /// The switch is as far from the edge on a wide iPad row as on an iPhone.
+    private func switchPoint(of element: XCUIElement) -> XCUICoordinate {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -min(35, element.frame.width / 2), dy: 0))
+    }
+
     /// Tap a toggle's switch control (right edge of its row frame).
     func tapSwitch(_ element: XCUIElement) {
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+        switchPoint(of: element).tap()
     }
 
     /// Scroll the window up by `fraction` of its height — reveals rows
@@ -310,11 +315,11 @@ class MeetingAlarmUITestCase: XCTestCase {
         tab("Upcoming").tap()
     }
 
-    /// Open the "Advance notice" picker (its label carries the current
-    /// value, e.g. "Advance notice, At start") and select an option.
+    /// Open the "Alarm time" picker (its label carries the current
+    /// value, e.g. "Alarm time, At start") and select an option.
     func selectLeadOption(_ option: String) {
-        let picker = buttonStarting("Advance notice")
-        XCTAssertTrue(reveal(picker), "Advance notice picker not found")
+        let picker = buttonStarting("Alarm time")
+        XCTAssertTrue(reveal(picker), "Alarm time picker not found")
         picker.tap()
         // Options appear as buttons, cells, or plain text depending on
         // the SwiftUI picker rendering — try each before failing.
@@ -622,7 +627,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
     func testKeywordExclusionRoundTrip() throws {
         try seedAndReconcile()
         openSettingsPage("Excluded keywords")
-        let field = textField("Add exclusion keyword")
+        let field = textField("Add a keyword")
         XCTAssertTrue(reveal(field), "Keyword field not found")
         field.tap()
         field.typeText("Customer")
@@ -676,7 +681,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
 
         // Remove the keyword → alarm returns.
         openSettingsPage("Excluded keywords")
-        let remove = button("Remove exclusion keyword Customer")
+        let remove = button("Remove Customer")
         XCTAssertTrue(reveal(remove), "Remove button must be reachable after reopening Settings")
         remove.tap()
         Thread.sleep(forTimeInterval: 1)
@@ -686,6 +691,17 @@ final class SettingsUITests: MeetingAlarmUITestCase {
             titleRingingAtStart("Fictional Customer Call").appears(within: 20),
             "Removing the keyword must re-arm the alarm"
         )
+    }
+
+    /// The keyboard can cover the button, on an iPad in landscape for one.
+    private func applyCustomLead() {
+        let apply = button("Apply custom lead")
+        let window = app.windows.firstMatch
+        for _ in 0..<4 where !apply.isHittable {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        }
+        apply.tap()
     }
 
     /// FR-19 custom-lead validation on device-quality UI: 999 refused,
@@ -698,7 +714,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(reveal(field), "Custom lead field not found")
         field.tap()
         field.typeText("999")
-        button("Apply custom lead").tap()
+        applyCustomLead()
         XCTAssertTrue(
             textStarting("Enter 0–720 minutes.").appears(within: 5),
             "999 must be refused with the range message"
@@ -708,7 +724,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         field.typeText("\u{8}")
         field.typeText("\u{8}")
         field.typeText("720")
-        button("Apply custom lead").tap()
+        applyCustomLead()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(
             textStarting("Enter 0–720 minutes.").exists,
@@ -720,7 +736,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         field.typeText("\u{8}")
         field.typeText("\u{8}")
         field.typeText("0")
-        button("Apply custom lead").tap()
+        applyCustomLead()
     }
 
     func testSettingsPagesOpen() throws {
@@ -753,11 +769,11 @@ final class CalendarUITests: MeetingAlarmUITestCase {
     func testCalendarSelectionEmptyState() throws {
         try seedAndReconcile()
         openSettingsPage("Calendars")
-        let master = toggle("Alarm on all calendars")
+        let master = toggle("Alarm for all calendars")
         XCTAssertTrue(reveal(master), "Calendar master toggle not found")
         // Tap with verify+retry: the master flipping off proves selection
         // mode engaged (per-calendar switches appear).
-        tapUntil(master, verify: { toggle("Alarm on all calendars").value as? String == "0" })
+        tapUntil(master, verify: { toggle("Alarm for all calendars").value as? String == "0" })
         Thread.sleep(forTimeInterval: 1)
 
         // Uncheck every calendar toggle. Each toggle row exposes TWO
@@ -770,9 +786,9 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         // Repeat — re-querying and scrolling to force remaining rows into
         // the tree — until no checked calendar switch remains.
         let skipLabels: Set<String> = [
-            "Alarm on all calendars",
+            "Alarm for all calendars",
             "Include tentative and unanswered",
-            "Show meeting titles in widgets",
+            "Show meeting titles in alarms and widgets",
         ]
         for _ in 0..<8 {
             var sawChecked = false
@@ -811,9 +827,9 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         )
 
         // Restore: master back on → all calendars.
-        let masterAgain = toggle("Alarm on all calendars")
+        let masterAgain = toggle("Alarm for all calendars")
         XCTAssertTrue(reveal(masterAgain))
-        tapUntil(masterAgain, verify: { toggle("Alarm on all calendars").value as? String == "1" })
+        tapUntil(masterAgain, verify: { toggle("Alarm for all calendars").value as? String == "1" })
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(
             textStarting("No calendars selected").exists
@@ -825,10 +841,10 @@ final class CalendarUITests: MeetingAlarmUITestCase {
     func testCalendarSelectionSurvivesRelaunch() throws {
         try seedAndReconcile()
         openSettingsPage("Calendars")
-        tapUntil(toggle("Alarm on all calendars"),
-                 verify: { toggle("Alarm on all calendars").value as? String == "0" })
+        tapUntil(toggle("Alarm for all calendars"),
+                 verify: { toggle("Alarm for all calendars").value as? String == "0" })
         let choice = app.switches.allElementsBoundByIndex
-            .first { !$0.label.isEmpty && $0.label != "Alarm on all calendars" }
+            .first { !$0.label.isEmpty && $0.label != "Alarm for all calendars" }
         let label = try XCTUnwrap(choice?.label, "No calendars listed")
         tapUntil(toggle(label), verify: { toggle(label).value as? String == "0" })
 
@@ -836,7 +852,7 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         app.launchArguments = [] // keep the saved settings this time
         app.launch()
         openSettingsPage("Calendars")
-        XCTAssertEqual(toggle("Alarm on all calendars").value as? String, "0")
+        XCTAssertEqual(toggle("Alarm for all calendars").value as? String, "0")
         XCTAssertEqual(toggle(label).value as? String, "0", "The unchecked calendar must stay unchecked")
     }
 
@@ -882,7 +898,7 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(tab("Today").appears(within: 10))
         XCTAssertFalse(text("Never miss a meeting").exists, "Setup must run only once")
         openSettings()
-        XCTAssertTrue(reveal(button("Advance notice, 10 minutes before")), "The chosen time must be kept")
+        XCTAssertTrue(reveal(button("Alarm time, 10 minutes before")), "The chosen time must be kept")
     }
 }
 
@@ -897,29 +913,29 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(pauseToggle.appears(within: 5))
         // Tap with verify+retry: momentum after swipes can make the tap
         // miss; the confirmation dialog appearing proves it landed.
-        tapUntil(pauseToggle, verify: { button("Pause until I resume").exists })
-        let confirm = button("Pause until I resume")
+        tapUntil(pauseToggle, verify: { button("Until I resume").exists })
+        let confirm = button("Until I resume")
         XCTAssertTrue(confirm.appears(within: 3), "Pausing must require confirmation")
         confirm.tap()
         Thread.sleep(forTimeInterval: 2)
 
         openToday()
         XCTAssertTrue(
-            textStarting("Alarms paused").appears(within: 10),
+            textStarting("Alarms are paused").appears(within: 10),
             "Paused state must be visible on Today"
         )
         openUpcoming()
-        XCTAssertTrue(textStarting("Alarms paused").appears(within: 5), "Upcoming must say why nothing rings")
+        XCTAssertTrue(textStarting("Alarms are paused").appears(within: 5), "Upcoming must say why nothing rings")
         XCTAssertTrue(textStarting("Paused").exists)
         let locked = toggle("Alarm for Fictional Design Review")
         XCTAssertTrue(reveal(locked))
         XCTAssertFalse(locked.isEnabled, "A pause must not let a meeting's choice change unseen")
         captureScreen("26-upcoming-paused")
         openToday()
-        button("Resume alarms").tap()
+        button("Resume").tap()
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(
-            textStarting("Alarms paused").exists,
+            textStarting("Alarms are paused").exists,
             "Resume must clear the paused banner"
         )
     }
@@ -929,13 +945,41 @@ final class PauseUITests: MeetingAlarmUITestCase {
         try seedAndReconcile()
         openSettings()
         let pause = toggle("Pause all alarms")
-        tapUntil(pause, verify: { button("Pause for 1 hour").exists })
-        button("Pause for 1 hour").tap()
+        tapUntil(pause, verify: { button("For 1 hour").exists })
+        button("For 1 hour").tap()
         openToday()
-        XCTAssertTrue(textStarting("Alarms paused until").appears(within: 10))
+        XCTAssertTrue(textStarting("Alarms are paused until").appears(within: 10))
         captureScreen("22-paused-for-an-hour")
-        button("Resume alarms").tap()
-        XCTAssertTrue(textStarting("Alarms paused until").waitForNonExistence(timeout: 10))
+        button("Resume").tap()
+        XCTAssertTrue(textStarting("Alarms are paused until").waitForNonExistence(timeout: 10))
+    }
+
+    /// The same choices beside the refresh button.
+    func testPauseFromToday() throws {
+        try seedAndReconcile()
+        openToday()
+        tapUntil(button("Pause alarms"), verify: { button("For 1 hour").exists })
+        button("For 1 hour").tap()
+        XCTAssertTrue(textStarting("Alarms are paused until").appears(within: 10))
+        XCTAssertFalse(button("Pause alarms").exists)
+        button("Resume").tap()
+        XCTAssertTrue(button("Pause alarms").appears(within: 10))
+    }
+
+    /// Off on this device only: nothing rings here until it is on again.
+    func testAlarmsCanBeOffOnThisDevice() throws {
+        try seedAndReconcile()
+        openSettings()
+        let ring = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Ring alarms on this'")).firstMatch
+        XCTAssertTrue(ring.appears(within: 5))
+        tapUntil(ring, verify: { ring.value as? String == "0" })
+        openToday()
+        XCTAssertTrue(textStarting("Alarms are off on this").appears(within: 10))
+        captureScreen("31-off-on-this-device")
+        button("Turn on").tap()
+        XCTAssertTrue(textStarting("Alarms are off on this").waitForNonExistence(timeout: 10))
+        openUpcoming()
+        XCTAssertTrue(titleRingingAtStart("Fictional Customer Call").appears(within: 20), "The alarms are set again")
     }
 
     /// With other devices (`-MAPauseDevices`): each has an icon that says what
@@ -949,13 +993,13 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(reveal(toggle("Share pauses with my devices")))
         app.swipeDown()
         let pause = toggle("Pause all alarms")
-        tapUntil(pause, verify: { button("Pause until a date…").exists })
-        button("Pause until a date…").tap()
+        tapUntil(pause, verify: { button("Until a date…").exists })
+        button("Until a date…").tap()
         XCTAssertTrue(button("Pause").appears(within: 5))
         captureScreen("27-pause-until-a-date")
         button("Pause").tap()
         openToday()
-        XCTAssertTrue(textStarting("Alarms paused until").appears(within: 10))
+        XCTAssertTrue(textStarting("Alarms are paused until").appears(within: 10))
         XCTAssertTrue(button("Mac, paused").appears(within: 15))
         let silent = buttonStarting(isWide ? "iPad 2, may still ring" : "iPad, may still ring")
         XCTAssertTrue(silent.appears(within: 5))
@@ -963,8 +1007,8 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textContaining("may still ring").appears(within: 5))
         Thread.sleep(forTimeInterval: 1) // the card grows
         captureScreen("28-shared-pause")
-        button("Resume alarms").tap()
-        XCTAssertTrue(textStarting("Alarms paused").waitForNonExistence(timeout: 10))
+        button("Resume").tap()
+        XCTAssertTrue(textStarting("Alarms are paused").waitForNonExistence(timeout: 10))
     }
 
     /// A device that didn't hear of the resume stays silent, so the app says so.
@@ -975,11 +1019,11 @@ final class PauseUITests: MeetingAlarmUITestCase {
         app.launch()
         openSettings()
         let pause = toggle("Pause all alarms")
-        tapUntil(pause, verify: { button("Pause for 1 hour").exists })
-        button("Pause for 1 hour").tap()
+        tapUntil(pause, verify: { button("For 1 hour").exists })
+        button("For 1 hour").tap()
         openToday()
         XCTAssertTrue(buttonStarting(isWide ? "iPad 2, paused" : "iPad, paused").appears(within: 15))
-        button("Resume alarms").tap()
+        button("Resume").tap()
         XCTAssertTrue(textContaining("may still be paused").appears(within: 25))
         captureScreen("29-still-paused-elsewhere")
     }
@@ -988,13 +1032,13 @@ final class PauseUITests: MeetingAlarmUITestCase {
     func testTestAlarmArmCancel() throws {
         ensurePermissions()
         openSettings()
-        let arm = button("Arm test alarm (fires in 2 minutes)")
+        let arm = button("Try a test alarm")
         XCTAssertTrue(reveal(arm), "Test alarm arm button not found")
         arm.tap()
         // The armed status is a LabeledContent value — XCUITest exposes
-        // it as a combined staticText ("Test alarm, Armed — fires …").
+        // it as a combined staticText ("Test alarm, Rings at …").
         XCTAssertTrue(
-            textContaining("Armed — fires").appears(within: 10),
+            textContaining("Rings at").appears(within: 10),
             "Armed test alarm must show its fire moment"
         )
         // Checks remove alarms that belong to no meeting, but never this one,
@@ -1006,7 +1050,7 @@ final class PauseUITests: MeetingAlarmUITestCase {
         let cancel = button("Cancel test alarm")
         XCTAssertTrue(reveal(cancel), "The test alarm must survive a restart and the check at launch")
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(textContaining("Armed — fires").exists)
+        XCTAssertTrue(textContaining("Rings at").exists)
         cancel.tap()
         XCTAssertTrue(arm.appears(within: 5), "Cancel must restore the arm button")
     }
@@ -1030,9 +1074,9 @@ final class PauseUITests: MeetingAlarmUITestCase {
         try seedAndReconcile()
         openSettings()
         button("View alarm status").tap()
-        XCTAssertTrue(textStarting("Pending issues").appears(within: 5))
-        XCTAssertTrue(reveal(button("Refresh now")))
-        button("Refresh now").tap()
+        XCTAssertTrue(textStarting("Problems").appears(within: 5))
+        XCTAssertTrue(reveal(button("Check now")))
+        button("Check now").tap()
         Thread.sleep(forTimeInterval: 1)
         button("Done").tap()
     }
@@ -1062,7 +1106,7 @@ final class TourUITests: MeetingAlarmUITestCase {
         Thread.sleep(forTimeInterval: 0.8)
         captureScreen("05-settings-scroll-2")
         openSettingsPage("Calendars")
-        if reveal(toggle("Alarm on all calendars")) {
+        if reveal(toggle("Alarm for all calendars")) {
             Thread.sleep(forTimeInterval: 0.6)
             captureScreen("06-settings-calendars")
         }

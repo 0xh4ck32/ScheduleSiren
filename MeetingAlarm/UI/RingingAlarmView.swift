@@ -75,20 +75,36 @@ struct RingingAlarmView: View {
             }
             ForEach(meetings) { meeting in
                 VStack(spacing: 8) {
-                    Text(meeting.title)
-                        .font(.largeTitle.bold())
-                        .multilineTextAlignment(.center)
-                    Text(time(meeting))
-                        .font(.title3)
-                        .foregroundStyle(Theme.armedSecondary)
+                    // Once for meetings that start together.
+                    if meeting == meetings.first || meeting.startDate != meetings.first?.startDate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(StartText.text(meeting.startDate, now: context.date))
+                                .font(.title3.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.amber)
+                        }
+                    }
+                    VStack(spacing: 8) {
+                        Text(title(meeting))
+                            .font(.largeTitle.bold())
+                            .multilineTextAlignment(.center)
+                        Text(time(meeting))
+                            .font(.title3)
+                            .foregroundStyle(Theme.armedSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    if let link = meeting.joinLink {
+                        Button { coordinator.joinRinging(alarm, meetingID: meeting.id) } label: {
+                            Label("Join with \(link.provider.name)", systemImage: "video.fill")
+                        }
+                        .buttonStyle(RingingButtonStyle(isProminent: true))
+                        .frame(maxWidth: 360)
+                        .padding(.top, 12)
+                        .accessibilityLabel(showsTitles ? "Join \(meeting.title) with \(link.provider.name)" : "Join with \(link.provider.name)")
+                    }
                 }
-                .accessibilityElement(children: .combine)
             }
             VStack(spacing: 12) {
-                if meetings.contains(where: { $0.joinLink != nil }) {
-                    Button { coordinator.joinRinging(alarm) } label: { Label("Join", systemImage: "video.fill") }
-                        .buttonStyle(RingingButtonStyle(isProminent: true))
-                }
                 if let minutes = alarm.snoozeMinutes {
                     Button(minutes == 1 ? "Snooze 1 minute" : "Snooze \(minutes) minutes") { coordinator.snoozeRinging(alarm) }
                         .buttonStyle(RingingButtonStyle(isProminent: false))
@@ -100,6 +116,10 @@ struct RingingAlarmView: View {
         }
         .disabled(!acceptsInput)
     }
+
+    private var showsTitles: Bool { coordinator.settings.snapshotShowsTitles }
+
+    private func title(_ meeting: AgendaLine) -> String { showsTitles ? meeting.title : AlarmTitleComposer.genericTitle }
 
     private func time(_ meeting: AgendaLine) -> String {
         guard let end = meeting.endDate, end > meeting.startDate else {

@@ -14,6 +14,19 @@ public enum PauseEnd {
     /// Alarms are silent on every day before the chosen one.
     public static func untilDay(_ day: Date, calendar: Calendar = .current) -> Date { calendar.startOfDay(for: day) }
 
+    /// The chosen end has passed.
+    public struct IsOver: Error {
+        public init() {}
+    }
+
+    /// The end of a pause asked for in Shortcuts, which offers a duration and
+    /// an exact time; nil lasts until the user resumes. The time wins.
+    public static func end(after seconds: TimeInterval?, at until: Date?, now: Date = Date()) throws -> Date? {
+        let end = until ?? seconds.map(now.addingTimeInterval)
+        if let end, end <= now { throw IsOver() }
+        return end
+    }
+
     /// Tomorrow: until then is "the rest of today".
     public static func earliestDay(now: Date = Date(), calendar: Calendar = .current) -> Date {
         calendar.dateInterval(of: .day, for: now)?.end ?? now.addingTimeInterval(86400)

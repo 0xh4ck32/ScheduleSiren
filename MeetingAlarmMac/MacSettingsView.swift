@@ -15,6 +15,7 @@ struct MacSettingsView: View {
             Tab("Status", systemImage: "checkmark.circle", value: SettingsPage.status) { StatusSettings(coordinator: coordinator) }
         }
         .formStyle(.grouped)
+        .tint(Theme.switchOn)
         .frame(width: 540, height: 560)
         .onAppear { coordinator.refreshAccess() }
     }
@@ -129,50 +130,64 @@ extension KeyShortcut {
 struct AlertSettings: View {
     @ObservedObject var coordinator: MacCoordinator
     @StateObject private var preview = SoundPreview()
+    @State private var choices: [CalendarService.CalendarChoice] = []
+
+    private var customCalendarCount: Int {
+        choices.filter { coordinator.settings.calendarLeadMinutes[$0.id] != nil }.count
+    }
 
     var body: some View {
-        Form {
-            Section {
-                LeadTimePicker(title: "Alert time", minutes: Binding(
-                    get: { coordinator.settings.leadMinutes },
-                    set: { coordinator.setting(\.leadMinutes).wrappedValue = $0 ?? 0 }))
-                LeadTimePicker(title: "Second alert", noneLabel: "Off", minutes: Binding(
-                    get: { coordinator.settings.extraLeadMinutes.first },
-                    set: { coordinator.setting(\.extraLeadMinutes).wrappedValue = [$0].compactMap(\.self) }))
-                Toggle("Use each event's own alert times", isOn: coordinator.setting(\.usesEventAlerts))
-            } header: {
-                Text("Timing")
-            } footer: {
-                Footer("If an earlier alert time was missed, the alert comes at the start of the meeting.")
-            }
-            Section {
-                Picker("Sound", selection: Binding(
-                    get: { coordinator.settings.sound },
-                    set: { coordinator.setting(\.sound).wrappedValue = $0; preview.playAlert(coordinator.settings) })) {
-                    ForEach(AlarmSound.choices) { Text($0.name).tag($0) }
+        NavigationStack {
+            Form {
+                Section {
+                    LeadTimePicker(title: "Alert time", minutes: Binding(
+                        get: { coordinator.settings.leadMinutes },
+                        set: { coordinator.setting(\.leadMinutes).wrappedValue = $0 ?? 0 }))
+                    LeadTimePicker(title: "Second alert", noneLabel: "Off", minutes: coordinator.extraLead(0))
+                    if !coordinator.settings.extraLeadMinutes.isEmpty {
+                        LeadTimePicker(title: "Third alert", noneLabel: "Off", minutes: coordinator.extraLead(1))
+                    }
+                    Toggle("Use each event's own alert times", isOn: coordinator.setting(\.usesEventAlerts))
+                    NavigationLink {
+                        CalendarLeadPage(coordinator: coordinator, choices: choices)
+                    } label: {
+                        LabeledContent("Times by calendar", value: customCalendarCount == 0 ? "None" : "\(customCalendarCount)")
+                    }
+                } header: {
+                    Text("Timing")
+                } footer: {
+                    Footer("If every alert time for a meeting has passed, the alert comes at the start instead. Meetings without alert times of their own use the times above.")
                 }
-                MacVolumePicker(coordinator: coordinator, preview: preview)
-                Picker("Snooze", selection: coordinator.setting(\.snoozeMinutes)) {
-                    ForEach(SettingsStore.snoozeChoices, id: \.self) { Text($0 == 1 ? "1 minute" : "\($0) minutes").tag($0) }
+                Section {
+                    Picker("Sound", selection: Binding(
+                        get: { coordinator.settings.sound },
+                        set: { coordinator.setting(\.sound).wrappedValue = $0; preview.playAlert(coordinator.settings) })) {
+                        ForEach(AlarmSound.choices) { Text($0.name).tag($0) }
+                    }
+                    MacVolumePicker(coordinator: coordinator, preview: preview)
+                    Picker("Snooze", selection: coordinator.setting(\.snoozeMinutes)) {
+                        ForEach(SettingsStore.snoozeChoices, id: \.self) { Text($0 == 1 ? "1 minute" : "\($0) minutes").tag($0) }
+                    }
+                    Picker("Cover", selection: coordinator.setting(\.alertDisplays)) {
+                        Text("All displays").tag(AlertDisplays.all)
+                        Text("The display I'm using").tag(AlertDisplays.current)
+                    }
+                } header: {
+                    Text("When an alert shows")
+                } footer: {
+                    Footer("High is as loud as this Mac's own volume. Medium and Low are quieter, and a muted Mac stays silent. Your other devices keep their own setting.")
                 }
-                Picker("Cover", selection: coordinator.setting(\.alertDisplays)) {
-                    Text("All displays").tag(AlertDisplays.all)
-                    Text("The display I'm using").tag(AlertDisplays.current)
+                Section {
+                    Toggle("Show meeting titles in alerts and widgets", isOn: coordinator.setting(\.snapshotShowsTitles))
+                } footer: {
+                    Footer("Turn this off if you often share your screen. Alerts, notifications and widgets then say “Meeting”.")
                 }
-            } header: {
-                Text("When an alert shows")
-            } footer: {
-                Footer("High is as loud as this Mac's own volume. Medium and Low are quieter, and a muted Mac stays silent. Your other devices keep their own setting.")
-            }
-            Section {
-                Toggle("Show meeting titles in alerts and widgets", isOn: coordinator.setting(\.snapshotShowsTitles))
-            } footer: {
-                Footer("Turn this off if you often share your screen. Alerts, notifications and widgets then say “Meeting”.")
-            }
-            Section {
-                Button("Show a test alert", action: coordinator.sendTestAlert)
+                Section {
+                    Button("Try a test alert", action: coordinator.sendTestAlert)
+                }
             }
         }
+        .onAppear { if coordinator.calendarAccess { choices = MacEnvironment.calendarChoices() } }
         .onDisappear { preview.stop() }
     }
 }
@@ -211,7 +226,7 @@ struct MeetingSettings: View {
                         get: { coordinator.settings.selectedCalendarIDs == nil },
                         set: { coordinator.setting(\.selectedCalendarIDs).wrappedValue = $0 ? nil : choices.map(\.id) }))
                     if let selected = coordinator.settings.selectedCalendarIDs, !choices.contains(where: { selected.contains($0.id) }) {
-                        Text("No calendars selected, so there are no alerts.").foregroundStyle(Theme.warning)
+                        Text(FilterText.noCalendars).foregroundStyle(Theme.warning)
                     }
                 }
                 if coordinator.settings.selectedCalendarIDs != nil {
@@ -233,7 +248,7 @@ struct MeetingSettings: View {
                 } header: {
                     Text("Which meetings alert")
                 } footer: {
-                    Footer("All-day, canceled and declined events never alert.")
+                    Footer(FilterText.events)
                 }
                 Section {
                     ForEach(coordinator.settings.excludedKeywords, id: \.self) { keyword in
@@ -253,7 +268,7 @@ struct MeetingSettings: View {
                 } header: {
                     Text("Excluded keywords")
                 } footer: {
-                    Footer("Meetings with one of these words in the title never alert.")
+                    Footer(FilterText.keywords)
                 }
             }
         }
@@ -291,8 +306,12 @@ struct StatusSettings: View {
     var body: some View {
         Form {
             Section("Alerts") {
-                LabeledContent("Status", value: status)
+                LabeledContent("Status", value: statusText(coordinator.outcome?.health, isOff: !coordinator.settings.alertsOnMac))
                 LabeledContent("Alerts set for the next 7 days", value: "\(coordinator.outcome?.verifiedAlarmCount ?? 0)")
+                LabeledContent("Alerts not set", value: "\(coordinator.outcome?.unscheduledCount ?? 0)")
+                if let end = coordinator.outcome?.coverageEnd {
+                    LabeledContent("Alerts set through", value: end, format: .dateTime.month().day())
+                }
                 LabeledContent("Stayed silent today", value: "\(coordinator.skippedToday)")
             }
             Section("Last completed") {
@@ -313,21 +332,18 @@ struct StatusSettings: View {
                         Button("Allow") { Task { await coordinator.requestCalendarAccess() } }
                     }
                 }
+                LabeledContent("Notifications about problems") {
+                    switch coordinator.notificationPermission {
+                    case .notDetermined: Button("Allow") { Task { await coordinator.requestNotifications() } }
+                    case .denied: Button("Open System Settings") { coordinator.openNotificationSettings() }
+                    default: Text("Allowed").foregroundStyle(Theme.verified)
+                    }
+                }
             } header: {
                 Text("Permissions")
             } footer: {
                 Footer("This Mac stays silent while it is locked, asleep or not used for 5 minutes. Your iPhone alarm rings as usual.")
             }
-        }
-    }
-
-    private var status: String {
-        if !coordinator.settings.alertsOnMac { return "Off on this Mac" }
-        return switch coordinator.outcome?.health {
-        case .healthy: "Ready"
-        case .paused: "Paused"
-        case .stale, .needsAttention: "Needs attention"
-        case nil: "Not checked yet"
         }
     }
 

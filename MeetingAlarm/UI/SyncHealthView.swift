@@ -21,19 +21,19 @@ struct SyncHealthView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Status") {
-                    LabeledContent("Health", value: healthText)
+                Section("Alarms") {
+                    LabeledContent("Status", value: statusText(coordinator.outcome?.health, isOff: !coordinator.settings.ringsOnThisDevice))
                     LabeledContent("Alarms set", value: "\(coordinator.outcome?.verifiedAlarmCount ?? 0)")
                     LabeledContent("Alarms not set", value: "\(coordinator.outcome?.unscheduledCount ?? 0)")
                     if let coverageEnd = coordinator.outcome?.coverageEnd {
-                        LabeledContent("Alarms scheduled through", value: coverageEnd, format: .dateTime.month().day())
+                        LabeledContent("Alarms set through", value: coverageEnd, format: .dateTime.month().day())
                     }
                 }
                 Section("Last completed") {
                     LabeledContent("Calendars checked", value: Self.time(coordinator.outcome?.lastCalendarReadAt))
                     LabeledContent("Alarms checked", value: Self.time(coordinator.outcome?.lastReconciliationAt))
                 }
-                Section("Pending issues") {
+                Section("Problems") {
                     if issues.isEmpty {
                         Text("None.").foregroundStyle(.secondary)
                     } else {
@@ -55,14 +55,12 @@ struct SyncHealthView: View {
                         if coordinator.isReconciling {
                             ProgressView()
                         } else {
-                            Label("Refresh now", systemImage: "arrow.triangle.2.circlepath")
+                            Label("Check now", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
                     .disabled(coordinator.isReconciling)
-                } header: {
-                    Text("Refresh")
                 } footer: {
-                    Text("Refresh reads your calendar now and confirms every alarm is set. iOS decides when (if) background updates happen — this app never promises a fixed interval.")
+                    Text("This reads your calendar now and confirms every alarm is set. iOS decides when (if) background updates happen — this app never promises a fixed interval.")
                 }
                 Section("Guidance") {
                     Text("“Calendars checked” means your calendar was read just now. A calendar provider may still be updating in the background, so a meeting changed moments before it starts could be missed. Schedule Siren can't promise zero missed events.")
@@ -82,15 +80,5 @@ struct SyncHealthView: View {
 
     private static func time(_ date: Date?) -> String {
         date?.formatted(.dateTime.hour().minute().second()) ?? "Not yet"
-    }
-
-    private var healthText: String {
-        switch coordinator.outcome?.health {
-        case .healthy: "Healthy"
-        case .stale: "May be out of date"
-        case .needsAttention: "Needs attention"
-        case .paused: "Paused — alarms off (resume in Settings)"
-        case nil: "Not checked yet"
-        }
     }
 }

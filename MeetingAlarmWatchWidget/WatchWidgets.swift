@@ -7,8 +7,8 @@ struct WatchCorner: View {
     let entry: MeetingEntry
 
     var body: some View {
-        if case .paused = entry.content?.notice {
-            symbol("pause.fill", label: "Alarms paused").widgetLabel("Alarms paused")
+        if let notice = entry.content?.notice, let silence = notice.silence {
+            symbol(notice.symbol, label: silence).widgetLabel(silence)
         } else if let next = entry.content?.rows.first {
             symbol(next.alarm.symbol, label: next.alarmLabel)
                 .widgetLabel { Text("\(next.shownTime, format: .dateTime.hour().minute()) \(next.countdown(from: entry.date))") }

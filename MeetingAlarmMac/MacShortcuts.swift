@@ -27,6 +27,22 @@ private func check() async throws -> ReconciliationOutcome {
     return outcome
 }
 
+struct SyncAlarmsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Sync Alarms Now"
+    static let description = IntentDescription("Checks your calendar and updates your meeting alerts on this Mac.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        let outcome = try await check()
+        let app = MacCoordinator.shared
+        let count = outcome.verifiedAlarmCount
+        var text = count == 1 ? "1 alert is set." : "\(count) alerts are set."
+        if !app.settings.alertsOnMac { text += " Alerts are off on this Mac." } else if app.isPaused { text += " Alerts are paused." }
+        if outcome.unscheduledCount > 0 || !outcome.failures.isEmpty { text += " Some alerts need attention in the app." }
+        return .result(value: count, dialog: "\(text)")
+    }
+}
+
 struct NextMeetingIntent: AppIntent {
     static let title: LocalizedStringResource = "Next Meeting"
     static let description = IntentDescription("Tells you when your next meeting starts.")
@@ -55,23 +71,30 @@ struct JoinNextMeetingIntent: AppIntent {
 }
 
 struct PauseAlertsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Pause Alarms Until"
-    static let description = IntentDescription("Pauses meeting alerts on this Mac until a time you choose, or until you resume them.")
+    static let title: LocalizedStringResource = "Pause Alarms"
+    static let description = IntentDescription("Pauses meeting alerts on this Mac for a while, or until you resume them.")
 
-    @Parameter(title: "Until", description: "Leave empty to pause until you resume.")
+    @Parameter(title: "Duration", description: "Leave empty to pause until you resume.", defaultUnit: .minutes,
+               supportsNegativeNumbers: false)
+    var duration: Measurement<UnitDuration>?
+
+    @Parameter(title: "Until", description: "An exact end, instead of a duration.")
     var until: Date?
 
-    static var parameterSummary: some ParameterSummary { Summary("Pause alarms until \(\.$until)") }
+    static var parameterSummary: some ParameterSummary { Summary("Pause alarms for \(\.$duration) or until \(\.$until)") }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let app = MacCoordinator.shared
         guard !app.needsSetup else { throw ShortcutError.setupNeeded }
-        if let until, until <= Date() { throw $until.needsValueError("Until when should alarms be paused?") }
-        await app.setPaused(true, until: until)
+        let end: Date?
+        do { end = try PauseEnd.end(after: duration?.converted(to: .seconds).value, at: until) } catch {
+            throw $duration.needsValueError("How long should alarms be paused?")
+        }
+        await app.setPaused(true, until: end)
         if let reason = app.outcome?.failures.first { throw ShortcutError.failed(reason) }
-        guard let until else { return .result(dialog: "Alerts on this Mac are paused until you resume them.") }
-        return .result(dialog: "Alerts on this Mac are paused until \(MacNotices.moment(until)).")
+        guard let end else { return .result(dialog: "Alerts on this Mac are paused until you resume them.") }
+        return .result(dialog: "Alerts on this Mac are paused until \(PauseEnd.text(end)).")
     }
 }
 
@@ -97,6 +120,9 @@ struct MacShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: JoinNextMeetingIntent(), phrases: ["Join my next meeting in \(.applicationName)", "Join next meeting in \(.applicationName)"],
             shortTitle: "Join Next Meeting", systemImageName: "video")
+        AppShortcut(
+            intent: SyncAlarmsIntent(), phrases: ["Sync \(.applicationName)", "Sync alarms in \(.applicationName)"],
+            shortTitle: "Sync Alarms", systemImageName: "arrow.triangle.2.circlepath")
         AppShortcut(
             intent: PauseAlertsIntent(), phrases: ["Pause \(.applicationName)", "Pause alarms in \(.applicationName)"],
             shortTitle: "Pause Alarms", systemImageName: "pause.circle")
