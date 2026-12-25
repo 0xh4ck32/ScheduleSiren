@@ -107,6 +107,27 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         XCTAssertFalse(element("Fictional").exists)
     }
 
+    /// The iPhone sends the place and notes when the meeting is opened.
+    func test2AMeetingShowsItsPlaceAndNotesFromTheIPhone() {
+        let meeting = element("Fictional Design Review")
+        XCTAssertTrue(meeting.waitForExistence(timeout: 30))
+        scrollTo(meeting)
+        meeting.tap()
+        XCTAssertTrue(element("(1 hr)").waitForExistence(timeout: 30), "The iPhone never sent the details")
+        keepScreenshot("details-top")
+        // The list draws a row only when it comes near the screen.
+        for _ in 0..<6 where !element("Bring the sketches").exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element("Bring the sketches").exists)
+        keepScreenshot("details-notes")
+        for _ in 0..<6 where !element("200 Example Street").isHittable { app.swipeDown(velocity: .slow) }
+        keepScreenshot("details-place")
+        element("200 Example Street").tap()
+        let maps = XCUIApplication(bundleIdentifier: "com.apple.NanoMaps")
+        let isOpen = maps.wait(for: .runningForeground, timeout: 15)
+        keepScreenshot("details-maps")
+        XCTAssertTrue(isOpen, "The address opens Maps")
+    }
+
     /// Last: it opens the fictional link on the iPhone, which leaves the app.
     func test3JoinOpensOnTheIPhoneThenExplainsHandoff() {
         let meeting = element("Fictional Design Review")

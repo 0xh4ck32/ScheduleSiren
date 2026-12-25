@@ -1,3 +1,5 @@
+import CoreLocation
+import MapKit
 import MeetingAlarmCore
 import SwiftUI
 
@@ -94,17 +96,22 @@ struct MeetingView: View {
 /// Place, people and notes from the iPhone's calendar.
 private struct WatchInfoSections: View {
     let info: EventInfo
-    @Environment(\.openURL) private var openURL
+    /// What happens after a tap on the address, while it is worth a word.
+    @State private var mapsText: String?
 
     var body: some View {
         if let place = info.place {
-            Section("Place") {
-                if let url = MapsApp.apple.url(for: place) {
-                    Button { openURL(url) } label: { PlaceText(place: place, isOnMap: true) }
+            Section {
+                if place.isOnMap {
+                    Button { Task { await openMaps(place) } } label: { PlaceText(place: place, isOnMap: true) }
                         .accessibilityHint("Opens it in Maps")
                 } else {
                     PlaceText(place: place, isOnMap: false)
                 }
+            } header: {
+                Text("Place")
+            } footer: {
+                if let mapsText { Text(mapsText) }
             }
         }
         if !info.people.isEmpty {
@@ -115,6 +122,27 @@ private struct WatchInfoSections: View {
         if let notes = info.notes {
             Section("Notes") { Text(notes).font(.footnote) }
         }
+    }
+
+    private func openMaps(_ place: EventPlace) async {
+        mapsText = place.coordinate == nil ? "Finding the address…" : nil
+        mapsText = await place.openInMaps() ? nil : "Maps couldn't find this address."
+    }
+}
+
+private extension EventPlace {
+    /// watchOS opens no maps links, only map items, so an address without a
+    /// coordinate must be looked up first. False when that fails.
+    func openInMaps() async -> Bool {
+        let item: MKMapItem?
+        if let coordinate {
+            item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+        } else {
+            item = try? await address.flatMap { MKGeocodingRequest(addressString: $0) }?.mapItems.first
+        }
+        guard let item else { return false }
+        item.name = name
+        return item.openInMaps()
     }
 }
 

@@ -50,7 +50,7 @@ public struct EventPlace: Sendable, Hashable, Codable {
     public let detail: String?
     public let coordinate: Coordinate?
     /// The part that the system recognizes as an address.
-    let address: String?
+    public let address: String?
 
     /// nil without a text, and when the location is just a link: Join or the
     /// notes have it.
