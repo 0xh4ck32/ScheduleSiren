@@ -123,6 +123,9 @@ public struct ReconciliationConfiguration: Sendable {
     /// device notices when another one resumed. Off for a device that
     /// pauses alone.
     public var refreshesWhilePaused = false
+    /// Choices for single meetings made on the person's other devices, by
+    /// `MeetingCode`. They become this device's own (PR-10).
+    public var sharedSwitches: [String: MeetingSwitch] = [:]
     /// nil = all calendars; otherwise restrict reads to these calendar
     /// identifiers (PRD §5 Settings: calendar selection).
     public var calendarIDs: [String]?
@@ -235,6 +238,8 @@ public struct ReconciliationOutcome: Sendable, Hashable {
     public let coverageEnd: Date?
     public let health: SnapshotHealth
     public let failures: [String]
+    /// Which of `sharedSwitches` a meeting here has taken over.
+    public internal(set) var appliedSwitches: Set<UUID> = []
 
     public init(
         lines: [AgendaLine], unscheduledOccurrenceIDs: [String],
@@ -476,6 +481,8 @@ public actor ReconciliationCoordinator {
         let lastCalendarReadAt = clock()
         AlarmLog.eventkit.debug("fetched \(occurrences.count, privacy: .public) usable occurrences")
 
+        let appliedSwitches = apply(config.sharedSwitches, to: occurrences)
+
         // §6.3.3–4 — eligibility, timing, durable overrides/dismissals.
         // Explicit pause (§6.3.6 cleanup condition): desired stays EMPTY so
         // the diff cancels every owned alarm; the calendar was still read
@@ -684,7 +691,7 @@ public actor ReconciliationCoordinator {
         FieldReports.addStep(
             "check: verified=\(verifiedCount) gaps=\(plan.unscheduled.count) failures=\(failures.count) health=\(health) elapsedMs=\(elapsedMillis)")
 
-        return ReconciliationOutcome(
+        var outcome = ReconciliationOutcome(
             lines: lines,
             unscheduledOccurrenceIDs: plan.unscheduledOccurrenceIDs,
             lastCalendarReadAt: lastCalendarReadAt,
@@ -695,6 +702,31 @@ public actor ReconciliationCoordinator {
             health: health,
             failures: failures
         )
+        outcome.appliedSwitches = appliedSwitches
+        return outcome
+    }
+
+    /// A meeting turned on elsewhere keeps its own lead time here, and an
+    /// alarm that was stopped here stays stopped.
+    private func apply(_ switches: [String: MeetingSwitch], to occurrences: [MeetingOccurrence]) -> Set<UUID> {
+        guard !switches.isEmpty else { return [] }
+        var applied: Set<UUID> = []
+        do {
+            let current = try overrides.loadOverrides()
+            for occurrence in occurrences {
+                guard let choice = switches[MeetingCode.code(title: occurrence.title, start: occurrence.startDate)] else { continue }
+                if choice.isOn == (current[occurrence.id] == .disabled) {
+                    try overrides.saveOverride(choice.isOn ? nil : .disabled, for: occurrence.id)
+                }
+                applied.insert(choice.id)
+            }
+            return applied
+        } catch {
+            // Tried again at the next check.
+            AlarmLog.reconcile.error("another device's choice wasn't saved: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.choicesNotRead, error: error))
+            return []
+        }
     }
 
     // MARK: - Execution (FR-12 ordering, ownership checkpoints)

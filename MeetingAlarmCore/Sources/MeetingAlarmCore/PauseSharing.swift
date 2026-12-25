@@ -16,14 +16,18 @@ public protocol PauseCloud: Sendable {
     /// Identifies the signed-in account on this device.
     func account() async throws -> String
     /// Makes the place for the records and asks for a push at each change of
-    /// the pause.
+    /// the pause or a meeting's switch.
     func prepare() async throws
-    /// The pause with `received(at:)` applied, and every device.
-    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice])
+    /// The pause and the choices for single meetings with `received(at:)`
+    /// applied, and every device.
+    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches)
     /// Returns when iCloud received it. Throws `.conflict` if the pause isn't
     /// the one last fetched any more.
     func save(_ pause: SharedPause) async throws -> Date
     func save(_ device: SharedDevice) async throws
+    /// Returns when iCloud received them. Throws `.conflict` if they aren't
+    /// the ones last fetched any more.
+    func save(_ switches: MeetingSwitches) async throws -> Date
     func remove(deviceID: UUID) async throws
 }
 
@@ -118,6 +122,25 @@ public final class PauseSharing {
         store()
     }
 
+    /// The person turned the alarm of `line` off or on here, or on the Watch.
+    /// `lines` are all meetings of the last check.
+    public func turned(_ line: AgendaLine, on isOn: Bool, among lines: [AgendaLine]) {
+        guard app.isOn(), let choice = lines.sharedChoice(for: line, isOn: isOn) else { return }
+        state.setSwitch(choice.code, isOn: choice.isOn, now: clock())
+        mustRunAgain = true
+        store()
+    }
+
+    /// A check took over these choices for single meetings.
+    public func applied(_ switches: Set<UUID>) {
+        guard app.isOn(), !switches.isEmpty else { return }
+        state.applied(switches)
+        store()
+    }
+
+    /// For the check: choices for single meetings still to take over.
+    public var pendingSwitches: [String: MeetingSwitch] { app.isOn() ? state.pendingSwitches : [:] }
+
     /// A check succeeded. `pause` is the shared pause from before it began:
     /// a change that came later isn't confirmed by it.
     public func checked(with pause: SharedPause?) {
@@ -162,11 +185,12 @@ public final class PauseSharing {
         followUp?.cancel()
         guard app.isOn(), !needsAccount, app.isVisible() else { return }
         let shown = overview(now: clock())
-        guard state.isUnsent || shown.isUnsettled else { return }
+        let isUnsent = state.isUnsent || state.hasUnsentSwitches
+        guard isUnsent || shown.isUnsettled else { return }
         // A waiting device turns into one that may ring as time passes, also
         // when nothing arrived.
         app.changed()
-        let wait = state.isUnsent || shown.waits ? pace.soon : pace.later
+        let wait = isUnsent || shown.waits ? pace.soon : pace.later
         followUp = Task { [weak self] in
             try? await Task.sleep(for: wait)
             if !Task.isCancelled { await self?.sync() }
@@ -192,6 +216,9 @@ public final class PauseSharing {
                 state.prepared()
             }
             var fetched = try await cloud.fetch()
+            // Before the pause, so that one check applies both.
+            var mustCheck = state.receive(fetched.switches, now: clock())
+            store()
             // Another device may save at the same moment, more than once.
             for _ in 0..<3 {
                 guard app.isOn() else { return }
@@ -201,9 +228,8 @@ public final class PauseSharing {
                     AlarmLog.app.info("pause sharing: applying a change from another device, paused=\(pause.isPaused, privacy: .public)")
                     app.apply(pause)
                     store()
-                    isApplying = true
-                    await app.check()
-                    isApplying = false
+                    mustCheck = false
+                    await check()
                 case .send(let pause):
                     do {
                         state.sent(pause, receivedAt: try await cloud.save(pause))
@@ -214,6 +240,11 @@ public final class PauseSharing {
                 }
                 break
             }
+            if mustCheck {
+                AlarmLog.app.info("pause sharing: applying another device's choice for a meeting")
+                await check()
+            }
+            try await sendSwitches(over: fetched.switches)
             guard app.isOn() else { return }
             state.update(others: fetched.devices)
             store()
@@ -230,6 +261,31 @@ public final class PauseSharing {
         } catch {
             AlarmLog.app.info("pause sharing: no contact with iCloud")
             store()
+        }
+    }
+
+    private func check() async {
+        isApplying = true
+        await app.check()
+        isApplying = false
+    }
+
+    private func sendSwitches(over fetched: MeetingSwitches) async throws {
+        var fetched = fetched
+        for _ in 0..<3 {
+            guard app.isOn(), state.switches.addsTo(fetched) else { return }
+            let mine = state.switches
+            do {
+                let date = try await cloud.save(mine)
+                guard app.isOn() else { return }
+                state.sentSwitches(mine, receivedAt: date)
+                return store()
+            } catch PauseCloudError.conflict {
+                fetched = try await cloud.fetch().switches
+                let isNew = state.receive(fetched, now: clock())
+                store()
+                if isNew { await check() }
+            }
         }
     }
 

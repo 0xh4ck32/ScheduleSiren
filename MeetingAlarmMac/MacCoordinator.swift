@@ -238,8 +238,10 @@ final class MacCoordinator: MeetingChoices {
         var config = settings.currentConfiguration()
         if !settings.alertsOnMac { config.paused = true }
         let shared = sharing?.state.current
+        config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await core.reconcile(config: config)
         outcome = result
+        sharing?.applied(result.appliedSwitches)
         now = Date()
         if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
         startSharing()
@@ -377,6 +379,12 @@ final class MacCoordinator: MeetingChoices {
     }
 
     private func save(_ choice: OccurrenceOverride?, for id: String) async {
+        let lines = outcome?.lines ?? []
+        // A time of its own turns the alert of a switched-off meeting on.
+        if let line = lines.first(where: { $0.id == id }),
+           choice == .disabled || (line.isAlarmOffByUser && !line.isSilencedByPause) {
+            sharing?.turned(line, on: choice != .disabled, among: lines)
+        }
         do {
             try await core.setOverride(choice, for: id)
             problem = nil

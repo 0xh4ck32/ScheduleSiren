@@ -140,6 +140,9 @@ other devices: one that confirms a pause at once, and an iPad that never does.
 After 8 seconds the iPad's icon gets the bell.
 With `-MAPauseDevicesStuck` as well, the iPad confirms a pause but not a resume.
 
+One meeting's switch travels the same way (`MeetingSwitches`). The core tests
+run two whole devices, with calendar and alarms, against one iCloud.
+
 `CloudKitPauseCloud` itself can only be tried on signed builds with an iCloud
 container (`MACloudContainer` in Info.plist). Without that key the app doesn't
 share. Measured on

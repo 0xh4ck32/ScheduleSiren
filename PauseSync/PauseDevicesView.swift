@@ -91,9 +91,12 @@ struct SharePausesToggle: View {
         if needsAccount {
             Text("Sign in to iCloud to share pauses").foregroundStyle(Theme.secondaryText)
         } else {
-            Toggle("Share pauses with my devices", isOn: Binding(
-                get: { isOn }, set: { sharing.turn(on: $0); changed() }))
-                .tint(Theme.switchOn)
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Share pauses with my devices", isOn: Binding(
+                    get: { isOn }, set: { sharing.turn(on: $0); changed() }))
+                    .tint(Theme.switchOn)
+                Text("Meetings you turn off or on are shared too.").font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
         }
     }
 }

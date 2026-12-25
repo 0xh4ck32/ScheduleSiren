@@ -1,21 +1,25 @@
 import CloudKit
 import MeetingAlarmCore
 
-/// The person's private CloudKit database. It holds the pause and one record
-/// per device, all in encrypted fields, and nothing about meetings (PR-04).
+/// The person's private CloudKit database. It holds the pause, the switches of
+/// single meetings and one record per device, all in encrypted fields, and
+/// nothing readable about meetings (PR-10).
 actor CloudKitPauseCloud: PauseCloud {
-    private enum RecordType { static let pause = "Pause", device = "Device" }
+    private enum RecordType { static let pause = "Pause", device = "Device", meetings = "Meetings" }
     /// JSON, so a later version can add to it without changing the published
     /// record types, which can't be undone.
     private static let field = "contents"
-    private static let subscriptionID = "pause-changes"
+    /// What wakes the other devices. A device's answer wakes nobody.
+    private static let subscriptions = ["pause-changes": RecordType.pause, "meeting-changes": RecordType.meetings]
     private static let zoneID = CKRecordZone.ID(zoneName: "Pauses")
     private static let pauseID = CKRecord.ID(recordName: "pause", zoneID: zoneID)
+    private static let meetingsID = CKRecord.ID(recordName: "meetings", zoneID: zoneID)
 
     private let container: CKContainer
     private var database: CKDatabase { container.privateCloudDatabase }
     /// As last fetched. Saving it fails if another device was faster.
     private var pauseRecord: CKRecord?
+    private var meetingsRecord: CKRecord?
 
     /// CloudKit ends an app that lacks the entitlement for `identifier`.
     init(identifier: String) { container = CKContainer(identifier: identifier) }
@@ -34,18 +38,20 @@ actor CloudKitPauseCloud: PauseCloud {
         try await translated {
             let zones = try await self.database.modifyRecordZones(saving: [CKRecordZone(zoneID: Self.zoneID)], deleting: [])
             for result in zones.saveResults.values { _ = try result.get() }
-            let subscription = CKDatabaseSubscription(subscriptionID: Self.subscriptionID)
-            // A device's answer wakes nobody.
-            subscription.recordType = RecordType.pause
-            let info = CKSubscription.NotificationInfo()
-            info.shouldSendContentAvailable = true
-            subscription.notificationInfo = info
-            let saved = try await self.database.modifySubscriptions(saving: [subscription], deleting: [])
+            let subscriptions = Self.subscriptions.map { id, type in
+                let subscription = CKDatabaseSubscription(subscriptionID: id)
+                subscription.recordType = type
+                let info = CKSubscription.NotificationInfo()
+                info.shouldSendContentAvailable = true
+                subscription.notificationInfo = info
+                return subscription
+            }
+            let saved = try await self.database.modifySubscriptions(saving: subscriptions, deleting: [])
             for result in saved.saveResults.values { _ = try result.get() }
         }
     }
 
-    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
+    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
         try await translated {
             do {
                 return try await self.readZone()
@@ -57,14 +63,15 @@ actor CloudKitPauseCloud: PauseCloud {
                 }
                 try await self.prepare()
                 self.pauseRecord = nil
-                return (nil, [])
+                self.meetingsRecord = nil
+                return (nil, [], MeetingSwitches())
             }
         }
     }
 
     /// All of it each time: there are only a few records, and reading the
     /// zone needs no index.
-    private func readZone() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
+    private func readZone() async throws -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
         var records: [CKRecord] = [], token: CKServerChangeToken?
         var isMoreComing = true
         while isMoreComing {
@@ -76,6 +83,7 @@ actor CloudKitPauseCloud: PauseCloud {
             isMoreComing = changes.moreComing
         }
         pauseRecord = records.first { $0.recordType == RecordType.pause }
+        meetingsRecord = records.first { $0.recordType == RecordType.meetings }
         return Self.read(records)
     }
 
@@ -83,6 +91,14 @@ actor CloudKitPauseCloud: PauseCloud {
         try await translated {
             let saved = try await self.save(try Self.record(for: pause, updating: self.pauseRecord), policy: .ifServerRecordUnchanged)
             self.pauseRecord = saved
+            return saved.modificationDate ?? Date()
+        }
+    }
+
+    func save(_ switches: MeetingSwitches) async throws -> Date {
+        try await translated {
+            let saved = try await self.save(try Self.record(for: switches, updating: self.meetingsRecord), policy: .ifServerRecordUnchanged)
+            self.meetingsRecord = saved
             return saved.modificationDate ?? Date()
         }
     }
@@ -114,6 +130,12 @@ actor CloudKitPauseCloud: PauseCloud {
         return record
     }
 
+    static func record(for switches: MeetingSwitches, updating existing: CKRecord? = nil) throws -> CKRecord {
+        let record = existing ?? CKRecord(recordType: RecordType.meetings, recordID: meetingsID)
+        record.encryptedValues[field] = try JSONEncoder().encode(switches)
+        return record
+    }
+
     static func record(for device: SharedDevice) throws -> CKRecord {
         let record = CKRecord(recordType: RecordType.device, recordID: recordID(device.id))
         record.encryptedValues[field] = try JSONEncoder().encode(device)
@@ -121,16 +143,18 @@ actor CloudKitPauseCloud: PauseCloud {
     }
 
     /// Leaves out what a later version of the app may have added.
-    static func read(_ records: [CKRecord]) -> (pause: SharedPause?, devices: [SharedDevice]) {
-        var pause: SharedPause?, devices: [SharedDevice] = []
+    static func read(_ records: [CKRecord]) -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
+        var pause: SharedPause?, devices: [SharedDevice] = [], switches = MeetingSwitches()
         for record in records {
             switch record.recordType {
             case RecordType.pause: pause = decode(SharedPause.self, from: record)?.received(at: record.modificationDate ?? Date())
             case RecordType.device: if let device = decode(SharedDevice.self, from: record) { devices.append(device) }
+            case RecordType.meetings:
+                switches = decode(MeetingSwitches.self, from: record)?.received(at: record.modificationDate ?? Date()) ?? switches
             default: break
             }
         }
-        return (pause, devices)
+        return (pause, devices, switches)
     }
 
     private static func recordID(_ device: UUID) -> CKRecord.ID { CKRecord.ID(recordName: "device-\(device.uuidString)", zoneID: zoneID) }

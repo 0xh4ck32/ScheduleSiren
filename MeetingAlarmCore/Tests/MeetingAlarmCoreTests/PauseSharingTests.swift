@@ -6,6 +6,7 @@ import Testing
 final class FakePauseCloud: @unchecked Sendable {
     var pause: SharedPause?
     var devices: [UUID: SharedDevice] = [:]
+    var switches = MeetingSwitches()
     var saves = 0
     /// Far ahead, so times stay as the devices set them.
     var now = Date(timeIntervalSinceReferenceDate: 900_000_000)
@@ -17,6 +18,8 @@ final class FakePauseCloud: @unchecked Sendable {
         var problem: PauseCloudError?
         var saveProblem: PauseCloudError?
         var seen: UUID?
+        var seenSwitches = MeetingSwitches()
+        var beforeSavingSwitches: (@MainActor () -> Void)?
         var prepared = 0
         var beforeFetch: (@MainActor () -> Void)?
         var beforeSave: (@MainActor () -> Void)?
@@ -29,13 +32,14 @@ final class FakePauseCloud: @unchecked Sendable {
             return accountID
         }
         func prepare() async throws { try contact(); prepared += 1 }
-        func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
+        func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
             try contact()
             let hook = beforeFetch
             beforeFetch = nil
             await hook?()
             seen = cloud.pause?.id
-            return (cloud.pause, cloud.devices.values.sorted { $0.id.uuidString < $1.id.uuidString })
+            seenSwitches = cloud.switches
+            return (cloud.pause, cloud.devices.values.sorted { $0.id.uuidString < $1.id.uuidString }, cloud.switches)
         }
         func save(_ pause: SharedPause) async throws -> Date {
             try contact()
@@ -50,6 +54,17 @@ final class FakePauseCloud: @unchecked Sendable {
             return cloud.now
         }
         func save(_ device: SharedDevice) async throws { try contact(); cloud.devices[device.id] = device; cloud.saves += 1 }
+        func save(_ switches: MeetingSwitches) async throws -> Date {
+            try contact()
+            let hook = beforeSavingSwitches
+            beforeSavingSwitches = nil
+            await hook?()
+            guard cloud.switches == seenSwitches else { throw PauseCloudError.conflict }
+            cloud.switches = switches.received(at: cloud.now)
+            seenSwitches = cloud.switches
+            cloud.saves += 1
+            return cloud.now
+        }
         func remove(deviceID: UUID) async throws { try contact(); cloud.devices[deviceID] = nil }
     }
 }
