@@ -79,6 +79,28 @@ import Testing
         #expect(await screen.shows("may still be paused"))
     }
 
+    @Test func aPauseCanEndOnADate() async {
+        var end: Date?
+        let screen = MacScreen(PauseUntilDateView { end = $0 }, size: CGSize(width: 300, height: 400))
+        #expect(await screen.shows("Alerts start again on"))
+        await screen.press("Pause")
+        #expect(end == Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: Date())))
+    }
+
+    /// What `-MAPauseDevices` shows in the end-to-end tests.
+    @Test func theDemoDevicesAnswerAndStaySilent() async {
+        let rig = Rig(startsIn: 3600)
+        rig.app.sharePauses(through: DemoPauseCloud())
+        await rig.app.setPaused(true)
+        await rig.app.sharing?.sync()
+        await rig.app.sharing?.sync()
+        let devices = rig.app.sharing?.overview(now: Date() + 10).devices ?? []
+        #expect(devices.map(\.label) == ["iPhone, paused", "Apple Watch, paused", "iPad, may still ring", "Mac, paused"])
+        rig.app.sharing?.turn(on: false)
+        await rig.app.sharing?.sync()
+        #expect(rig.app.sharing?.overview(now: Date()).devices.isEmpty == true)
+    }
+
     @Test func theSwitchNeedsAnAccount() async {
         let rig = Rig(startsIn: 3600)
         rig.app.sharePauses(through: cloud)

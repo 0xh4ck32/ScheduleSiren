@@ -78,6 +78,35 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Pause alarms"].waitForExistence(timeout: 5))
     }
 
+    func test2PausingUntilADateIsConfirmedByTheIPhone() {
+        XCTAssertTrue(element("Fictional Standup").waitForExistence(timeout: 30))
+        let pause = app.buttons["Pause alarms"]
+        scrollTo(pause)
+        tapPromptly(pause)
+        let date = app.buttons["Until a date"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        scrollTo(date)
+        tapPromptly(date)
+        let start = app.buttons["Pause"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        keepScreenshot("pause-until-a-date")
+        tapPromptly(start)
+        let resume = app.buttons["Resume alarms"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 30), "The iPhone never confirmed the pause")
+        keepScreenshot("paused-until-a-date")
+        resume.tap()
+        XCTAssertTrue(app.buttons["Pause alarms"].waitForExistence(timeout: 30), "The iPhone never confirmed resuming")
+    }
+
+    /// The App Store pictures need these meetings without an iPhone.
+    func test2TheStorePictureShowsItsMeetings() {
+        app.terminate()
+        app.launchArguments = ["-MASeedShowcase"]
+        app.launch()
+        XCTAssertTrue(element("Design Review").waitForExistence(timeout: 10))
+        XCTAssertFalse(element("Fictional").exists)
+    }
+
     /// Last: it opens the fictional link on the iPhone, which leaves the app.
     func test3JoinOpensOnTheIPhoneThenExplainsHandoff() {
         let meeting = element("Fictional Design Review")

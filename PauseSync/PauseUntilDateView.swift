@@ -10,6 +10,7 @@ struct PauseUntilDateView: View {
     var body: some View {
         #if os(watchOS)
         VStack {
+            Text("Alarms start again on").font(.footnote)
             picker.labelsHidden()
             Button("Pause", action: finish)
         }
