@@ -65,34 +65,23 @@ actor CloudKitPauseCloud: PauseCloud {
     /// All of it each time: there are only a few records, and reading the
     /// zone needs no index.
     private func readZone() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
-        var pause: SharedPause?, devices: [SharedDevice] = [], token: CKServerChangeToken?, found: CKRecord?
+        var records: [CKRecord] = [], token: CKServerChangeToken?
         var isMoreComing = true
         while isMoreComing {
             let changes = try await database.configuredWith(configuration: Self.configuration) { [token] in
                 try await $0.recordZoneChanges(inZoneWith: Self.zoneID, since: token)
             }
-            for result in changes.modificationResultsByID.values {
-                let record = try result.get().record
-                switch record.recordType {
-                case RecordType.pause:
-                    found = record
-                    pause = Self.decode(SharedPause.self, from: record)?.received(at: record.modificationDate ?? Date())
-                case RecordType.device: Self.decode(SharedDevice.self, from: record).map { devices.append($0) }
-                default: break
-                }
-            }
+            for result in changes.modificationResultsByID.values { records.append(try result.get().record) }
             token = changes.changeToken
             isMoreComing = changes.moreComing
         }
-        pauseRecord = found
-        return (pause, devices)
+        pauseRecord = records.first { $0.recordType == RecordType.pause }
+        return Self.read(records)
     }
 
     func save(_ pause: SharedPause) async throws -> Date {
         try await translated {
-            let record = self.pauseRecord ?? CKRecord(recordType: RecordType.pause, recordID: Self.pauseID)
-            record.encryptedValues[Self.field] = try JSONEncoder().encode(pause)
-            let saved = try await self.save(record, policy: .ifServerRecordUnchanged)
+            let saved = try await self.save(try Self.record(for: pause, updating: self.pauseRecord), policy: .ifServerRecordUnchanged)
             self.pauseRecord = saved
             return saved.modificationDate ?? Date()
         }
@@ -100,10 +89,8 @@ actor CloudKitPauseCloud: PauseCloud {
 
     func save(_ device: SharedDevice) async throws {
         try await translated {
-            let record = CKRecord(recordType: RecordType.device, recordID: Self.recordID(device.id))
-            record.encryptedValues[Self.field] = try JSONEncoder().encode(device)
             // Only this device writes its record, so there is no conflict.
-            _ = try await self.save(record, policy: .changedKeys)
+            _ = try await self.save(try Self.record(for: device), policy: .changedKeys)
         }
     }
 
@@ -119,7 +106,32 @@ actor CloudKitPauseCloud: PauseCloud {
         }
     }
 
-    // MARK: Helpers
+    // MARK: Records
+
+    static func record(for pause: SharedPause, updating existing: CKRecord? = nil) throws -> CKRecord {
+        let record = existing ?? CKRecord(recordType: RecordType.pause, recordID: pauseID)
+        record.encryptedValues[field] = try JSONEncoder().encode(pause)
+        return record
+    }
+
+    static func record(for device: SharedDevice) throws -> CKRecord {
+        let record = CKRecord(recordType: RecordType.device, recordID: recordID(device.id))
+        record.encryptedValues[field] = try JSONEncoder().encode(device)
+        return record
+    }
+
+    /// Leaves out what a later version of the app may have added.
+    static func read(_ records: [CKRecord]) -> (pause: SharedPause?, devices: [SharedDevice]) {
+        var pause: SharedPause?, devices: [SharedDevice] = []
+        for record in records {
+            switch record.recordType {
+            case RecordType.pause: pause = decode(SharedPause.self, from: record)?.received(at: record.modificationDate ?? Date())
+            case RecordType.device: if let device = decode(SharedDevice.self, from: record) { devices.append(device) }
+            default: break
+            }
+        }
+        return (pause, devices)
+    }
 
     private static func recordID(_ device: UUID) -> CKRecord.ID { CKRecord.ID(recordName: "device-\(device.uuidString)", zoneID: zoneID) }
 

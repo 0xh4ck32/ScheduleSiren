@@ -5,6 +5,12 @@ import Testing
 import UserNotifications
 @testable import MeetingAlarm
 
+/// Redraws with the coordinator, as Settings does.
+private struct Hours: View {
+    @ObservedObject var app: AppCoordinator
+    var body: some View { WorkingHoursPage(hours: app.setting(\.workingHours)) }
+}
+
 /// Every iPhone screen in its states, drawn and pressed inside the test app.
 /// Meetings are fictional. One at a time: the screens share the coordinator.
 @Suite(.serialized) @MainActor
@@ -187,6 +193,24 @@ final class ScreenTests {
         await app.sharing?.sync()
         #expect(await screen.shows("Sign in to iCloud to share pauses"))
         await app.setPaused(false)
+    }
+
+    @Test func theTabsShowTheirScreens() async throws {
+        app.outcome = outcome([line("Next", 1)])
+        let screen = try ScreenHost(RootView())
+        defer { screen.close() }
+        for tab in ["Today", "Upcoming", "Settings"] { #expect(await screen.shows(tab)) }
+        #expect(await screen.shows("Next"))
+    }
+
+    @Test func chosenWorkingHoursCanBeChanged() async throws {
+        let screen = try ScreenHost(NavigationStack { Hours(app: app) })
+        defer { screen.close() }
+        await screen.tap("Only during these hours")
+        #expect(app.settings.workingHours?.weekdays == [2, 3, 4, 5, 6])
+        #expect(await screen.shows("From"))
+        await screen.tap("Only during these hours")
+        #expect(app.settings.workingHours == nil)
     }
 
     @Test func aPauseCanEndOnADate() async throws {

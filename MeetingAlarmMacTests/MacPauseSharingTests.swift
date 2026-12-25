@@ -116,6 +116,22 @@ import Testing
         #expect(await rig.waits { !rig.app.settings.sharesPauses })
     }
 
+    /// What is stored: encrypted fields only, and back to what it was.
+    @Test func recordsKeepNothingReadableAndComeBackWhole() throws {
+        let made = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let pause = SharedPause(isPaused: true, until: made + 3600, changedAt: made, source: .watch)
+        let device = SharedDevice(id: UUID(), kind: .iPhone, hasWatch: true, confirmed: pause, alarmsUntil: made + 60, seenAt: made)
+        let first = try CloudKitPauseCloud.record(for: pause)
+        let records = [try CloudKitPauseCloud.record(for: device), try CloudKitPauseCloud.record(for: pause, updating: first), CKRecord(recordType: "Later")]
+        #expect(records[1] === first)
+        #expect(records.allSatisfy { $0.allKeys().allSatisfy { $0 == "contents" } })
+        let found = CloudKitPauseCloud.read(records)
+        #expect(found.pause == pause && found.devices == [device])
+        let broken = CKRecord(recordType: "Device")
+        broken.encryptedValues["contents"] = Data("later".utf8)
+        #expect(CloudKitPauseCloud.read([broken]).devices.isEmpty)
+    }
+
     @Test func cloudKitErrorsAreUnderstood() {
         let cases: [(CKError.Code, PauseCloudError)] = [
             (.notAuthenticated, .noAccount), (.userDeletedZone, .deletedByPerson), (.serverRecordChanged, .conflict),

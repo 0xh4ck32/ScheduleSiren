@@ -57,8 +57,13 @@ sys.exit(percent < 80)' "$(swift test --package-path MeetingAlarmCore --show-cod
       run iphone-unit tests "${IPHONE[@]}" -only-testing:MeetingAlarmTests -resultBundlePath "$OUT/iphone-unit.xcresult"
       run iphone-e2e tests "${IPHONE[@]}" -only-testing:MeetingAlarmUITests -parallel-testing-enabled YES \
         -parallel-testing-worker-count 3 -resultBundlePath "$OUT/iphone-e2e.xcresult"
+      # A real alarm needs the simulator to itself. The parallel run skips these.
+      run iphone-ringing env TEST_RUNNER_RING_ALARM=1 xcodebuild test -project MeetingAlarm.xcodeproj -derivedDataPath "$DATA" \
+        -enableCodeCoverage YES -quiet "${IPHONE[@]}" -only-testing:MeetingAlarmUITests/RingingInAppUITests \
+        -parallel-testing-enabled NO -resultBundlePath "$OUT/iphone-ringing.xcresult"
+      xcrun xcresulttool merge "$OUT/iphone-e2e.xcresult" "$OUT/iphone-ringing.xcresult" --output-path "$OUT/iphone-e2e-all.xcresult" > /dev/null
       result "iPhone app, unit" "$OUT/iphone-unit.xcresult" MeetingAlarm.app
-      result "iPhone app, end to end" "$OUT/iphone-e2e.xcresult" MeetingAlarm.app
+      result "iPhone app, end to end" "$OUT/iphone-e2e-all.xcresult" MeetingAlarm.app
       result "iPhone widgets, unit" "$OUT/iphone-unit.xcresult" MeetingAlarmTests.xctest /MeetingAlarmWidget/
       result "Watch widgets, unit" "$OUT/iphone-unit.xcresult" MeetingAlarmTests.xctest /MeetingAlarmWatchWidget/ ;;
     watch)
