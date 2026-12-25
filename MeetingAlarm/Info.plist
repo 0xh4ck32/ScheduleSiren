@@ -37,6 +37,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>MACloudContainer</key>
+	<string>iCloud.com.0xh4ck32.schedulesiren</string>
 	<key>MADeviceName</key>
 	<string>iPhone</string>
 	<key>MADeviceName~ipad</key>
@@ -54,6 +56,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>remote-notification</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

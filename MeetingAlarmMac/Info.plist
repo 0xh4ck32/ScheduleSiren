@@ -37,6 +37,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>MACloudContainer</key>
+	<string>iCloud.com.0xh4ck32.schedulesiren</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Schedule Siren reads the calendar events on this Mac so it can alert you when your meetings start. Your calendar data never leaves this Mac.</string>
 </dict>
