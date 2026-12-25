@@ -193,8 +193,51 @@ enum CalendarService {
             alertMinutes: (event.alarms ?? []).filter { $0.absoluteDate == nil }
                 .map { Int((-$0.relativeOffset / 60).rounded()) },
             joinLink: MeetingLinkDetector.link(
-                eventURL: event.url?.absoluteString, location: event.location, notes: event.notes)
+                eventURL: event.url?.absoluteString, location: event.location, notes: event.notes),
+            info: info(event)
         )
+    }
+
+    private static func info(_ event: EKEvent) -> EventInfo {
+        let position = event.structuredLocation?.geoLocation?.coordinate
+        return EventInfo(
+            place: EventPlace(
+                location: event.location,
+                coordinate: position.flatMap { .init(latitude: $0.latitude, longitude: $0.longitude) }),
+            people: people(organizer: event.organizer, attendees: event.attendees ?? []),
+            notes: event.notes)
+    }
+
+    /// Many calendars list the organizer among the attendees too, which is
+    /// the entry with their reply.
+    static func people(organizer: EKParticipant?, attendees: [EKParticipant]) -> [EventPerson] {
+        var people = attendees.map { person($0, isOrganizer: $0.url == organizer?.url) }
+        if let organizer, !people.contains(where: \.isOrganizer) { people.append(person(organizer, isOrganizer: true)) }
+        return people
+    }
+
+    private static func person(_ participant: EKParticipant, isOrganizer: Bool) -> EventPerson {
+        EventPerson(
+            name: name(participant.name, url: participant.url), reply: reply(participant.participantStatus),
+            isOrganizer: isOrganizer, isYou: participant.isCurrentUser,
+            isRoom: participant.participantType == .room || participant.participantType == .resource)
+    }
+
+    /// Without a name, the address: "mailto:alex@example.com".
+    static func name(_ name: String?, url: URL) -> String {
+        if let name, !name.isEmpty { return name }
+        let address = url.absoluteString.removingPercentEncoding ?? url.absoluteString
+        return address.lowercased().hasPrefix("mailto:") && address.count > 7 ? String(address.dropFirst(7)) : "Unknown"
+    }
+
+    static func reply(_ status: EKParticipantStatus) -> EventPerson.Reply? {
+        switch status {
+        case .accepted: .accepted
+        case .declined: .declined
+        case .tentative: .tentative
+        case .pending: .waiting
+        default: nil
+        }
     }
 
     /// The user's own reply. nil (the meeting rings) when there is none, it

@@ -308,6 +308,79 @@ final class ScreenTests {
         }
     }
 
+    @Test func detailsShowPlacePeopleAndNotes() async throws {
+        let start = now.addingTimeInterval(3600)
+        func meeting(_ location: String?) -> AgendaLine {
+            AgendaLine(
+                id: "Next", title: "Next", startDate: start, decision: .eligible, plannedAlarmDate: start, isFallbackToStart: false, isVerified: true,
+                endDate: start.addingTimeInterval(5400),
+                info: EventInfo(
+                    place: EventPlace(location: location),
+                    people: [.init(name: "Sam Sample", reply: .tentative), .init(name: "Alex Example", isOrganizer: true)]
+                        + (1...9).map { .init(name: "Person \($0)", reply: .waiting) },
+                    notes: "Read https://example.com/plan\n" + String(repeating: "More\n", count: 20)))
+        }
+        let line = meeting("Example Office\n200 Example Street, Springfield, IL 62701")
+        app.outcome = outcome([line])
+        let screen = try ScreenHost(MeetingDetailsSheet(line: line, coordinator: app))
+        for text in ["1 hr, 30 min", "200 Example Street", "Organizer", "Sam Sample", "Maybe", "No reply", "Read https"] {
+            #expect(await screen.shows(text), "\(text): \(screen.labels)")
+        }
+        try await screen.save("details")
+        try await screen.save("details-dark", dark: true)
+        #expect(!screen.labels.contains { $0.contains("Person 9") })
+        await screen.tap("Show all 11")
+        #expect(await screen.shows("Person 9"))
+        await screen.tap("Show more")
+        #expect(await screen.shows("Show less"))
+        screen.close()
+
+        // Beside the list, and with the largest text.
+        let wide = try ScreenHost(UpcomingView(coordinator: app), size: CGSize(width: 900, height: 1300), isRegular: true)
+        #expect(await wide.shows("Organizer"))
+        try await wide.save("details-wide")
+        wide.close()
+        let large = try ScreenHost(MeetingDetailsSheet(line: line, coordinator: app).environment(\.dynamicTypeSize, .accessibility3))
+        #expect(await large.shows("200 Example Street"))
+        try await large.save("details-large")
+        large.close()
+
+        // A room is no address, and an event without details shows no empty parts.
+        let room = meeting("Room 4B")
+        app.outcome = outcome([room])
+        let plain = try ScreenHost(MeetingDetailsSheet(line: room, coordinator: app))
+        #expect(await plain.shows("Room 4B"))
+        plain.close()
+        app.outcome = outcome([self.line("Bare", 1)])
+        let bare = try ScreenHost(MeetingDetailsSheet(line: self.line("Bare", 1), coordinator: app))
+        #expect(await bare.shows("Bare"))
+        #expect(!bare.labels.contains { $0 == "People" || $0 == "Notes" })
+        bare.close()
+    }
+
+    @Test func onlyInstalledMapsAppsAreOffered() throws {
+        #expect(app.mapsApps == [.apple], "The simulator has neither Google Maps nor Waze")
+        let before = app.openLink
+        defer { app.openLink = before }
+        var opened: [URL] = []
+        app.openLink = { opened.append($0) }
+        let url = try #require(URL(string: "maps://?q=Example"))
+        app.open(url)
+        #expect(opened == [url])
+        // iOS answers "not installed" for every scheme missing from this list.
+        let listed = Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String] ?? []
+        #expect(Set(MapsApp.allCases.compactMap { $0.installedCheck?.scheme }) == Set(listed))
+    }
+
+    @Test func theWatchGetsDetailsWhenItAsks() async throws {
+        let info = EventInfo(place: EventPlace(location: "Room 4B"))
+        app.outcome = outcome([AgendaLine(
+            id: "a", title: "Next", startDate: now + 3600, decision: .eligible, plannedAlarmDate: nil, isFallbackToStart: false, isVerified: false, info: info)])
+        #expect(await app.answer(.details(id: "a")).details?.info == info)
+        #expect(await app.answer(.details(id: "gone")).details == nil)
+        #expect(await app.answer(.refresh).details == nil)
+    }
+
     @Test func alarmStatusListsEachProblemOnce() async throws {
         let states: [(SnapshotHealth, String)] = [(.healthy, "Healthy"), (.stale, "May be out of date"), (.needsAttention, "Needs attention"), (.paused, "Paused")]
         for (health, text) in states {

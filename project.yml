@@ -62,6 +62,10 @@ targets:
         # Only hashes, no encryption, so App Store Connect need not ask.
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        # To list only the maps apps that are installed (MapsApp).
+        LSApplicationQueriesSchemes:
+          - comgooglemaps
+          - waze
         # Join on the Watch continues on the iPhone.
         NSUserActivityTypes:
           - com.0xh4ck32.schedulesiren.join
@@ -209,6 +213,7 @@ targets:
       - path: MeetingAlarm/UI/WorkingHoursPage.swift
       - path: MeetingAlarm/UI/AgendaRow.swift
       - path: MeetingAlarm/UI/MeetingDetails.swift
+      - path: MeetingAlarm/UI/EventInfoSections.swift
       - path: MeetingAlarm/UI/Shared.swift
       - path: MeetingAlarm/UI/UpcomingAgenda.swift
       - path: MeetingAlarm/UI/WeekStrip.swift
@@ -316,6 +321,7 @@ targets:
       - path: MeetingAlarm/UI/WorkingHoursPage.swift
       - path: MeetingAlarm/UI/AgendaRow.swift
       - path: MeetingAlarm/UI/MeetingDetails.swift
+      - path: MeetingAlarm/UI/EventInfoSections.swift
       - path: MeetingAlarm/UI/Shared.swift
       - path: MeetingAlarm/UI/UpcomingAgenda.swift
       - path: MeetingAlarm/UI/WeekStrip.swift

@@ -198,13 +198,16 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
     public let leadOverride: LeadTime?
     /// Validated join link (FR-18); never logged or stored.
     public let joinLink: MeetingLink?
+    /// Place, people and notes; never logged or stored.
+    public let info: EventInfo
 
     public init(
         id: String, title: String, startDate: Date, decision: EligibilityDecision,
         plannedAlarmDate: Date?, isFallbackToStart: Bool, isVerified: Bool,
         isAlarmOffByUser: Bool = false, verifiedAlarmDates: [Date] = [],
         isAlarmActive: Bool = false, leadOverride: LeadTime? = nil, joinLink: MeetingLink? = nil,
-        endDate: Date? = nil, isSilencedByPause: Bool = false, snoozedUntil: Date? = nil
+        endDate: Date? = nil, isSilencedByPause: Bool = false, snoozedUntil: Date? = nil,
+        info: EventInfo = EventInfo()
     ) {
         self.id = id
         self.title = title
@@ -221,6 +224,7 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
         self.endDate = endDate
         self.isSilencedByPause = isSilencedByPause
         self.snoozedUntil = snoozedUntil
+        self.info = info
     }
 }
 
@@ -943,7 +947,8 @@ public actor ReconciliationCoordinator {
                 joinLink: occurrence.joinLink,
                 endDate: occurrence.endDate,
                 isSilencedByPause: pausedIDs.contains(occurrence.id),
-                snoozedUntil: snoozedUntil[occurrence.id]
+                snoozedUntil: snoozedUntil[occurrence.id],
+                info: occurrence.info
             )
         }
         .sorted { $0.startDate < $1.startDate }

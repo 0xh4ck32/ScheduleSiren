@@ -49,6 +49,8 @@ final class MacCoordinator: MeetingChoices {
     @Published private(set) var problem: String?
     /// Goes up each time the user opens the app although it runs already.
     @Published private(set) var windowRequests = 0
+    /// The meeting whose details the window should show; it clears this.
+    @Published var requestedMeetingID: String?
     @Published var settingsPage = SettingsPage.general
     @Published private(set) var alerts: [ActiveAlert] = []
     /// Moves on every minute, for the countdowns.
@@ -340,6 +342,11 @@ final class MacCoordinator: MeetingChoices {
 
     func join(_ link: MeetingLink) { join(link, from: nil) }
 
+    /// An address or a link in the notes; what it is stays out of the log.
+    func open(_ url: URL) { openLink(url) }
+    /// Google Maps and Waze have no Mac app and open in the browser.
+    var mapsApps: [MapsApp] { MapsApp.allCases }
+
     func join(_ link: MeetingLink, from alertID: String?) {
         AlarmLog.app.info("user join: provider=\(link.provider.rawValue, privacy: .public)")
         openLink(link.url)
@@ -370,6 +377,12 @@ final class MacCoordinator: MeetingChoices {
     // MARK: - User choices
 
     func openedAgain() { windowRequests += 1 }
+
+    /// Clicked in the menu: opens the window with its details.
+    func showDetails(of line: AgendaLine) {
+        requestedMeetingID = line.id
+        openedAgain()
+    }
     func willQuit() { snapshots?.appWillQuit() }
 
     var isPaused: Bool { settings.alarmsPaused || pausedUntil != nil }

@@ -21,6 +21,15 @@ final class ScreenHost {
         window.layoutIfNeeded()
     }
 
+    /// Kept in TEST_RUNNER_SCREEN_IMAGES, when that names a folder.
+    func save(_ name: String, dark: Bool = false) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["SCREEN_IMAGES"] else { return }
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        try await Task.sleep(for: .milliseconds(400))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try image.pngData()?.write(to: URL(filePath: folder).appending(path: name + ".png"))
+    }
+
     func close() {
         window.rootViewController?.dismiss(animated: false)
         window.isHidden = true

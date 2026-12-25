@@ -1,3 +1,5 @@
+import CoreLocation
+import MapKit
 import MeetingAlarmCore
 import SwiftUI
 
@@ -8,11 +10,14 @@ struct MeetingView: View {
 
     @State private var isJoining = false
     @State private var joinText: String?
+    /// Asked from the iPhone while this is open; nil until it answers.
+    @State private var details: WatchDetails?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             content(now: context.date)
         }
+        .task(id: id) { details = await model.details(id) }
         // Handoff: the iPhone offers to continue, and opens the link itself.
         .userActivity(WatchState.joinActivity, isActive: isJoining) { activity in
             activity.title = "Join meeting"
@@ -33,12 +38,13 @@ struct MeetingView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row?.title ?? current?.title ?? AlarmTitleComposer.genericTitle).font(.headline)
                     if let start = row?.start ?? current?.start {
-                        Text(start, format: .dateTime.hour().minute()).foregroundStyle(Theme.secondaryText)
+                        Text(EventTime.text(start: start, end: details?.end ?? current?.end)).foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .listRowBackground(Color.clear)
                 if model.state?.canJoin(id) == true { joinSection }
                 if let row { alarmSection(row, notice: today?.notice) }
+                if let info = details?.info { WatchInfoSections(info: info) }
             }
         }
     }
@@ -84,5 +90,82 @@ struct MeetingView: View {
         } footer: {
             Text(pending != nil ? "Waiting for iPhone" : row.alarmLabel)
         }
+    }
+}
+
+/// Place, people and notes from the iPhone's calendar.
+private struct WatchInfoSections: View {
+    let info: EventInfo
+    /// What happens after a tap on the address, while it is worth a word.
+    @State private var mapsText: String?
+
+    var body: some View {
+        if let place = info.place {
+            Section {
+                if place.isOnMap {
+                    Button { Task { await openMaps(place) } } label: { PlaceText(place: place, isOnMap: true) }
+                        .accessibilityHint("Opens it in Maps")
+                } else {
+                    PlaceText(place: place, isOnMap: false)
+                }
+            } header: {
+                Text("Place")
+            } footer: {
+                if let mapsText { Text(mapsText) }
+            }
+        }
+        if !info.people.isEmpty {
+            Section("People") {
+                ForEach(Array(info.people.enumerated()), id: \.offset) { _, person in PersonText(person: person) }
+            }
+        }
+        if let notes = info.notes {
+            Section("Notes") { Text(notes).font(.footnote) }
+        }
+    }
+
+    private func openMaps(_ place: EventPlace) async {
+        mapsText = place.coordinate == nil ? "Finding the address…" : nil
+        mapsText = await place.openInMaps() ? nil : "Maps couldn't find this address."
+    }
+}
+
+private extension EventPlace {
+    /// watchOS opens no maps links, only map items, so an address without a
+    /// coordinate must be looked up first. False when that fails.
+    func openInMaps() async -> Bool {
+        let item: MKMapItem?
+        if let coordinate {
+            item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+        } else {
+            item = try? await address.flatMap { MKGeocodingRequest(addressString: $0) }?.mapItems.first
+        }
+        guard let item else { return false }
+        item.name = name
+        return item.openInMaps()
+    }
+}
+
+private struct PlaceText: View {
+    let place: EventPlace
+    let isOnMap: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(place.name).foregroundStyle(isOnMap ? Theme.accent : Color.primary)
+            if let detail = place.detail { Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText) }
+        }
+    }
+}
+
+private struct PersonText: View {
+    let person: EventPerson
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(person.isYou ? "\(person.name) (you)" : person.name)
+            if !person.role.isEmpty { Text(person.role).font(.footnote).foregroundStyle(Theme.secondaryText) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

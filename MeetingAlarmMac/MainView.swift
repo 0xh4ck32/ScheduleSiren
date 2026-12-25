@@ -7,12 +7,13 @@ struct MainView: View {
 
     @ObservedObject var coordinator: MacCoordinator
     @State var page = Page.today
+    @State private var selectedID: String?
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         TabView(selection: $page) {
             Tab("Today", systemImage: "sun.max", value: Page.today) { TodayPage(coordinator: coordinator) }
-            Tab("Upcoming", systemImage: "calendar", value: Page.upcoming) { UpcomingPage(coordinator: coordinator) }
+            Tab("Upcoming", systemImage: "calendar", value: Page.upcoming) { UpcomingPage(coordinator: coordinator, selectedID: $selectedID) }
         }
         .tabViewStyle(.sidebarAdaptable)
         .toolbar {
@@ -30,6 +31,13 @@ struct MainView: View {
         .tint(Theme.accent)
         .frame(minWidth: 860, minHeight: 480)
         .onAppear { Task { await coordinator.check() } }
+        // Also when this window opens because of the click.
+        .onChange(of: coordinator.requestedMeetingID, initial: true) { _, id in
+            guard let id else { return }
+            selectedID = id
+            page = .upcoming
+            coordinator.requestedMeetingID = nil
+        }
     }
 }
 
@@ -79,7 +87,7 @@ struct TodayPage: View {
                 }
                 .padding()
             }
-            .frame(width: 440, height: 520)
+            .frame(width: 440, height: 600)
             .background(Theme.page)
         }
     }
@@ -94,7 +102,7 @@ struct TodayPage: View {
 /// The next 7 days beside the details of one meeting.
 struct UpcomingPage: View {
     @ObservedObject var coordinator: MacCoordinator
-    @State private var selectedID: String?
+    @Binding var selectedID: String?
     @State private var topDay = TopDay()
     /// The day clicked in the strip, until the user scrolls on.
     @State private var pickedDay: Date?
@@ -108,7 +116,7 @@ struct UpcomingPage: View {
                 Divider()
                 MeetingDetailsList(line: shown, now: agenda.now, coordinator: coordinator)
                     .id(shown.id)
-                    .frame(width: 320)
+                    .frame(width: 340)
             }
         }
         .background(Theme.page)

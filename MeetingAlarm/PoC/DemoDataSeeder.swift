@@ -1,4 +1,5 @@
 #if DEBUG && targetEnvironment(simulator)
+import CoreLocation
 import EventKit
 import Foundation
 import MeetingAlarmCore
@@ -77,6 +78,13 @@ enum DemoDataSeeder {
         ]
         // Fictional join link, for the Join button.
         events[1].url = URL(string: "https://zoom.us/j/5550100123")
+        // Fictional place and notes, for the details. EventKit can't add
+        // people, so unit tests cover those.
+        events[0].location = "Room 4B"
+        let office = EKStructuredLocation(title: "Example Office\n200 Example Street, Springfield, IL 62701")
+        office.geoLocation = CLLocation(latitude: 39.8, longitude: -89.65)
+        events[1].structuredLocation = office
+        events[1].notes = "Bring the sketches. Plan: https://example.com/plan"
         if CommandLine.arguments.contains("-MASeedOneToday") { events.remove(at: 1) }
         if CommandLine.arguments.contains("-MASeedSameTime") {
             events.append(make("Planning", start: events[0].startDate, durationMinutes: 60))

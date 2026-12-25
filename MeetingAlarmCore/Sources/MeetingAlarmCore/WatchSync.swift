@@ -107,6 +107,22 @@ public enum WatchRequest: Sendable, Hashable, Codable {
     case pause(until: Date?)
     case resume
     case join(id: String)
+    /// Asked when a meeting is opened, so that places, people and notes stay
+    /// off the Watch until then. The Watch doesn't save them.
+    case details(id: String)
+}
+
+/// What the Watch shows about an opened meeting besides its alarm.
+public struct WatchDetails: Sendable, Hashable, Codable {
+    public let end: Date?
+    public let info: EventInfo
+
+    /// nil when the user hides titles: these say more than a title.
+    public init?(line: AgendaLine?, showsTitles: Bool) {
+        guard let line, showsTitles else { return nil }
+        end = line.endDate
+        info = line.info.shortened
+    }
 }
 
 public struct WatchReply: Sendable, Hashable, Codable {
@@ -123,10 +139,13 @@ public struct WatchReply: Sendable, Hashable, Codable {
     public let result: Result
     /// The iPhone's state after the request, checked against its alarms.
     public let state: WatchState
+    /// Only in the answer to `WatchRequest.details`.
+    public let details: WatchDetails?
 
-    public init(result: Result, state: WatchState) {
+    public init(result: Result, state: WatchState, details: WatchDetails? = nil) {
         self.result = result
         self.state = state
+        self.details = details
     }
 }
 
