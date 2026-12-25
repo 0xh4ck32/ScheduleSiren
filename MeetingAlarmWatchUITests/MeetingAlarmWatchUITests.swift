@@ -134,7 +134,8 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         scrollTo(test)
         tapPromptly(test)
         let cancel = app.buttons["Cancel test alarm"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 30), "The iPhone never confirmed the test alarm")
+        XCTAssertTrue(element("Rings at").waitForExistence(timeout: 30), "The iPhone never confirmed the test alarm")
+        scrollTo(cancel)
         keepScreenshot("test-alarm")
         tapPromptly(cancel)
         XCTAssertTrue(test.waitForExistence(timeout: 30))
