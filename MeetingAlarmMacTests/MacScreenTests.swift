@@ -134,7 +134,7 @@ struct MacScreenTests {
     @Test func theWindowShowsTheComingDaysAndAMeetingsDetails() async throws {
         let rig = Rig(titles: ["Fictional"], startsIn: 2 * 24 * 3600)
         await rig.app.check()
-        let upcoming = MacScreen(UpcomingPage(coordinator: rig.app), size: CGSize(width: 860, height: 600))
+        let upcoming = MacScreen(UpcomingPage(coordinator: rig.app, selectedID: .constant(nil)), size: CGSize(width: 860, height: 600))
         #expect(await upcoming.shows("1 alert in the next 7 days"))
         #expect(await upcoming.shows("Fictional"))
         #expect(await upcoming.shows("Alerts you at"), "The details of the first meeting are open")
@@ -163,8 +163,52 @@ struct MacScreenTests {
         await empty.app.check()
         for (app, text) in [(refused.app, "can't see your calendar"), (empty.app, "No meetings")] {
             #expect(await MacScreen(TodayPage(coordinator: app)).shows(text))
-            #expect(await MacScreen(UpcomingPage(coordinator: app)).shows(text))
+            #expect(await MacScreen(UpcomingPage(coordinator: app, selectedID: .constant(nil))).shows(text))
         }
+    }
+
+    @Test func detailsShowPlacePeopleAndNotes() async throws {
+        let meeting = DemoCalendar.meetings[1]
+        let rig = Rig(startsIn: 900)
+        await rig.app.check()
+        var opened: [URL] = []
+        rig.app.openLink = { opened.append($0) }
+        let line = AgendaLine(
+            id: "demo", title: meeting.title, startDate: meeting.startDate, decision: .eligible, plannedAlarmDate: meeting.startDate,
+            isFallbackToStart: false, isVerified: true, joinLink: meeting.joinLink, endDate: meeting.endDate, info: meeting.info)
+        let details = MacScreen(MeetingDetailsList(line: line, now: Date(), coordinator: rig.app).background(Theme.page), size: CGSize(width: 440, height: 1100))
+        for text in ["(1 hr)", "200 Example Street", "Alex Example", "Organizer", "You Example (you)", "Maybe", "No reply", "Declined", "Room", "Bring the sketches"] {
+            #expect(await details.shows(text), "\(text): \(details.texts)")
+        }
+        try details.save("details")
+        try details.save("details-dark", dark: true)
+        #expect(rig.app.mapsApps == MapsApp.allCases)
+        let place = try #require(line.info.place)
+        rig.app.open(try #require(MapsApp.google.url(for: place)))
+        #expect(opened.map { $0.host() } == ["www.google.com"])
+    }
+
+    @Test func longListsAndNotesUnfold() async throws {
+        let many = (1...12).map { EventPerson(name: "Person \($0)", reply: .accepted) }
+        let people = MacScreen(Form { PeopleSection(people: many) }.formStyle(.grouped))
+        #expect(await people.shows("Person 6"))
+        #expect(!people.texts.contains { $0.contains("Person 12") })
+        await people.press("Show all 12")
+        #expect(await people.shows("Person 12"))
+        let notes = MacScreen(Form { NotesSection(notes: String(repeating: "Line\n", count: 30)) { _ in } }.formStyle(.grouped))
+        await notes.press("Show more")
+        #expect(await notes.shows("Show less"))
+    }
+
+    @Test func aMeetingClickedInTheMenuOpensInTheWindow() async throws {
+        let rig = Rig(titles: ["First", "Second"], startsIn: 900)
+        await rig.app.check()
+        let line = try #require(rig.app.outcome?.lines.last)
+        rig.app.showDetails(of: line)
+        #expect(rig.app.windowRequests == 1)
+        let window = MacScreen(MainView(coordinator: rig.app), size: CGSize(width: 940, height: 660))
+        #expect(await window.shows("Alerts you at"))
+        #expect(await rig.waits { rig.app.requestedMeetingID == nil }, "Asked for once only")
     }
 
     @Test func theMenuOpensTheWindow() async {

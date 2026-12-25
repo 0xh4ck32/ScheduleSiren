@@ -400,12 +400,14 @@ private let early = start.addingTimeInterval(-600)
     #expect(meetings.map(\.alarmState) == [.off, .verified])
 }
 
-@Test func joinLinksReachTheAgendaButNeverTheSnapshot() async throws {
+@Test func linksAndDetailsReachTheAgendaButNeverTheSnapshot() async throws {
     let link = try #require(MeetingLinkDetector.link(eventURL: "https://zoom.us/j/99887766", location: nil, notes: nil))
+    let info = EventInfo(place: EventPlace(location: "99887766 Example Street"), people: [.init(name: "99887766")], notes: "99887766")
     let rig = Rig([MeetingOccurrence(id: "a", title: "F", startDate: start, endDate: start.addingTimeInterval(60),
-                                     isAllDay: false, joinLink: link)])
+                                     isAllDay: false, joinLink: link, info: info)])
     let outcome = await rig.run()
     #expect(outcome.lines.first?.joinLink == link)
+    #expect(outcome.lines.first?.info == info)
     let json = String(decoding: try JSONEncoder().encode(rig.snapshots.written.last), as: UTF8.self)
     #expect(!json.contains("99887766"))
     let owned = String(decoding: try JSONEncoder().encode(rig.ownership.records), as: UTF8.self)

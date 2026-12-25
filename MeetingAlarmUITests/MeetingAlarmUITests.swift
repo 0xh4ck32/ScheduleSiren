@@ -574,6 +574,28 @@ final class MeetingUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(buttonStarting("Join with").waitForNonExistence(timeout: 5))
     }
 
+    /// FR-23: the address offers a maps app, and a link in the notes is shown
+    /// in full before it opens. Neither is opened: it would leave the app.
+    func testDetailsShowPlaceAndNotes() throws {
+        try seedAndReconcile()
+        openUpcoming()
+        agendaTitle("Fictional Design Review").tap()
+        XCTAssertTrue(textContaining("(1 hr)").appears(within: 10))
+        let place = buttonStarting("Example Office, 200 Example Street")
+        XCTAssertTrue(reveal(place))
+        place.tap()
+        XCTAssertTrue(button("Open in Apple Maps").appears(within: 5))
+        XCTAssertFalse(button("Open in Waze").exists, "Not installed on the simulator")
+        button("Copy address").tap()
+        let link = app.links.firstMatch
+        XCTAssertTrue(reveal(link))
+        link.tap()
+        XCTAssertTrue(app.alerts["Open this link?"].appears(within: 5))
+        XCTAssertTrue(app.alerts.staticTexts["https://example.com/plan"].exists)
+        app.alerts.buttons["Cancel"].tap()
+        closeDetails()
+    }
+
     /// A second alarm adds to the first, and can be turned off again.
     func testSecondAlarm() throws {
         try seedAndReconcile()

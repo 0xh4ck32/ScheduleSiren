@@ -110,6 +110,7 @@ Use the requirement IDs for implementation tasks and acceptance tests. All MVP i
 | FR-20 | On permission changes, foreground return, or a calendar becoming unavailable, re-evaluate status. Stop arming inaccessible data, invalidate stale snapshots, and attempt to cancel affected app-owned alarms; explicitly show any unresolved cleanup. |
 | FR-21 | Provide an in-app explanation of local processing and an option to reset app preferences and cached meeting data. Reset must attempt cancellation of app-owned alarms before clearing their identities; retain enough state to retry cleanup if cancellation fails. |
 | FR-22 | Provide local, opt-in troubleshooting details (counts, timing and sanitized errors). No telemetry upload or automatic sharing. If user chooses to export diagnostics, preview/redact and invoke standard local sharing explicitly. |
+| FR-23 | Event details show the start, end and duration, the place, the organizer and invited people with their replies, and the notes. An address opens in Apple Maps or an installed Google Maps or Waze (in the browser on the Mac), only after a tap. A link in the notes that is not a known meeting link is shown in full before it opens (PR-06). These details stay in memory: never in snapshots, logs or problem reports. Added December 25, 2026. |
 
 ### Meeting eligibility and conflicts
 
@@ -313,7 +314,7 @@ Sequence: finish the iPhone MVP gaps that the Watch reuses (snooze, Join, Live A
 | WR-05 | Join action that hands the validated meeting link to the iPhone. Do not open meeting links on the Watch. |
 | WR-06 | Verify on hardware that forwarded alarms present Stop and Snooze on the Watch and that Snooze on the Watch matches the iPhone behavior (FR-07). |
 | WR-07 | Show the age of the data received from the iPhone. Never show "armed" from a stale snapshot (FR-15). |
-| WR-08 | Sync only through WatchConnectivity between the paired devices. No server, iCloud, or network transfer. Send only the minimum widget-level data. |
+| WR-08 | Sync only through WatchConnectivity between the paired devices. No server, iCloud, or network transfer. Send only the minimum widget-level data; the place, people and notes of one meeting only when it is opened on the Watch, which does not save them, and not while titles are hidden (FR-23). |
 
 Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntimeSession` (system Open/Stop alert, scheduling limits), custom sounds on the Watch.
 

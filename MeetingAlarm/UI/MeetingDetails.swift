@@ -6,12 +6,17 @@ import SwiftUI
 protocol MeetingChoices: ObservableObject {
     var outcome: ReconciliationOutcome? { get }
     func join(_ link: MeetingLink)
+    /// The maps apps on this device.
+    var mapsApps: [MapsApp] { get }
+    /// Only ever after a tap or click.
+    func open(_ url: URL)
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async
     func setLeadTime(minutes: Int?, for occurrenceID: String) async
 }
 
 /// Event details (PRD §5): event time, alarm timing/status, per-meeting
-/// lead time and on/off choice, and a join button for validated links.
+/// lead time and on/off choice, a join button for validated links, and the
+/// place, people and notes from the calendar (FR-23).
 struct MeetingDetailsList<Choices: MeetingChoices>: View {
     let initialLine: AgendaLine
     @ObservedObject var coordinator: Choices
@@ -41,7 +46,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                 if let link = line.joinLink { JoinButton(link: link) { coordinator.join(link) } }
             }
             .padding([.horizontal, .top], 20)
-            Form { choices }
+            Form { sections }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
                 .scrollContentBackground(.hidden)
@@ -65,7 +70,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                         .listRowBackground(Color.clear)
                 }
             }
-            choices
+            sections
         }
         .headerProminence(.increased)
         #endif
@@ -76,10 +81,24 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             Text(line.title)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(.primary)
-            Text(when)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(day)
+                if !isAllDay { Text(EventTime.text(start: line.startDate, end: line.endDate)) }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    /// The alarm's controls keep their place; what can be long comes last.
+    @ViewBuilder
+    private var sections: some View {
+        if let place = line.info.place {
+            PlaceSection(place: place, apps: coordinator.mapsApps, open: coordinator.open)
+        }
+        choices
+        if !line.info.people.isEmpty { PeopleSection(people: line.info.people) }
+        if let notes = line.info.notes { NotesSection(notes: notes, open: coordinator.open) }
     }
 
     private var choices: some View {
@@ -128,10 +147,10 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
 
     private var status: AlarmStatus { AlarmStatus(line: line, now: now) }
 
-    private var when: String {
-        let day = line.startDate.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        if line.decision == .excluded(.allDay) { return "\(day), all day" }
-        return "\(day) at \(line.startDate.formatted(.dateTime.hour().minute()))"
+    private var isAllDay: Bool { line.decision == .excluded(.allDay) }
+
+    private var day: String {
+        EventTime.day(start: line.startDate, end: line.endDate, isAllDay: isAllDay) + (isAllDay ? ", all day" : "")
     }
 
     /// Alarm time and status; indigo only when the alarm is verified.

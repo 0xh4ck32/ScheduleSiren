@@ -89,6 +89,9 @@ final class WatchModel: ObservableObject {
     /// nil when the iPhone didn't answer.
     func join(_ id: String) async -> WatchReply.Result? { try? await ask(.join(id: id)).result }
 
+    /// nil when the iPhone didn't answer or titles are hidden. Not saved.
+    func details(_ id: String) async -> WatchDetails? { try? await ask(.details(id: id)).details }
+
     private func ask(_ request: WatchRequest) async throws -> WatchReply {
         let reply = try await send(request)
         receive(reply.state)

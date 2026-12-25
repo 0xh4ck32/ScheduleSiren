@@ -27,6 +27,8 @@ public struct MeetingOccurrence: Sendable, Hashable, Identifiable {
     public let alertMinutes: [Int]
     /// Validated join link (FR-18). In memory only.
     public let joinLink: MeetingLink?
+    /// Place, people and notes. In memory only.
+    public let info: EventInfo
 
     public init(
         id: String,
@@ -40,7 +42,8 @@ public struct MeetingOccurrence: Sendable, Hashable, Identifiable {
         isMarkedFree: Bool = false,
         calendarID: String? = nil,
         alertMinutes: [Int] = [],
-        joinLink: MeetingLink? = nil
+        joinLink: MeetingLink? = nil,
+        info: EventInfo = EventInfo()
     ) {
         self.id = id
         self.title = title
@@ -54,6 +57,7 @@ public struct MeetingOccurrence: Sendable, Hashable, Identifiable {
         self.calendarID = calendarID
         self.alertMinutes = alertMinutes
         self.joinLink = joinLink
+        self.info = info
     }
 }
 

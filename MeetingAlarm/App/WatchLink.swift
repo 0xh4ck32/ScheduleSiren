@@ -111,6 +111,10 @@ extension AppCoordinator {
                 result = .phoneNotInUse
             }
             return WatchReply(result: result, state: watchState)
+        case .details(let id):
+            if outcome == nil { await reconcile(.watch) }
+            let details = WatchDetails(line: outcome?.lines.first { $0.id == id }, showsTitles: settings.snapshotShowsTitles)
+            return WatchReply(result: .done, state: watchState, details: details)
         }
         // The state carries any problem; the change itself is in it too.
         if outcome?.failures.isEmpty != true { result = .failed }

@@ -8,11 +8,14 @@ struct MeetingView: View {
 
     @State private var isJoining = false
     @State private var joinText: String?
+    /// Asked from the iPhone while this is open; nil until it answers.
+    @State private var details: WatchDetails?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             content(now: context.date)
         }
+        .task(id: id) { details = await model.details(id) }
         // Handoff: the iPhone offers to continue, and opens the link itself.
         .userActivity(WatchState.joinActivity, isActive: isJoining) { activity in
             activity.title = "Join meeting"
@@ -33,12 +36,13 @@ struct MeetingView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row?.title ?? current?.title ?? AlarmTitleComposer.genericTitle).font(.headline)
                     if let start = row?.start ?? current?.start {
-                        Text(start, format: .dateTime.hour().minute()).foregroundStyle(Theme.secondaryText)
+                        Text(EventTime.text(start: start, end: details?.end ?? current?.end)).foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .listRowBackground(Color.clear)
                 if model.state?.canJoin(id) == true { joinSection }
                 if let row { alarmSection(row, notice: today?.notice) }
+                if let info = details?.info { WatchInfoSections(info: info) }
             }
         }
     }
@@ -84,5 +88,56 @@ struct MeetingView: View {
         } footer: {
             Text(pending != nil ? "Waiting for iPhone" : row.alarmLabel)
         }
+    }
+}
+
+/// Place, people and notes from the iPhone's calendar.
+private struct WatchInfoSections: View {
+    let info: EventInfo
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let place = info.place {
+            Section("Place") {
+                if let url = MapsApp.apple.url(for: place) {
+                    Button { openURL(url) } label: { PlaceText(place: place, isOnMap: true) }
+                        .accessibilityHint("Opens it in Maps")
+                } else {
+                    PlaceText(place: place, isOnMap: false)
+                }
+            }
+        }
+        if !info.people.isEmpty {
+            Section("People") {
+                ForEach(Array(info.people.enumerated()), id: \.offset) { _, person in PersonText(person: person) }
+            }
+        }
+        if let notes = info.notes {
+            Section("Notes") { Text(notes).font(.footnote) }
+        }
+    }
+}
+
+private struct PlaceText: View {
+    let place: EventPlace
+    let isOnMap: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(place.name).foregroundStyle(isOnMap ? Theme.accent : Color.primary)
+            if let detail = place.detail { Text(detail).font(.footnote).foregroundStyle(Theme.secondaryText) }
+        }
+    }
+}
+
+private struct PersonText: View {
+    let person: EventPerson
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(person.isYou ? "\(person.name) (you)" : person.name)
+            if !person.role.isEmpty { Text(person.role).font(.footnote).foregroundStyle(Theme.secondaryText) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

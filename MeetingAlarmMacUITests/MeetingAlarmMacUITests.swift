@@ -131,6 +131,15 @@ final class MeetingAlarmMacUITests: XCTestCase {
         see("Remaining today", within: 10)
     }
 
+    func testAMeetingInTheMenuOpensItsDetails() {
+        launch()
+        openMenu()
+        see("Design Review", within: 10)
+        app.staticTexts["Design Review"].firstMatch.click()
+        see("Organizer", within: 10)
+        see("Alex Example", within: 5)
+    }
+
     func testQuit() {
         launch()
         openMenu()

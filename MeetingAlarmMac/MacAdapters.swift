@@ -167,15 +167,23 @@ struct DemoCalendar: CalendarReading {
     static var meetings: [MeetingOccurrence] {
         let minute: TimeInterval = 60
         let zoom = MeetingLinkDetector.link(eventURL: "https://zoom.us/j/5550100123", location: nil, notes: nil)
-        func make(_ title: String, _ start: TimeInterval, _ length: TimeInterval = 30, free: Bool = false, link: MeetingLink? = nil) -> MeetingOccurrence {
+        func make(_ title: String, _ start: TimeInterval, _ length: TimeInterval = 30, free: Bool = false, link: MeetingLink? = nil, info: EventInfo = EventInfo()) -> MeetingOccurrence {
             let begin = opened + start * minute
             return MeetingOccurrence(
                 id: "demo-\(title)", title: title, startDate: begin, endDate: begin + length * minute, isAllDay: false,
-                isMarkedFree: free, calendarID: "demo", joinLink: link)
+                isMarkedFree: free, calendarID: "demo", joinLink: link, info: info)
         }
+        let info = EventInfo(
+            place: EventPlace(location: "Example Office\n200 Example Street, Springfield, IL 62701"),
+            people: [
+                .init(name: "Alex Example", reply: .accepted, isOrganizer: true), .init(name: "You Example", reply: .accepted, isYou: true),
+                .init(name: "Sam Sample", reply: .tentative), .init(name: "Kim Placeholder", reply: .waiting),
+                .init(name: "Lee Fictional", reply: .declined), .init(name: "Room 4B", reply: .accepted, isRoom: true),
+            ],
+            notes: "Bring the sketches. Plan: https://example.com/plan")
         let soon = CommandLine.arguments.contains("-MARingSoon") ? 0.15 : 12
         return [
-            make("Morning Sync", -10, link: zoom), make("Design Review", soon, 60, link: zoom),
+            make("Morning Sync", -10, link: zoom), make("Design Review", soon, 60, link: zoom, info: info),
             make("Lunch", 45, free: true), make("1:1 with Alex", 60), make("Roadmap", 24 * 60),
         ]
     }

@@ -46,7 +46,8 @@ struct MenuView: View {
                         lines: coordinator.today, later: later, now: coordinator.now,
                         canToggle: coordinator.settings.alertsOnMac && !coordinator.isPaused,
                         onToggle: { line, isOn in Task { await coordinator.setAlarmEnabled(isOn, for: line.id) } },
-                        onJoin: { coordinator.join($0) })
+                        onJoin: { coordinator.join($0) },
+                        onSelect: coordinator.showDetails)
                 }
             }
             Divider()
@@ -101,6 +102,8 @@ struct MenuAgenda: View {
     var canToggle = true
     var onToggle: (AgendaLine, Bool) -> Void = { _, _ in }
     var onJoin: (MeetingLink) -> Void = { _ in }
+    var onSelect: (AgendaLine) -> Void = { _ in }
+    @State private var hoveredID: String?
 
     var body: some View {
         if lines.isEmpty {
@@ -138,6 +141,8 @@ struct MenuAgenda: View {
                 .frame(width: 70, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(line.title).fontWeight(isQuiet ? .regular : .medium).lineLimit(1).help(line.title)
+                    .accessibilityHint("Shows meeting details")
+                    .accessibilityAction { onSelect(line) }
                 if let text = line.ringText(status) {
                     Text(status == .verified && !line.ringsAtStart ? "Alert \(text)" : text)
                         .font(.footnote)
@@ -158,6 +163,12 @@ struct MenuAgenda: View {
         .foregroundStyle(isQuiet ? Theme.secondaryText : Color.primary)
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
+        .background(hoveredID == line.id ? Theme.quietFill : .clear)
+        .contentShape(Rectangle())
+        .onHover { isInside in
+            if isInside { hoveredID = line.id } else if hoveredID == line.id { hoveredID = nil }
+        }
+        .onTapGesture { onSelect(line) }
     }
 
     @ViewBuilder

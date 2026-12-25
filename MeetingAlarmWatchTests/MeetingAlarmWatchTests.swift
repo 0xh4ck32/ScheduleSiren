@@ -69,6 +69,31 @@ struct MeetingAlarmWatchTests {
         model.path = []
     }
 
+    @Test func aMeetingShowsItsPlacePeopleAndNotes() async throws {
+        let now = Date()
+        let line = AgendaLine(
+            id: "0", title: "Fictional Review", startDate: now + 60, decision: .eligible, plannedAlarmDate: nil, isFallbackToStart: false,
+            isVerified: false, endDate: now + 3660,
+            info: EventInfo(
+                place: EventPlace(location: "Example Office\n200 Example Street, Springfield, IL 62701"),
+                people: [.init(name: "Alex Example", isOrganizer: true), .init(name: "Sam Sample", reply: .tentative, isYou: true)],
+                notes: "Bring the sketches."))
+        let details = try #require(WatchDetails(line: line, showsTitles: true))
+        let current = state()
+        var asked: [WatchRequest] = []
+        model.send = { request in
+            asked.append(request)
+            return WatchReply(result: .done, state: current, details: details)
+        }
+        model.path = []
+        try await show(current)
+        model.path = ["0"]
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(asked.contains(.details(id: "0")))
+        #expect(await model.details("0") == details)
+        model.path = []
+    }
+
     @Test func thePauseDatePickerAndTheStorePictureAreDrawn() async throws {
         #expect(ImageRenderer(content: PauseUntilDateView { _ in }.frame(width: 180, height: 200)).cgImage != nil)
         model.path = []

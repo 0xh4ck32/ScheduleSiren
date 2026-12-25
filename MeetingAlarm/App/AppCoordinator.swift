@@ -14,6 +14,8 @@ import WidgetKit
 final class AppCoordinator: MeetingChoices {
     static let shared = AppCoordinator()
 
+    /// Replaced in tests, which must not leave the app.
+    var openLink: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
     @Published var outcome: ReconciliationOutcome?
     @Published var isReconciling = false
     @Published var calendarAccessGranted = false
@@ -267,6 +269,13 @@ final class AppCoordinator: MeetingChoices {
     func join(_ link: MeetingLink) {
         AlarmLog.app.info("user join: provider=\(link.provider.rawValue, privacy: .public)")
         UIApplication.shared.open(link.url)
+    }
+
+    /// An address or a link in the notes; what it is stays out of the log.
+    func open(_ url: URL) { openLink(url) }
+
+    var mapsApps: [MapsApp] {
+        MapsApp.allCases.filter { $0.installedCheck.map(UIApplication.shared.canOpenURL) ?? true }
     }
 
     /// Join tapped on an alarm. The link is read from the calendar now; a

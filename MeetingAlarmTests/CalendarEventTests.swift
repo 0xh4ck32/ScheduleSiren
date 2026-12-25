@@ -1,3 +1,4 @@
+import CoreLocation
 import EventKit
 import Foundation
 import MeetingAlarmCore
@@ -32,4 +33,29 @@ private func event(_ configure: (EKEvent) -> Void = { _ in }) -> EKEvent {
 
 @Test func anEventWithoutDatesIsSkipped() {
     #expect(CalendarService.normalize(EKEvent(eventStore: EKEventStore())) == nil)
+}
+
+@Test func anEventKeepsItsPlaceAndNotes() throws {
+    let meeting = try #require(CalendarService.normalize(event {
+        let place = EKStructuredLocation(title: "Example Office\n200 Example Street, Springfield, IL 62701")
+        place.geoLocation = CLLocation(latitude: 30.25, longitude: -97.75)
+        $0.structuredLocation = place
+        $0.notes = "Bring the sketches."
+    }))
+    #expect(meeting.info.place?.name == "Example Office")
+    #expect(meeting.info.place?.coordinate?.latitude == 30.25)
+    #expect(meeting.info.notes == "Bring the sketches.")
+    #expect(meeting.info.people.isEmpty)
+    #expect(try #require(CalendarService.normalize(event())).info.isEmpty)
+}
+
+/// EventKit makes no people for tests, so their parts are tested alone.
+@Test func peopleAreNamedByTheirAddressWhenTheCalendarHasNoName() throws {
+    let address = try #require(URL(string: "mailto:alex@example.com"))
+    #expect(CalendarService.name("Alex", url: address) == "Alex")
+    for name in [nil, ""] { #expect(CalendarService.name(name, url: address) == "alex@example.com") }
+    #expect(CalendarService.name(nil, url: try #require(URL(string: "urn:uuid:1"))) == "Unknown")
+    let replies: [(EKParticipantStatus, EventPerson.Reply?)] = [
+        (.accepted, .accepted), (.declined, .declined), (.tentative, .tentative), (.pending, .waiting), (.unknown, nil), (.delegated, nil)]
+    for (status, reply) in replies { #expect(CalendarService.reply(status) == reply) }
 }
