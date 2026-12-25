@@ -6,6 +6,7 @@ public enum CheckTrigger: String, Sendable {
     case background = "by iOS in the background"
     case opened = "app opened"
     case widget, shortcut, watch
+    case otherDevice = "pause changed on another device"
     /// A button, a changed setting or a stopped alarm.
     case app = "in the app"
 }
@@ -15,6 +16,8 @@ public enum HistoryEvent: Equatable, Sendable {
     case leftScreen
     case check(CheckTrigger, succeeded: Bool)
     case backgroundCheckCutShort
+    /// A silent push from iCloud.
+    case wokenByICloud(inBackground: Bool)
     /// Closed in the app switcher: iOS runs no background checks until the
     /// app is opened again.
     case swipedAway
@@ -27,6 +30,7 @@ public enum HistoryEvent: Equatable, Sendable {
         case .leftScreen: "left the screen"
         case .check(let trigger, let succeeded): "check (\(trigger.rawValue))\(succeeded ? "" : " failed")"
         case .backgroundCheckCutShort: "background check cut short by iOS"
+        case .wokenByICloud(let inBackground): "pause changed in iCloud\(inBackground ? ", app not on screen" : "")"
         case .swipedAway: Self.swipe
         case .swipedAwayBeforeLaunch: "\(Self.swipe) before this launch"
         }

@@ -69,6 +69,14 @@ struct MeetingAlarmWatchTests {
         model.path = []
     }
 
+    @Test func thePauseDatePickerAndTheStorePictureAreDrawn() async throws {
+        #expect(ImageRenderer(content: PauseUntilDateView { _ in }.frame(width: 180, height: 200)).cgImage != nil)
+        model.path = []
+        let store = ShowcaseState.make()
+        try await show(store)
+        try await show(state())
+    }
+
     /// Updates can arrive out of order.
     @Test func anOlderStateNeverReplacesANewerOne() async throws {
         let old = state(states: [.off])

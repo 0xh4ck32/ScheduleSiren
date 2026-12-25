@@ -78,6 +78,10 @@ final class MacCoordinator: MeetingChoices {
     private var clockTask: Task<Void, Never>?
     private var changeTask: Task<Void, Never>?
     private var lastCheck = Date.distantPast
+    /// nil while this build can't use iCloud.
+    private(set) var sharing: PauseSharing?
+    private var lastSharing = Date.distantPast
+    private var isWaitingForICloud = false
 
     private convenience init() {
         MacEnvironment.resetDemo()
@@ -85,6 +89,7 @@ final class MacCoordinator: MeetingChoices {
             defaults: .alarmRecords, calendar: MacEnvironment.calendar, permissions: MacPermissions(),
             presence: { .current }, presenter: AlertPresenter(), notifications: AlertNotifications(),
             snapshots: MacEnvironment.isDemo ? nil : MacSnapshots())
+        if let cloud = PauseClouds.forThisApp() { sharePauses(through: cloud) }
     }
 
     init(
@@ -105,6 +110,52 @@ final class MacCoordinator: MeetingChoices {
             snapshots: snapshots ?? NoSnapshots(), refresh: NoBackgroundRefresh(),
             otherAlarmIDs: { [Self.testAlertID.uuidString] }, clock: { Date() })
         alarms.onChange = { [weak self] in Task { @MainActor in self?.alarmsChanged() } }
+    }
+
+    // MARK: - Sharing pauses with the person's other devices
+
+    /// Tests pass a stand-in.
+    func sharePauses(through cloud: any PauseCloud) {
+        var app = PauseSharing.App(
+            kind: .mac, isOn: { [settings] in settings.sharesPauses }, setOn: { [settings] in settings.sharesPauses = $0 },
+            load: { [settings] in settings.pauseSharing }, save: { [settings] in settings.pauseSharing = $0 },
+            apply: { [weak self] in self?.save(paused: $0.isPaused, until: $0.until) },
+            check: { [weak self] in await self?.check() })
+        app.isReady = { [weak self] in self?.needsSetup == false }
+        app.isListed = { [settings] in settings.alertsOnMac }
+        app.isVisible = { NSApp?.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) } == true }
+        app.changed = { [weak self] in self?.objectWillChange.send() }
+        sharing = PauseSharing(cloud: cloud, app: app)
+    }
+
+    /// Asks iCloud shortly before an alert is due, so that a pause whose push
+    /// got lost still counts. After sleep there was no such moment: then the
+    /// alert waits for the answer, for 2 seconds at most.
+    private func mayAlert(at date: Date) -> Bool {
+        guard let sharing, settings.sharesPauses, !sharing.needsAccount, let due = alarms.nextDue else { return true }
+        if isWaitingForICloud { return false }
+        if due > date {
+            if due.timeIntervalSince(date) <= 12, date.timeIntervalSince(lastSharing) > 20 { startSharing() }
+            return true
+        }
+        guard date.timeIntervalSince(lastSharing) > 60 else { return true }
+        isWaitingForICloud = true
+        startSharing()
+        Task {
+            for _ in 0..<20 where isWaitingForICloud { try? await Task.sleep(for: .milliseconds(100)) }
+            isWaitingForICloud = false
+            runClock()
+        }
+        return false
+    }
+
+    func startSharing() {
+        guard let sharing else { return }
+        lastSharing = Date()
+        Task {
+            await sharing.sync()
+            isWaitingForICloud = false
+        }
     }
 
     // MARK: - Running
@@ -148,13 +199,14 @@ final class MacCoordinator: MeetingChoices {
     private func tick() -> TimeInterval {
         let date = Date()
         now = date
-        fireDueAlarms(at: date)
+        if mayAlert(at: date) { fireDueAlarms(at: date) }
         for alert in alerts where alert.closesAt <= date { dismiss(alert.id) }
         let pauseEnded = settings.pausedUntil.map { $0 <= date } ?? false
         if pauseEnded || date.timeIntervalSince(lastCheck) >= Self.checkInterval { Task { await check() } }
         let minute = 60 - date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-        let next = [alarms.nextDue, settings.pausedUntil].compactMap { $0?.timeIntervalSince(date) }.min() ?? minute
-        return max(0.05, min(30, minute, next))
+        var next = [alarms.nextDue, settings.pausedUntil].compactMap { $0?.timeIntervalSince(date) }
+        if sharing != nil, let due = alarms.nextDue, due.timeIntervalSince(date) > 10 { next.append(due.timeIntervalSince(date) - 10) }
+        return max(0.05, min(30, minute, next.min() ?? minute))
     }
 
     private func fireDueAlarms(at date: Date) {
@@ -185,8 +237,12 @@ final class MacCoordinator: MeetingChoices {
         defer { isChecking = false }
         var config = settings.currentConfiguration()
         if !settings.alertsOnMac { config.paused = true }
-        outcome = await core.reconcile(config: config)
+        let shared = sharing?.state.current
+        let result = await core.reconcile(config: config)
+        outcome = result
         now = Date()
+        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        startSharing()
     }
 
     /// Alarms were set, snoozed or cancelled: the clock needs its next time,
@@ -301,9 +357,14 @@ final class MacCoordinator: MeetingChoices {
 
     func setPaused(_ paused: Bool, until: Date? = nil) async {
         objectWillChange.send()
+        save(paused: paused, until: until)
+        sharing?.change(isPaused: paused, until: until)
+        await check()
+    }
+
+    private func save(paused: Bool, until: Date?) {
         settings.alarmsPaused = paused && until == nil
         settings.pausedUntil = paused ? until : nil
-        await check()
     }
 
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async {

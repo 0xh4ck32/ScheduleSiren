@@ -17,6 +17,7 @@ final class SettingsStore {
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
         "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports",
+        "sharesPauses", "pauseSharing",
     ].map { "settings.\($0).v1" }
 
     /// Crashes and alarm problems go to the developer (PR-09). Each device
@@ -109,6 +110,18 @@ final class SettingsStore {
     var pausedUntil: Date? {
         get { defaults.object(forKey: "settings.pausedUntil.v1") as? Date }
         set { defaults.set(newValue, forKey: "settings.pausedUntil.v1") }
+    }
+
+    /// A pause goes to the person's other devices, and theirs comes here.
+    var sharesPauses: Bool {
+        get { defaults.object(forKey: "settings.sharesPauses.v1") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "settings.sharesPauses.v1") }
+    }
+
+    /// `PauseSharingState`, encoded.
+    var pauseSharing: Data? {
+        get { defaults.data(forKey: "settings.pauseSharing.v1") }
+        set { defaults.set(newValue, forKey: "settings.pauseSharing.v1") }
     }
 
     /// Nothing is scheduled until the user has finished setup (PRD §3.1).

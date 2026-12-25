@@ -6,6 +6,7 @@ import SwiftUI
 struct TodayView: View {
     @ObservedObject var model: WatchModel
     @State private var isChoosingPause = false
+    @State private var isPickingPauseEnd = false
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -73,9 +74,11 @@ struct TodayView: View {
                 .confirmationDialog("Pause all alarms?", isPresented: $isChoosingPause, titleVisibility: .visible) {
                     Button("For 1 hour") { pause(until: Date().addingTimeInterval(3600)) }
                     Button("For the rest of today") { pause(until: Calendar.current.dateInterval(of: .day, for: Date())?.end) }
+                    Button("Until a date") { isPickingPauseEnd = true }
                     Button("Until I resume", role: .destructive) { pause(until: nil) }
                     Button("Cancel", role: .cancel) {}
                 }
+                .sheet(isPresented: $isPickingPauseEnd) { PauseUntilDateView { pause(until: $0) } }
         }
     }
 

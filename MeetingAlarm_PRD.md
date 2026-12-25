@@ -184,15 +184,16 @@ Store only the minimum information necessary for alarm ownership, matching, over
 
 | ID | Requirement |
 |---|---|
-| PR-01 | No application-controlled backend, accounts, cloud storage, provider OAuth, advertising, tracking, third-party analytics, or AI. Problem reports are the one exception: PR-09. |
-| PR-02 | Core scheduler and widgets initiate no external network requests; no dependencies requiring internet access at runtime. iOS calendar-provider sync and user-initiated opening of meeting links are separate OS/third-party operations, not transmission by the app's synchronization engine. |
+| PR-01 | No application-controlled backend, accounts, cloud storage, provider OAuth, advertising, tracking, third-party analytics, or AI. Exceptions: problem reports (PR-09) and shared pauses in the person's own iCloud (PR-10). |
+| PR-02 | Core scheduler and widgets initiate no external network requests; no dependencies requiring internet access at runtime. iOS calendar-provider sync and user-initiated opening of meeting links are separate OS/third-party operations, not transmission by the app's synchronization engine. Sharing pauses (PR-10) runs beside the scheduler, which never waits for it on iPhone and iPad and waits at most 2 seconds on the Mac. |
 | PR-03 | No calendar mutation of any kind. Treat the full EventKit permission as read-only in application code; isolate the reader interface from calendar-write APIs. |
-| PR-04 | Minimize and protect local data, exclude unnecessary sensitive caches from backups, disable CloudKit/iCloud sync for app data, and use a generic/private title option for Lock Screen, widgets and alarms. |
+| PR-04 | Minimize and protect local data, exclude unnecessary sensitive caches from backups, keep app data out of CloudKit/iCloud except shared pauses (PR-10), and use a generic/private title option for Lock Screen, widgets and alarms. |
 | PR-05 | No sensitive content in logs or crash reports; diagnostic export must require an explicit user action. |
 | PR-06 | Validate all inputs including offsets, dates, calendar selections, URL schemes/hosts, identifier mappings and serialized state. Do not automatically open arbitrary URLs embedded in an event. Use exact/approved domain matching or deliberately confirm an unfamiliar HTTPS link. |
 | PR-07 | Use least-privilege permissions and review entitlements, privacy manifest, App Store privacy disclosures, required permission purpose strings and dependency licenses. |
 | PR-08 | Reset/deletion operations and permission revocation must fail safely; avoid orphaned alarms or presenting stale private information. |
 | PR-09 | The iPhone, iPad and Mac apps may send crashes, hangs and alarm problems to Sentry, without calendar content and only while "Send problem reports" is on. Widgets and the Watch app send nothing. Added December 24, 2026. |
+| PR-10 | While "Share pauses with my devices" is on, the iPhone, iPad and Mac apps keep in the person's private CloudKit database only: the pause (on or off, its end, when and on which kind of device it was changed) and, per device, a random identifier, its kind, whether it has a Watch, the pause it confirmed, how far its alarms reach and when it was last seen. All of it in encrypted fields, never anything from the calendar. A device shows as paused only after it removed its alarms. For 1.1, added December 24, 2026. |
 
 Do not make marketing claims of zero data collection by Apple or external calendar providers; the app itself does not collect or share calendar content. Calendar providers continue their existing iOS-managed sync. No third-party tracking SDKs are permitted.
 
@@ -333,4 +334,4 @@ Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntim
 | MR-07 | Shortcuts actions: Next meeting, Join next meeting, Pause alarms until. |
 | MR-08 | Sync health in the menu: last calendar read, alerts scheduled, skipped alerts, and calendar or permission problems, using the FR-15 model. |
 | MR-09 | Launch at login and live in the menu bar. Warn in the menu if launch at login is off, and explain in onboarding that a sleeping or unattended Mac does not alert and the iPhone alarm is the backstop. |
-| MR-10 | No calendar writes, no network except problem reports (PR-09), no direct Google or Microsoft sign-in, and no app data in iCloud (PR-01 to PR-04). |
+| MR-10 | No calendar writes, no network except problem reports (PR-09) and shared pauses (PR-10), no direct Google or Microsoft sign-in, and no other app data in iCloud (PR-01 to PR-04). |

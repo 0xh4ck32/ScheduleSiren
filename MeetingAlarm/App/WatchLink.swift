@@ -9,6 +9,12 @@ import WatchConnectivity
 final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     static let shared = WatchLink()
 
+    /// The Watch rings with this iPhone.
+    var isWatchAppInstalled: Bool {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return false }
+        return WCSession.default.isPaired && WCSession.default.isWatchAppInstalled
+    }
+
     /// The state that last woke the Watch's complications.
     @MainActor private var lastComplicationState: WatchState?
 
@@ -94,8 +100,8 @@ extension AppCoordinator {
         switch request {
         case .refresh: await reconcile(.watch)
         case .setAlarm(let id, let enabled): await setAlarmEnabled(enabled, for: id)
-        case .pause(let until): await setPaused(true, until: until)
-        case .resume: await setPaused(false)
+        case .pause(let until): await setPaused(true, until: until, source: .watch)
+        case .resume: await setPaused(false, source: .watch)
         case .join(let id):
             // Started just for this: without a check the state would be empty.
             if outcome == nil { await reconcile(.watch) }

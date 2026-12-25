@@ -1,0 +1,143 @@
+import CloudKit
+import Foundation
+import MeetingAlarmCore
+import SwiftUI
+import Testing
+
+/// Pauses that come from or go to the person's other devices.
+@Suite @MainActor struct MacPauseSharingTests {
+    private let cloud = PauseStandIn()
+
+    @Test func aPauseFromTheIPhoneSilencesThisMacAndIsConfirmed() async {
+        let rig = Rig(startsIn: 3600)
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        #expect(rig.app.outcome?.verifiedAlarmCount == 1)
+        let pause = await cloud.set(true, by: .iPhone)
+        await rig.app.sharing?.sync()
+        #expect(rig.app.isPaused && rig.app.outcome?.verifiedAlarmCount == 0)
+        await rig.app.sharing?.sync()
+        #expect(await cloud.confirmed(by: .mac)?.id == pause.id)
+        await cloud.set(false, by: .iPhone)
+        await rig.app.sharing?.sync()
+        #expect(!rig.app.isPaused && rig.app.outcome?.verifiedAlarmCount == 1)
+    }
+
+    @Test func aPauseOnThisMacIsSent() async {
+        let rig = Rig(startsIn: 3600)
+        rig.app.sharePauses(through: cloud)
+        await rig.app.setPaused(true, until: Date() + 3600)
+        await rig.app.sharing?.sync()
+        #expect(await cloud.pause?.source == .mac)
+        #expect(await cloud.pause?.until != nil)
+    }
+
+    @Test func aMacWithoutCalendarAccessDoesNotConfirm() async {
+        let rig = Rig(permissions: MacPermissions(status: { .denied }), startsIn: 3600)
+        rig.app.sharePauses(through: cloud)
+        await cloud.set(true, by: .iPhone)
+        await rig.app.check()
+        await rig.app.sharing?.sync()
+        #expect(rig.app.isPaused)
+        #expect(await cloud.confirmed(by: .mac) == nil)
+    }
+
+    /// The Mac slept, so nothing was fetched before the alert was due.
+    @Test func aDueAlertWaitsForICloudButNotLong() async {
+        await cloud.answer(after: .milliseconds(300))
+        let paused = Rig(startsIn: 0.5)
+        await paused.app.check()
+        paused.app.sharePauses(through: cloud)
+        await cloud.set(true, by: .iPhone)
+        #expect(await paused.waits { paused.app.isPaused })
+        #expect(paused.app.alerts.isEmpty)
+
+        let slow = PauseStandIn()
+        await slow.answer(after: .seconds(20))
+        let rig = Rig(startsIn: 0.5)
+        await rig.app.check()
+        rig.app.sharePauses(through: slow)
+        #expect(await rig.waits { !rig.app.alerts.isEmpty }, "iCloud didn't answer in time")
+    }
+
+    @Test func theMenuShowsEveryDevice() async throws {
+        let rig = Rig(startsIn: 3600)
+        await cloud.add(.iPad)
+        rig.app.sharePauses(through: cloud)
+        let pause = SharedPause(isPaused: true, until: nil, changedAt: Date() - 120, source: .iPhone)
+        await cloud.add(.iPhone, confirmed: pause)
+        await cloud.receive(pause)
+        await rig.app.check()
+        await rig.app.sharing?.sync()
+        let screen = MacScreen(VStack { MacNotices(coordinator: rig.app) }.frame(width: 360))
+        #expect(await screen.shows("iPad, may still ring"))
+        #expect(await screen.shows("iPhone, paused"))
+        await screen.press("iPad, may still ring")
+        #expect(await screen.shows("Paused on your iPhone. iPad may still ring."))
+        await cloud.receive(SharedPause(isPaused: false, until: nil, changedAt: Date() - 90, source: .iPhone))
+        await rig.app.sharing?.sync()
+        #expect(await screen.shows("may still be paused"))
+    }
+
+    @Test func aPauseCanEndOnADate() async {
+        var end: Date?
+        let screen = MacScreen(PauseUntilDateView { end = $0 }, size: CGSize(width: 300, height: 400))
+        #expect(await screen.shows("Alerts start again on"))
+        await screen.press("Pause")
+        #expect(end == Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: Date())))
+    }
+
+    /// What `-MAPauseDevices` shows in the end-to-end tests.
+    @Test func theDemoDevicesAnswerAndStaySilent() async {
+        let rig = Rig(startsIn: 3600)
+        rig.app.sharePauses(through: DemoPauseCloud())
+        await rig.app.setPaused(true)
+        await rig.app.sharing?.sync()
+        await rig.app.sharing?.sync()
+        let devices = rig.app.sharing?.overview(now: Date() + 10).devices ?? []
+        #expect(devices.map(\.label) == ["iPhone, paused", "Apple Watch, paused", "iPad, may still ring", "Mac, paused"])
+        rig.app.sharing?.turn(on: false)
+        await rig.app.sharing?.sync()
+        #expect(rig.app.sharing?.overview(now: Date()).devices.isEmpty == true)
+    }
+
+    @Test func theSwitchNeedsAnAccount() async {
+        let rig = Rig(startsIn: 3600)
+        rig.app.sharePauses(through: cloud)
+        await cloud.fail(with: .noAccount)
+        await rig.app.check()
+        await rig.app.sharing?.sync()
+        let screen = MacScreen(GeneralSettings(coordinator: rig.app).formStyle(.grouped).frame(width: 540, height: 900))
+        #expect(await screen.shows("Sign in to iCloud to share pauses"))
+        await cloud.fail(with: nil)
+        await rig.app.sharing?.sync()
+        #expect(await screen.shows("Share pauses with my devices"))
+        await screen.press("Share pauses with my devices")
+        #expect(await rig.waits { !rig.app.settings.sharesPauses })
+    }
+
+    /// What is stored: encrypted fields only, and back to what it was.
+    @Test func recordsKeepNothingReadableAndComeBackWhole() throws {
+        let made = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let pause = SharedPause(isPaused: true, until: made + 3600, changedAt: made, source: .watch)
+        let device = SharedDevice(id: UUID(), kind: .iPhone, hasWatch: true, confirmed: pause, alarmsUntil: made + 60, seenAt: made)
+        let first = try CloudKitPauseCloud.record(for: pause)
+        let records = [try CloudKitPauseCloud.record(for: device), try CloudKitPauseCloud.record(for: pause, updating: first), CKRecord(recordType: "Later")]
+        #expect(records[1] === first)
+        #expect(records.allSatisfy { $0.allKeys().allSatisfy { $0 == "contents" } })
+        let found = CloudKitPauseCloud.read(records)
+        #expect(found.pause == pause && found.devices == [device])
+        let broken = CKRecord(recordType: "Device")
+        broken.encryptedValues["contents"] = Data("later".utf8)
+        #expect(CloudKitPauseCloud.read([broken]).devices.isEmpty)
+    }
+
+    @Test func cloudKitErrorsAreUnderstood() {
+        let cases: [(CKError.Code, PauseCloudError)] = [
+            (.notAuthenticated, .noAccount), (.userDeletedZone, .deletedByPerson), (.serverRecordChanged, .conflict),
+            (.unknownItem, .conflict), (.quotaExceeded, .unavailable), (.networkUnavailable, .unavailable),
+        ]
+        for (code, expected) in cases { #expect(CloudKitPauseCloud.translate(CKError(code)) == expected) }
+        #expect(CloudKitPauseCloud.translate(CocoaError(.fileNoSuchFile)) == .unavailable)
+    }
+}

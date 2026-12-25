@@ -48,6 +48,8 @@ enum BGRefreshManager {
             // coordinator domain, then report completion.
             Task { @MainActor in
                 await AppCoordinator.shared.reconcile(.background)
+                // A push may have been lost.
+                await AppCoordinator.shared.sharing?.sync()
                 completion.complete(success: true)
                 AlarmLog.bg.info("BG task completed successfully")
             }

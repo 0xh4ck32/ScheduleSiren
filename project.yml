@@ -24,7 +24,7 @@ settings:
     # `bundle exec fastlane bump`, also when widgets are added or removed,
     # because iOS can keep the old widget list while it stays the same.
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "24"
+    CURRENT_PROJECT_VERSION: "25"
     SWIFT_VERSION: "6.0"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     WATCHOS_DEPLOYMENT_TARGET: "26.0"
@@ -41,6 +41,7 @@ targets:
       - path: MeetingAlarm
       - path: Shared
       - path: Reporting
+      - path: PauseSync
     info:
       path: MeetingAlarm/Info.plist
       properties:
@@ -52,8 +53,12 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - com.0xh4ck32.schedulesiren.refresh
         # Without it iOS refuses every background refresh request.
+        # The other one is for iCloud's silent pushes about a pause.
         UIBackgroundModes:
           - fetch
+          - remote-notification
+        # Without this key the app doesn't share pauses (PR-10).
+        MACloudContainer: iCloud.com.0xh4ck32.schedulesiren
         # Only hashes, no encryption, so App Store Connect need not ask.
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
@@ -79,6 +84,11 @@ targets:
     entitlements:
       path: MeetingAlarm/MeetingAlarm.entitlements
       properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.0xh4ck32.schedulesiren
+        com.apple.developer.icloud-services:
+          - CloudKit
         com.apple.security.application-groups:
           - group.com.0xh4ck32.schedulesiren
     settings:
@@ -121,6 +131,7 @@ targets:
     platform: watchOS
     sources:
       - path: MeetingAlarmWatch
+      - path: PauseSync/PauseUntilDateView.swift
       - path: Shared/ShowcaseMeetings.swift
       - path: Shared/Theme.swift
       - path: Shared/Wording.swift
@@ -184,6 +195,7 @@ targets:
     sources:
       - path: MeetingAlarmMac
       - path: Reporting
+      - path: PauseSync
       - path: MeetingAlarm/PrivacyInfo.xcprivacy
       - path: MeetingAlarm/Sounds
       - path: Shared/Theme.swift
@@ -209,6 +221,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSUIElement: true
+        MACloudContainer: iCloud.com.0xh4ck32.schedulesiren
         CFBundleURLTypes:
           - CFBundleURLName: com.0xh4ck32.schedulesiren
             CFBundleURLSchemes:
@@ -218,6 +231,11 @@ targets:
     entitlements:
       path: MeetingAlarmMac/MeetingAlarmMac.entitlements
       properties:
+        com.apple.developer.aps-environment: development
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.0xh4ck32.schedulesiren
+        com.apple.developer.icloud-services:
+          - CloudKit
         com.apple.security.app-sandbox: true
         com.apple.security.personal-information.calendars: true
         com.apple.security.network.client: true
@@ -278,9 +296,11 @@ targets:
       - path: MeetingAlarmTests/CalendarChoiceTests.swift
       - path: MeetingAlarmTests/CalendarEventTests.swift
       - path: MeetingAlarmTests/WordingTests.swift
+      - path: MeetingAlarmTests/PauseStandIn.swift
       - path: MeetingAlarmMac
         excludes: [MeetingAlarmMacApp.swift, Info.plist, "*.entitlements", Assets.xcassets]
       - path: Reporting
+      - path: PauseSync
       - path: MeetingAlarmWidget/HomeScreenWidgets.swift
       - path: MeetingAlarmWidget/SnapshotReading.swift
       - path: MeetingAlarm/Sounds

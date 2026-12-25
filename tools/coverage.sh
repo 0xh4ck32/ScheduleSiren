@@ -11,6 +11,7 @@ PARTS=("$@"); [ $# = 0 ] && PARTS=(core iphone watch mac)
 DATA="${DERIVED_DATA:-$PWD/build/coverage}"
 OUT="$DATA/results"
 SIM_UDID=6843A3AF-DE95-470D-A6A6-86F841C552C3
+IPAD_UDID=F3C6866F-FF37-48EB-922B-B14C393AA16B
 mkdir -p "$OUT"
 FAILED=0
 
@@ -57,8 +58,19 @@ sys.exit(percent < 80)' "$(swift test --package-path MeetingAlarmCore --show-cod
       run iphone-unit tests "${IPHONE[@]}" -only-testing:MeetingAlarmTests -resultBundlePath "$OUT/iphone-unit.xcresult"
       run iphone-e2e tests "${IPHONE[@]}" -only-testing:MeetingAlarmUITests -parallel-testing-enabled YES \
         -parallel-testing-worker-count 3 -resultBundlePath "$OUT/iphone-e2e.xcresult"
+      # A real alarm needs the simulator to itself. The parallel run skips these.
+      run iphone-ringing env TEST_RUNNER_RING_ALARM=1 xcodebuild test -project MeetingAlarm.xcodeproj -derivedDataPath "$DATA" \
+        -enableCodeCoverage YES -quiet "${IPHONE[@]}" -only-testing:MeetingAlarmUITests/RingingInAppUITests \
+        -parallel-testing-enabled NO -resultBundlePath "$OUT/iphone-ringing.xcresult"
+      # The iPad has layouts of its own.
+      xcrun simctl boot $IPAD_UDID 2>/dev/null
+      xcrun simctl bootstatus $IPAD_UDID -b > /dev/null
+      xcrun simctl privacy $IPAD_UDID grant calendar com.0xh4ck32.schedulesiren
+      run iphone-ipad tests -scheme MeetingAlarm -destination "platform=iOS Simulator,id=$IPAD_UDID" -parallel-testing-enabled NO \
+        -only-testing:MeetingAlarmUITests/SmokeUITests -only-testing:MeetingAlarmUITests/PauseUITests -resultBundlePath "$OUT/iphone-ipad.xcresult"
+      xcrun xcresulttool merge "$OUT/iphone-e2e.xcresult" "$OUT/iphone-ringing.xcresult" "$OUT/iphone-ipad.xcresult" --output-path "$OUT/iphone-e2e-all.xcresult" > /dev/null
       result "iPhone app, unit" "$OUT/iphone-unit.xcresult" MeetingAlarm.app
-      result "iPhone app, end to end" "$OUT/iphone-e2e.xcresult" MeetingAlarm.app
+      result "iPhone app, end to end" "$OUT/iphone-e2e-all.xcresult" MeetingAlarm.app
       result "iPhone widgets, unit" "$OUT/iphone-unit.xcresult" MeetingAlarmTests.xctest /MeetingAlarmWidget/
       result "Watch widgets, unit" "$OUT/iphone-unit.xcresult" MeetingAlarmTests.xctest /MeetingAlarmWatchWidget/ ;;
     watch)
