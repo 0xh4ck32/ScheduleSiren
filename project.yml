@@ -24,7 +24,7 @@ settings:
     # `bundle exec fastlane bump`, also when widgets are added or removed,
     # because iOS can keep the old widget list while it stays the same.
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "27"
+    CURRENT_PROJECT_VERSION: "28"
     SWIFT_VERSION: "6.0"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     WATCHOS_DEPLOYMENT_TARGET: "26.0"
