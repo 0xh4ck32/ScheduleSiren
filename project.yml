@@ -227,7 +227,7 @@ targets:
             CFBundleURLSchemes:
               - schedulesiren
         LSApplicationCategoryType: public.app-category.productivity
-        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads the calendar events on this Mac so it can alert you when your meetings start. Your calendar data never leaves this Mac."
+        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads the calendar events on this Mac so it can alert you when your meetings start. Only your devices can read your meetings."
     entitlements:
       path: MeetingAlarmMac/MeetingAlarmMac.entitlements
       properties:

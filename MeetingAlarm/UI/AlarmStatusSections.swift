@@ -83,7 +83,7 @@ struct AlarmStatusSections: View {
                         }
                     }
                 }
-                Text("Schedule Siren reads your calendar on this \(deviceName) and sets real system alarms. Your calendar is never uploaded or shared.")
+                Text("Schedule Siren reads your calendar on this \(deviceName) and sets real system alarms. Only your devices can read your meetings.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
