@@ -39,8 +39,8 @@ actor DemoPauseCloud: PauseCloud {
     func prepare() {}
     func fetch() -> (pause: SharedPause?, devices: [SharedDevice]) { (pause, [answering, silent] + own.values) }
     func save(_ pause: SharedPause) -> Date {
-        // Past the minute a device has to answer, so tests needn't wait.
-        let made = Date().addingTimeInterval(-PauseOverview.grace)
+        // 8 seconds are left of the minute a device has to answer.
+        let made = Date().addingTimeInterval(8 - PauseOverview.grace)
         self.pause = pause.received(at: made)
         answering = SharedDevice(
             id: answering.id, kind: answering.kind, hasWatch: answering.hasWatch, confirmed: self.pause,

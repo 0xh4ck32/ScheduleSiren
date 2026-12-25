@@ -163,6 +163,9 @@ public final class PauseSharing {
         guard app.isOn(), !needsAccount, app.isVisible() else { return }
         let shown = overview(now: clock())
         guard state.isUnsent || shown.isUnsettled else { return }
+        // A waiting device turns into one that may ring as time passes, also
+        // when nothing arrived.
+        app.changed()
         let wait = state.isUnsent || shown.waits ? pace.soon : pace.later
         followUp = Task { [weak self] in
             try? await Task.sleep(for: wait)

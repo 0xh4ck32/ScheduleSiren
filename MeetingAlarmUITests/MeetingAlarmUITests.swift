@@ -914,6 +914,34 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textStarting("Alarms paused until").waitForNonExistence(timeout: 10))
     }
 
+    /// With other devices (`-MAPauseDevices`): each has an icon that says what
+    /// it does, during a pause and after it.
+    func testSharedPauseShowsEveryDevice() throws {
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments = ["-MAPauseDevices"]
+        app.launch()
+        openSettings()
+        XCTAssertTrue(reveal(toggle("Share pauses with my devices")))
+        app.swipeDown()
+        let pause = toggle("Pause all alarms")
+        tapUntil(pause, verify: { button("Pause until a date…").exists })
+        button("Pause until a date…").tap()
+        XCTAssertTrue(button("Pause").appears(within: 5))
+        captureScreen("27-pause-until-a-date")
+        button("Pause").tap()
+        openToday()
+        XCTAssertTrue(textStarting("Alarms paused until").appears(within: 10))
+        XCTAssertTrue(button("Mac, paused").appears(within: 15))
+        let silent = buttonStarting(isWide ? "iPad 2, may still ring" : "iPad, may still ring")
+        XCTAssertTrue(silent.appears(within: 5))
+        silent.tap()
+        XCTAssertTrue(textContaining("may still ring").appears(within: 5))
+        captureScreen("28-shared-pause")
+        button("Resume alarms").tap()
+        XCTAssertTrue(textStarting("Alarms paused").waitForNonExistence(timeout: 10))
+    }
+
     /// PRD §3.1.7 test alarm: arm → armed status → cancel.
     func testTestAlarmArmCancel() throws {
         ensurePermissions()

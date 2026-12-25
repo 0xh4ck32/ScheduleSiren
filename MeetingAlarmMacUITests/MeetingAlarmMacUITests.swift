@@ -61,6 +61,24 @@ final class MeetingAlarmMacUITests: XCTestCase {
         waitUntil("The login notice is gone") { !self.shows(startingWith: "No alerts after a restart") }
     }
 
+    func testASharedPauseShowsEveryDevice() {
+        launch("-MAPauseDevices")
+        openMenu()
+        control("Pause alerts").click()
+        app.menuItems["Until a date…"].firstMatch.click()
+        button("Pause").click()
+        reopenMenuIfClosed()
+        see(startingWith: "Alerts are paused until", within: 5)
+        see("iPhone, paused", within: 15)
+        see("iPad, may still ring", within: 5)
+        control("iPad, may still ring").click()
+        see(containing: "Paused on your Mac", within: 5)
+        control("Resume").click()
+        waitUntil("Resumed") { !self.shows(startingWith: "Alerts are paused") }
+        openSettings("General")
+        XCTAssertTrue(shows("Share pauses with my devices"))
+    }
+
     func testTheBellOpensTheMenu() throws {
         launch()
         // Full menu bars hide items; nothing is wrong with the app then.

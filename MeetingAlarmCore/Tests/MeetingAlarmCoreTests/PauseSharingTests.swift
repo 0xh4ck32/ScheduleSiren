@@ -62,7 +62,8 @@ private final class TestDevice {
     var isOn = true, isReady = true, isListed = true, checkWorks = true
     var pause: SharedPause?
     var saved: Data?
-    var checks = 0
+    var checks = 0, redraws = 0
+    var isVisible = false
     var now = Date(timeIntervalSinceReferenceDate: 800_000_000)
     let kind: DeviceKind
 
@@ -78,7 +79,9 @@ private final class TestDevice {
             apply: { self.pause = $0 }, check: { await self.check() })
         app.isReady = { self.isReady }
         app.isListed = { self.isListed }
-        sharing = PauseSharing(cloud: link, app: app, clock: { self.now })
+        app.isVisible = { self.isVisible }
+        app.changed = { self.redraws += 1 }
+        sharing = PauseSharing(cloud: link, app: app, pace: (.milliseconds(10), .milliseconds(10)), clock: { self.now })
     }
 
     func check() async {
@@ -124,6 +127,34 @@ struct PauseSharingTests {
         await mac.set(paused: false)
         await phone.sharing.sync()
         #expect(phone.pause?.isPaused == false && phone.sharing.overview(now: phone.now).stuckTitle == nil)
+    }
+
+    /// On screen, the app asks again until every device has answered, and
+    /// draws the icons again although nothing arrived.
+    @Test func theOpenAppAsksAgainForMissingAnswers() async {
+        phone.isVisible = true
+        await phone.set(paused: true)
+        let redraws = phone.redraws
+        for _ in 0..<200 where phone.redraws < redraws + 3 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(phone.redraws >= redraws + 3)
+        await mac.sharing.sync()
+        for _ in 0..<200 where phone.sign(.mac) != .paused { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(phone.sign(.mac) == .paused)
+        try? await Task.sleep(for: .milliseconds(100))
+        let settled = phone.redraws
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(phone.redraws == settled, "Everyone answered, so it stops")
+    }
+
+    /// A phone restored from another one's backup is a device of its own.
+    @Test func aRestoredBackupIsAnotherDevice() {
+        var state = PauseSharingState(installation: "old")
+        let id = state.deviceID
+        state.use(installation: nil)
+        state.use(installation: "old")
+        #expect(state.deviceID == id)
+        state.use(installation: "new")
+        #expect(state.deviceID != id && state.current == nil)
     }
 
     @Test func aFailedCheckIsNotConfirmed() async {
