@@ -147,6 +147,58 @@ final class ScreenTests {
         await app.setPaused(false)
     }
 
+    @Test func aSharedPauseShowsEveryDevice() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        let pause = SharedPause(isPaused: true, until: nil, changedAt: now.addingTimeInterval(-120), source: .mac)
+        await cloud.receive(pause)
+        await cloud.add(.mac, confirmed: pause)
+        await cloud.add(.iPad)
+        await app.sharing?.sync()
+        #expect(app.settings.alarmsPaused)
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Mac, paused"))
+        await screen.tap("iPad, may still ring")
+        #expect(await screen.shows("Paused on your Mac. iPad may still ring. Open Schedule Siren there to pause it."))
+        await cloud.receive(SharedPause(isPaused: false, until: nil, changedAt: now.addingTimeInterval(-90), source: .mac))
+        await app.sharing?.sync()
+        #expect(!app.settings.alarmsPaused)
+        #expect(await screen.shows("iPad and Mac may still be paused"))
+    }
+
+    @Test func pausesGoToTheOtherDevicesUnlessSwitchedOff() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        #expect(await app.answer(.pause(until: nil)).state.sentAt > now)
+        await app.sharing?.sync()
+        #expect(await cloud.pause?.source == .watch)
+        let screen = try ScreenHost(SettingsView(coordinator: app))
+        defer { screen.close() }
+        await screen.tap("Share pauses with my devices")
+        #expect(!app.settings.sharesPauses)
+        await app.setPaused(false)
+        await app.sharing?.sync()
+        #expect(await cloud.pause?.isPaused == true)
+        app.sharing?.turn(on: true)
+        await cloud.fail(with: .noAccount)
+        await app.sharing?.sync()
+        #expect(await screen.shows("Sign in to iCloud to share pauses"))
+        await app.setPaused(false)
+    }
+
+    @Test func aPauseCanEndOnADate() async throws {
+        var end: Date?
+        let screen = try ScreenHost(PauseUntilDateView { end = $0 }, size: CGSize(width: 402, height: 800))
+        defer { screen.close() }
+        #expect(await screen.shows("Alarms start again on"))
+        await screen.tap("Pause")
+        let expected = Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: 7, to: Date())!)
+        #expect(end == expected)
+    }
+
     @Test func whatCouldNotBeRepairedIsShownWithAWayToTryAgain() async throws {
         app.outcome = outcome([line("Next", 1)], health: .needsAttention, failures: ["1 alarm couldn't be set."])
         for screen in [AnyView(TodayView(coordinator: app)), AnyView(UpcomingView(coordinator: app))] {

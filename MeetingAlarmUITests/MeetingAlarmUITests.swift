@@ -873,8 +873,8 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(pauseToggle.appears(within: 5))
         // Tap with verify+retry: momentum after swipes can make the tap
         // miss; the confirmation dialog appearing proves it landed.
-        tapUntil(pauseToggle, verify: { button("Pause — cancel all alarms").exists })
-        let confirm = button("Pause — cancel all alarms")
+        tapUntil(pauseToggle, verify: { button("Pause until I resume").exists })
+        let confirm = button("Pause until I resume")
         XCTAssertTrue(confirm.appears(within: 3), "Pausing must require confirmation")
         confirm.tap()
         Thread.sleep(forTimeInterval: 2)

@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var showsTitles = true
     @State private var paused = false
     @State private var showingPauseConfirmation = false
+    @State private var isPickingPauseEnd = false
     @State private var showingSyncHealth = false
     @State private var calendarChoices: [CalendarService.CalendarChoice] = []
     @State private var selectedCalendarIDs: Set<String> = []
@@ -102,9 +103,6 @@ struct SettingsView: View {
                 isPresented: $showingPauseConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Pause — cancel all alarms", role: .destructive) {
-                    Task { await coordinator.setPaused(true) }
-                }
                 Button("Pause for 1 hour") {
                     Task { await coordinator.setPaused(true, until: Date().addingTimeInterval(3600)) }
                 }
@@ -112,15 +110,28 @@ struct SettingsView: View {
                     let tomorrow = Calendar.current.dateInterval(of: .day, for: Date())?.end
                     Task { await coordinator.setPaused(true, until: tomorrow) }
                 }
+                Button("Pause until a date…") {
+                    paused = false
+                    isPickingPauseEnd = true
+                }
+                Button("Pause until I resume", role: .destructive) {
+                    Task { await coordinator.setPaused(true) }
+                }
                 Button("Cancel", role: .cancel) { paused = false }
             } message: {
                 Text("Pausing cancels every scheduled alarm. Your agenda stays visible. Resume any time — your alarms are set again automatically.")
+            }
+            .sheet(isPresented: $isPickingPauseEnd) {
+                PauseUntilDateView { end in Task { await coordinator.setPaused(true, until: end) } }
+            }
+            if let sharing = coordinator.sharing {
+                SharePausesToggle(sharing: sharing, needsAccount: sharing.needsAccount, isOn: coordinator.settings.sharesPauses) { Task { await sharing.sync() } }
             }
         } header: {
             Text("Alarm coverage")
         } footer: {
             if let until = coordinator.pausedUntil {
-                Text("Alarms are paused until \(until.formatted(.dateTime.weekday().hour().minute())). Later alarms stay set.")
+                Text("Alarms are paused until \(PauseEnd.text(until)). Later alarms stay set.")
                     .foregroundStyle(Theme.warning)
             } else if paused {
                 Text("Alarms are paused. Resume from here or the Today screen.")

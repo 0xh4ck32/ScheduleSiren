@@ -93,6 +93,9 @@ public struct SharedDevice: Sendable, Hashable, Codable, Identifiable {
 /// What this device knows about the shared pause. Kept between launches.
 public struct PauseSharingState: Sendable, Hashable, Codable {
     public let deviceID: UUID
+    /// The device this was saved on. A backup carries it to a new one, which
+    /// must not pass for the old one.
+    private var installation: String?
     /// The iCloud account the rest belongs to.
     public private(set) var account: String?
     public private(set) var current: SharedPause?
@@ -107,7 +110,16 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     /// Every other device, as last fetched.
     public private(set) var others: [SharedDevice] = []
 
-    public init(deviceID: UUID = UUID()) { self.deviceID = deviceID }
+    public init(deviceID: UUID = UUID(), installation: String? = nil) {
+        self.deviceID = deviceID
+        self.installation = installation
+    }
+
+    /// `nil` when the system can't say yet.
+    public mutating func use(installation new: String?) {
+        guard let new, new != installation else { return }
+        if installation == nil { installation = new } else { self = PauseSharingState(installation: new) }
+    }
 
     /// The person paused or resumed on this device.
     public mutating func change(isPaused: Bool, until: Date?, source: DeviceKind, now: Date) {
@@ -167,14 +179,14 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     public mutating func use(account new: String) {
         guard account != new else { return }
         // Changes made before the first contact belong to the first account.
-        if account != nil { self = PauseSharingState(deviceID: deviceID) }
+        if account != nil { self = PauseSharingState(deviceID: deviceID, installation: installation) }
         account = new
     }
 
     /// Sharing was switched off or on again: the next contact starts afresh
     /// and takes over what the other devices share.
     public mutating func forget(mustLeave: Bool) {
-        self = PauseSharingState(deviceID: deviceID)
+        self = PauseSharingState(deviceID: deviceID, installation: installation)
         self.mustLeave = mustLeave
     }
 }

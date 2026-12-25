@@ -41,6 +41,7 @@ targets:
       - path: MeetingAlarm
       - path: Shared
       - path: Reporting
+      - path: PauseSync
     info:
       path: MeetingAlarm/Info.plist
       properties:
@@ -121,6 +122,7 @@ targets:
     platform: watchOS
     sources:
       - path: MeetingAlarmWatch
+      - path: PauseSync/PauseUntilDateView.swift
       - path: Shared/ShowcaseMeetings.swift
       - path: Shared/Theme.swift
       - path: Shared/Wording.swift
@@ -184,6 +186,7 @@ targets:
     sources:
       - path: MeetingAlarmMac
       - path: Reporting
+      - path: PauseSync
       - path: MeetingAlarm/PrivacyInfo.xcprivacy
       - path: MeetingAlarm/Sounds
       - path: Shared/Theme.swift
@@ -278,9 +281,11 @@ targets:
       - path: MeetingAlarmTests/CalendarChoiceTests.swift
       - path: MeetingAlarmTests/CalendarEventTests.swift
       - path: MeetingAlarmTests/WordingTests.swift
+      - path: MeetingAlarmTests/PauseStandIn.swift
       - path: MeetingAlarmMac
         excludes: [MeetingAlarmMacApp.swift, Info.plist, "*.entitlements", Assets.xcassets]
       - path: Reporting
+      - path: PauseSync
       - path: MeetingAlarmWidget/HomeScreenWidgets.swift
       - path: MeetingAlarmWidget/SnapshotReading.swift
       - path: MeetingAlarm/Sounds

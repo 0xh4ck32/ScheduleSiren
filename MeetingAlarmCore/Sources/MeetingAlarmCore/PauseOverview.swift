@@ -103,6 +103,9 @@ public struct PauseOverview: Sendable, Hashable {
 
     public var waits: Bool { devices.contains { $0.sign == .waiting } }
 
+    /// Some device hasn't confirmed yet.
+    public var isUnsettled: Bool { devices.contains { ![.paused, .ringing].contains($0.sign) } }
+
     private func names(_ sign: Sign) -> [String] { devices.filter { $0.sign == sign }.map(\.name) }
 
     /// Title of the card that stays after a resume; nil when all resumed.

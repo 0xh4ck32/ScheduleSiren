@@ -32,18 +32,28 @@ struct AlarmStatusSections: View {
         if coordinator.isPaused {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(coordinator.pausedUntil.map {
-                        "Alarms paused until \($0.formatted(Calendar.current.isDateInToday($0) ? .dateTime.hour().minute() : .dateTime.weekday().hour().minute()))"
-                    } ?? "Alarms paused")
+                    Text(coordinator.pausedUntil.map { "Alarms paused until \(PauseEnd.text($0))" } ?? "Alarms paused")
                         .font(.headline)
                         .foregroundStyle(Theme.warning)
-                    Text(coordinator.pausedUntil == nil
-                        ? "No meeting will ring until you resume." : "Later alarms stay set.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
+                    if let overview, !overview.devices.isEmpty {
+                        PauseDevicesView(overview: overview).padding(.top, 6)
+                    } else {
+                        Text(coordinator.pausedUntil == nil
+                            ? "No meeting will ring until you resume." : "Later alarms stay set.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
                 }
                 Button("Resume alarms") {
                     Task { await coordinator.setPaused(false) }
+                }
+            }
+        } else if let overview, let title = overview.stuckTitle {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(title).font(.headline).foregroundStyle(Theme.warning)
+                    PauseDevicesView(overview: overview, explains: false)
+                    Text(overview.stuckAdvice).font(.subheadline).foregroundStyle(Theme.secondaryText)
                 }
             }
         }
@@ -73,12 +83,14 @@ struct AlarmStatusSections: View {
                         }
                     }
                 }
-                Text("Schedule Siren reads your calendar on this \(deviceName) and sets real system alarms. Nothing is uploaded or shared.")
+                Text("Schedule Siren reads your calendar on this \(deviceName) and sets real system alarms. Your calendar is never uploaded or shared.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
     }
+
+    private var overview: PauseOverview? { coordinator.sharing?.overview(now: Date()) }
 
     /// What the last check couldn't repair. A missing permission has its own
     /// section, with the button that fixes it.

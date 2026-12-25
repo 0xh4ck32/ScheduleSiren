@@ -47,6 +47,8 @@ final class AppCoordinator: MeetingChoices {
     private let ownershipStore = AppOwnershipStore()
     private let overrideStore = AppOverrideStore()
     private let coordinator: ReconciliationCoordinator
+    /// nil while this build can't use iCloud.
+    private(set) var sharing: PauseSharing?
     private var observerTask: Task<Void, Never>?
     private var resumeTask: Task<Void, Never>?
 
@@ -81,6 +83,37 @@ final class AppCoordinator: MeetingChoices {
         AlarmIntentHandlers.stopped = { [weak self] id in await self?.alarmsStopped([id]) }
         AlarmIntentHandlers.snoozed = { [weak self] id, minutes in await self?.alarmSnoozed(id, minutes: minutes) }
         AlarmIntentHandlers.join = { [weak self] ids in _ = await self?.joinFromAlarm(occurrenceIDs: ids) }
+        if let cloud = PauseClouds.forThisApp() { sharePauses(through: cloud) }
+    }
+
+    // MARK: - Sharing pauses with the person's other devices
+
+    /// Tests pass a stand-in; nil ends the sharing.
+    func sharePauses(through cloud: (any PauseCloud)?) {
+        guard let cloud else { sharing = nil; return }
+        var app = PauseSharing.App(
+            kind: deviceName == "iPad" ? .iPad : .iPhone,
+            isOn: { [settings] in settings.sharesPauses }, setOn: { [settings] in settings.sharesPauses = $0 },
+            load: { [settings] in settings.pauseSharing }, save: { [settings] in settings.pauseSharing = $0 },
+            apply: { [weak self] in self?.save(paused: $0.isPaused, until: $0.until) },
+            check: { [weak self] in await self?.reconcile(.otherDevice) })
+        app.installation = { UIDevice.current.identifierForVendor?.uuidString }
+        app.hasWatch = { WatchLink.shared.isWatchAppInstalled }
+        app.isReady = { [weak self] in self?.needsOnboarding == false }
+        app.isVisible = { UIApplication.shared.applicationState == .active }
+        app.changed = { [weak self] in self?.objectWillChange.send() }
+        sharing = PauseSharing(cloud: cloud, app: app)
+    }
+
+    /// Never waited for by anything on screen. iOS leaves the app some time
+    /// to finish when the person goes to another app.
+    private func startSharing() {
+        guard let sharing else { return }
+        let time = BackgroundTime()
+        Task {
+            await sharing.sync()
+            time.end()
+        }
     }
 
     func reportIssue(_ issue: String) {
@@ -127,8 +160,13 @@ final class AppCoordinator: MeetingChoices {
         AlarmLog.app.debug(
             "app reconcile: calendar=\(self.calendarAccessGranted, privacy: .public) alarms=\(self.alarmAuthorized, privacy: .public) paused=\(self.isPaused, privacy: .public)"
         )
-        let result = await coordinator.reconcile(config: settings.currentConfiguration())
+        let shared = sharing?.state.current
+        var config = settings.currentConfiguration()
+        config.refreshesWhilePaused = sharing != nil && settings.sharesPauses
+        let result = await coordinator.reconcile(config: config)
         outcome = result
+        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        startSharing()
         History.shared.add(.check(trigger, succeeded: result.lastReconciliationAt != nil))
         AlarmLog.app.info(
             "app reconcile outcome: verified=\(result.verifiedAlarmCount, privacy: .public) gaps=\(result.unscheduledCount, privacy: .public) failures=\(result.failures.count, privacy: .public) health=\(String(describing: result.health), privacy: .public)"
@@ -270,15 +308,21 @@ final class AppCoordinator: MeetingChoices {
         await reconcile()
     }
 
-    /// §6.3.6 explicit pause: pausing cancels every scheduled alarm and
-    /// stops background refreshes; resuming re-arms everything
+    /// §6.3.6 explicit pause: pausing cancels every scheduled alarm;
+    /// resuming re-arms everything
     /// (deterministic identities make re-arm safe).
     /// With `until`, only alarms before that moment are cancelled.
-    func setPaused(_ paused: Bool, until: Date? = nil) async {
+    /// - Parameter source: the Watch, when the person did it there.
+    func setPaused(_ paused: Bool, until: Date? = nil, source: DeviceKind? = nil) async {
         AlarmLog.app.info("user pause toggle: paused=\(paused, privacy: .public) timed=\(until != nil, privacy: .public)")
+        save(paused: paused, until: until)
+        sharing?.change(isPaused: paused, until: until, source: source)
+        await reconcile()
+    }
+
+    private func save(paused: Bool, until: Date?) {
         settings.alarmsPaused = paused && until == nil
         settings.pausedUntil = paused ? until : nil
-        await reconcile()
     }
 
     // MARK: - Test alarm (PRD §3.1.7: explicit confirmation, easy cancel)
@@ -509,4 +553,22 @@ final class AppCoordinator: MeetingChoices {
         AlarmLog.app.info("test reset: app state cleared")
     }
     #endif
+}
+
+/// Asks iOS not to suspend the app before some work is done.
+@MainActor
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
 }

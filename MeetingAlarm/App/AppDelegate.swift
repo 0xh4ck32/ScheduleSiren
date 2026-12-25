@@ -25,7 +25,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             self, selector: #selector(sceneOpened), name: UIScene.willConnectNotification, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(leftScreen), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        // Silent pushes only, so iOS asks the person nothing.
+        if AppCoordinator.shared.sharing != nil { application.registerForRemoteNotifications() }
         return true
+    }
+
+    /// iCloud says that another device paused or resumed.
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        History.shared.add(.wokenByICloud(inBackground: application.applicationState != .active))
+        Task {
+            await AppCoordinator.shared.sharing?.sync()
+            completionHandler(.newData)
+        }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        AlarmLog.app.error("pause sharing: no pushes: \(error.localizedDescription, privacy: .public)")
     }
 
     @objc private func sceneOpened(_ notification: Notification) {

@@ -107,7 +107,7 @@ extension WidgetContent.Notice {
 
     var text: String {
         switch self {
-        case .paused(let until?): "Paused until \(until.formatted(.dateTime.hour().minute()))"
+        case .paused(let until?): "Paused until \(PauseEnd.text(until))"
         case .paused(nil): "\(alarmNoun.capitalized)s paused"
         case .needsAttention: "Needs attention"
         case .stale: "May be out of date"

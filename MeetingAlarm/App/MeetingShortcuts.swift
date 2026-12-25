@@ -63,7 +63,7 @@ struct PauseAlarmsIntent: AppIntent {
         // Never claim silence that AlarmKit didn't confirm.
         if let reason = AppCoordinator.shared.outcome?.failures.first { throw ShortcutError.failed(reason) }
         guard let until else { return .result(dialog: "Meeting alarms are paused until you resume them.") }
-        return .result(dialog: "Meeting alarms are paused until \(until.formatted(.dateTime.weekday().hour().minute())).")
+        return .result(dialog: "Meeting alarms are paused until \(PauseEnd.text(until)).")
     }
 }
 

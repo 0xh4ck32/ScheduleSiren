@@ -1,3 +1,4 @@
+import MeetingAlarmCore
 import SwiftUI
 
 @main
@@ -63,8 +64,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProblemReporter.start(settings: MacCoordinator.shared.settings)
         MacCoordinator.shared.start()
+        // Silent pushes only, so macOS asks the person nothing.
+        if MacCoordinator.shared.sharing != nil { NSApp.registerForRemoteNotifications() }
         // Without a Dock icon the setup window would open behind others.
         if MacCoordinator.shared.needsSetup { NSApp.activate() }
+    }
+
+    /// iCloud says that another device paused or resumed.
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        AlarmLog.app.info("pause sharing: pause changed in iCloud")
+        MacCoordinator.shared.startSharing()
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        AlarmLog.app.error("pause sharing: no pushes: \(error.localizedDescription, privacy: .public)")
     }
 
     /// Opened again from Finder, Spotlight or Launchpad while it runs.

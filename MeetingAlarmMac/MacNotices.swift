@@ -15,8 +15,13 @@ struct MacNotices: View {
             row(coordinator.pausedUntil.map { "Alerts are paused until \(Self.moment($0))." } ?? "Alerts are paused.", "Resume") {
                 Task { await coordinator.setPaused(false) }
             }
+            if let overview, !overview.devices.isEmpty { devices(PauseDevicesView(overview: overview)) }
         } else {
             ForEach(coordinator.outcome?.failures ?? [], id: \.self) { row($0, "Try again") { Task { await coordinator.check() } } }
+        }
+        if !coordinator.isPaused, coordinator.settings.alertsOnMac, let overview, let title = overview.stuckTitle {
+            row("\(title). \(overview.stuckAdvice)")
+            devices(PauseDevicesView(overview: overview, explains: false))
         }
         if let problem = coordinator.problem { row(problem) }
         if !coordinator.opensAtLogin {
@@ -35,9 +40,15 @@ struct MacNotices: View {
         Divider()
     }
 
-    static func moment(_ date: Date) -> String {
-        date.formatted(Calendar.current.isDateInToday(date) ? .dateTime.hour().minute() : .dateTime.weekday().hour().minute())
+    private var overview: PauseOverview? { coordinator.sharing?.overview(now: Date()) }
+
+    @ViewBuilder
+    private func devices(_ view: PauseDevicesView) -> some View {
+        view.padding(.horizontal, 14).padding(.vertical, 8)
+        Divider()
     }
+
+    static func moment(_ date: Date) -> String { PauseEnd.text(date) }
 }
 
 struct Notice: View {
@@ -70,11 +81,13 @@ struct Notice: View {
 
 struct PauseMenu: View {
     @ObservedObject var coordinator: MacCoordinator
+    @State private var isPickingEnd = false
 
     var body: some View {
         Menu {
             Button("For 1 hour") { pause(until: Date() + 3600) }
             Button("For the rest of today") { pause(until: Calendar.current.dateInterval(of: .day, for: Date())?.end) }
+            Button("Until a date…") { isPickingEnd = true }
             Button("Until I resume") { pause(until: nil) }
         } label: {
             Label("Pause alerts", systemImage: "pause.circle").labelStyle(.iconOnly)
@@ -82,6 +95,7 @@ struct PauseMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Pause alerts")
+        .popover(isPresented: $isPickingEnd) { PauseUntilDateView { pause(until: $0) } }
     }
 
     private func pause(until: Date?) { Task { await coordinator.setPaused(true, until: until) } }

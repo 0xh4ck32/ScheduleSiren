@@ -34,6 +34,8 @@ public final class PauseSharing {
     /// What this needs from the app.
     public struct App {
         public var kind: DeviceKind
+        /// Different on every device; nil while the system can't say.
+        public var installation: @MainActor () -> String? = { nil }
         /// The Apple Watch rings with this iPhone.
         public var hasWatch: @MainActor () -> Bool = { false }
         /// False before setup: there are no alarms to pause yet.
@@ -49,6 +51,8 @@ public final class PauseSharing {
         /// Checks the calendar and sets or cancels alarms. Has to report
         /// back through `checked`.
         public var check: @MainActor () async -> Void
+        /// The app is on screen, so it asks more often for missing answers.
+        public var isVisible: @MainActor () -> Bool = { false }
         /// Something on screen may be different.
         public var changed: @MainActor () -> Void = {}
 
@@ -81,12 +85,20 @@ public final class PauseSharing {
     private var running: Task<Void, Never>?
     private var mustRunAgain = false
     private var isApplying = false
+    private var followUp: Task<Void, Never>?
+    /// While devices may answer any moment, and later.
+    private let pace: (soon: Duration, later: Duration)
 
-    public init(cloud: any PauseCloud, app: App, clock: @escaping @MainActor () -> Date = { Date() }) {
+    public init(
+        cloud: any PauseCloud, app: App, pace: (soon: Duration, later: Duration) = (.seconds(5), .seconds(30)),
+        clock: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.pace = pace
         self.cloud = cloud
         self.app = app
         self.clock = clock
         state = app.load().flatMap { try? JSONDecoder().decode(PauseSharingState.self, from: $0) } ?? PauseSharingState()
+        state.use(installation: app.installation())
         // Keeps the ID of a new device.
         store()
     }
@@ -140,9 +152,22 @@ public final class PauseSharing {
                 await run()
             } while mustRunAgain
             running = nil
+            scheduleFollowUp()
         }
         running = task
         await task.value
+    }
+
+    private func scheduleFollowUp() {
+        followUp?.cancel()
+        guard app.isOn(), !needsAccount, app.isVisible() else { return }
+        let shown = overview(now: clock())
+        guard state.isUnsent || shown.isUnsettled else { return }
+        let wait = state.isUnsent || shown.waits ? pace.soon : pace.later
+        followUp = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            if !Task.isCancelled { await self?.sync() }
+        }
     }
 
     private func run() async {

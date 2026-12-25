@@ -1,0 +1,44 @@
+import Foundation
+import MeetingAlarmCore
+
+/// iCloud, held in memory, with other devices that the test speaks for.
+actor PauseStandIn: PauseCloud {
+    private(set) var pause: SharedPause?
+    private(set) var devices: [UUID: SharedDevice] = [:]
+    private var problem: PauseCloudError?
+    private var answerTime: Duration = .zero
+
+    func fail(with problem: PauseCloudError?) { self.problem = problem }
+    func answer(after time: Duration) { answerTime = time }
+
+    /// Another device paused or resumed.
+    @discardableResult
+    func set(_ isPaused: Bool, until: Date? = nil, by source: DeviceKind) -> SharedPause {
+        let new = SharedPause(isPaused: isPaused, until: until, changedAt: Date(), source: source)
+        pause = new
+        return new
+    }
+
+    func receive(_ new: SharedPause) { pause = new }
+
+    /// Another device, last seen a while ago.
+    func add(_ kind: DeviceKind, confirmed: SharedPause? = nil) {
+        let id = UUID(), now = Date()
+        devices[id] = SharedDevice(id: id, kind: kind, confirmed: confirmed, alarmsUntil: now + 6 * 86400, seenAt: now - 60)
+    }
+
+    func confirmed(by kind: DeviceKind) -> SharedPause? { devices.values.first { $0.kind == kind }?.confirmed }
+
+    func account() throws -> String {
+        if let problem { throw problem }
+        return "test"
+    }
+    func prepare() {}
+    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
+        try? await Task.sleep(for: answerTime)
+        return (pause, Array(devices.values))
+    }
+    func save(_ pause: SharedPause) -> Date { self.pause = pause; return Date() }
+    func save(_ device: SharedDevice) { devices[device.id] = device }
+    func remove(deviceID: UUID) { devices[deviceID] = nil }
+}
