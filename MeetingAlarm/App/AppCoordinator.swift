@@ -102,6 +102,7 @@ final class AppCoordinator: MeetingChoices {
         app.isReady = { [weak self] in self?.needsOnboarding == false }
         app.isVisible = { UIApplication.shared.applicationState == .active }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.log = { History.shared.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
@@ -109,7 +110,7 @@ final class AppCoordinator: MeetingChoices {
     func report(_ result: ReconciliationOutcome, with pause: SharedPause?) {
         guard result.lastReconciliationAt != nil else { return }
         sharing?.found(result.lines)
-        if result.failures.isEmpty { sharing?.checked(with: pause) }
+        if result.failures.isEmpty { sharing?.checked(with: pause, alarms: result.verifiedAlarmCount) }
     }
 
     /// Never waited for by anything on screen. iOS leaves the app some time
@@ -170,11 +171,15 @@ final class AppCoordinator: MeetingChoices {
         let shared = sharing?.state.current
         var config = settings.currentConfiguration()
         config.refreshesWhilePaused = sharing != nil && settings.sharesPauses
+        config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await coordinator.reconcile(config: config)
         outcome = result
+        sharing?.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
         report(result, with: shared)
         startSharing()
-        History.shared.add(.check(trigger, succeeded: result.lastReconciliationAt != nil))
+        History.shared.add(.check(
+            trigger, succeeded: result.lastReconciliationAt != nil,
+            alarms: result.lastReconciliationAt.map { _ in result.verifiedAlarmCount }))
         AlarmLog.app.info(
             "app reconcile outcome: verified=\(result.verifiedAlarmCount, privacy: .public) gaps=\(result.unscheduledCount, privacy: .public) failures=\(result.failures.count, privacy: .public) health=\(String(describing: result.health), privacy: .public)"
         )
@@ -251,6 +256,7 @@ final class AppCoordinator: MeetingChoices {
     }
 
     func finishOnboarding() async {
+        settings.sound = settings.sound // the one setup showed, also from now on
         settings.onboardingCompleted = true
         needsOnboarding = false
         await reconcile()
@@ -292,6 +298,8 @@ final class AppCoordinator: MeetingChoices {
 
     /// Sets this meeting's own lead time; nil returns it to the default.
     func setLeadTime(minutes: Int?, for occurrenceID: String) async {
+        // A time of its own turns the alarm of a switched-off meeting on.
+        if let line = line(occurrenceID), line.isAlarmOffByUser, !line.isSilencedByPause { await share(true, for: occurrenceID) }
         do {
             let lead = try minutes.map(LeadTime.init(minutes:))
             try await coordinator.setOverride(lead.map(OccurrenceOverride.leadTime), for: occurrenceID)
@@ -302,10 +310,21 @@ final class AppCoordinator: MeetingChoices {
         await reconcile()
     }
 
+    private func line(_ occurrenceID: String) -> AgendaLine? { outcome?.lines.first { $0.id == occurrenceID } }
+
+    private func share(_ isOn: Bool, for occurrenceID: String) async {
+        guard let sharing else { return }
+        // The Watch can ask before the first check since the app started.
+        if line(occurrenceID) == nil { await reconcile() }
+        guard let line = line(occurrenceID) else { return }
+        sharing.turned(line, on: isOn, among: outcome?.lines ?? [])
+    }
+
     /// FR-08 per-meeting alarm toggle: persists the user's choice
     /// durably, then reconciles so the change takes effect immediately.
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async {
         AlarmLog.app.info("user toggle alarm: enabled=\(enabled, privacy: .public) occ=\(occurrenceID, privacy: .public)")
+        await share(enabled, for: occurrenceID)
         do {
             try await coordinator.setOverride(enabled ? nil : .disabled, for: occurrenceID)
         } catch {

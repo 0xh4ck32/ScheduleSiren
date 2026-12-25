@@ -81,6 +81,8 @@ final class MacCoordinator: MeetingChoices {
     private var lastCheck = Date.distantPast
     /// nil while this build can't use iCloud.
     private(set) var sharing: PauseSharing?
+    /// Only the real app writes one, not tests or the demo.
+    var history: History?
     private var lastSharing = Date.distantPast
     private var isWaitingForICloud = false
 
@@ -126,6 +128,7 @@ final class MacCoordinator: MeetingChoices {
         app.isListed = { [settings] in settings.alertsOnMac }
         app.isVisible = { NSApp?.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) } == true }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.log = { [weak self] in self?.history?.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
@@ -253,10 +256,12 @@ final class MacCoordinator: MeetingChoices {
         var config = settings.currentConfiguration()
         if !settings.alertsOnMac { config.paused = true }
         let shared = sharing?.state.current
+        config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await core.reconcile(config: config)
         outcome = result
+        sharing?.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
         now = Date()
-        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared, alarms: result.verifiedAlarmCount) }
         startSharing()
     }
 
@@ -291,7 +296,7 @@ final class MacCoordinator: MeetingChoices {
         let alert = ActiveAlert(id: request.alarmID.uuidString, meetings: meetings, now: date)
         alerts.append(alert)
         showAlerts()
-        presenter?.playSound(settings.sound)
+        presenter?.playSound(settings.sound, volume: settings.volume)
         notifications?.post(alert, snoozeMinutes: settings.snoozeMinutes)
     }
 
@@ -392,6 +397,12 @@ final class MacCoordinator: MeetingChoices {
     }
 
     private func save(_ choice: OccurrenceOverride?, for id: String) async {
+        let lines = outcome?.lines ?? []
+        // A time of its own turns the alert of a switched-off meeting on.
+        if let line = lines.first(where: { $0.id == id }),
+           choice == .disabled || (line.isAlarmOffByUser && !line.isSilencedByPause) {
+            sharing?.turned(line, on: choice != .disabled, among: lines)
+        }
         do {
             try await core.setOverride(choice, for: id)
             problem = nil

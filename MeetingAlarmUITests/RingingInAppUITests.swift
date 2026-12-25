@@ -8,7 +8,8 @@ final class RingingInAppUITests: MeetingAlarmUITestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RING_ALARM"] == "1", "Rings a real alarm")
         try seedAndReconcile()
         app.terminate()
-        app.launchArguments.append("-MASeedRingingSoon")
+        // With a quieter copy of a sound, as most people's alarms.
+        app.launchArguments += ["-MASeedRingingSoon", "-settings.soundID.v1", "chime", "-settings.volume.v1", "low"]
         app.launch()
         XCTAssertTrue(textStarting("Alarms last checked").appears(within: 15))
         openSettings() // it must not matter which screen is open

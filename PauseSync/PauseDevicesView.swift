@@ -101,7 +101,7 @@ struct SharePausesToggle: View {
                 Toggle("Share pauses with my devices", isOn: Binding(
                     get: { isOn }, set: { sharing.turn(on: $0); changed() }))
                     .tint(Theme.switchOn)
-                Text(Self.note).font(.footnote).foregroundStyle(Theme.secondaryText)
+                Text("Meetings you turn off or on are shared too. \(Self.note)").font(.footnote).foregroundStyle(Theme.secondaryText)
             }
         }
     }

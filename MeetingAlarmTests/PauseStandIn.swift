@@ -5,6 +5,7 @@ import MeetingAlarmCore
 actor PauseStandIn: PauseCloud {
     private(set) var pause: SharedPause?
     private(set) var devices: [UUID: SharedDevice] = [:]
+    private(set) var switches = MeetingSwitches()
     private var problem: PauseCloudError?
     private var answerTime: Duration = .zero
 
@@ -17,6 +18,11 @@ actor PauseStandIn: PauseCloud {
         let new = SharedPause(isPaused: isPaused, until: until, changedAt: Date(), source: source)
         pause = new
         return new
+    }
+
+    /// Another device turned one meeting off or on.
+    func turn(_ title: String, at start: Date, on isOn: Bool) {
+        switches = MeetingSwitches([MeetingCode.code(title: title, start: start): MeetingSwitch(isOn: isOn, changedAt: Date())])
     }
 
     func receive(_ new: SharedPause) { pause = new }
@@ -35,11 +41,12 @@ actor PauseStandIn: PauseCloud {
         return "test"
     }
     func prepare() {}
-    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice]) {
+    func fetch() async throws -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
         try? await Task.sleep(for: answerTime)
-        return (pause, Array(devices.values))
+        return (pause, Array(devices.values), switches)
     }
     func save(_ pause: SharedPause) -> Date { self.pause = pause; return Date() }
+    func save(_ switches: MeetingSwitches) -> Date { self.switches = switches; return Date() }
     func save(_ device: SharedDevice) { devices[device.id] = device }
     func remove(deviceID: UUID) { devices[deviceID] = nil }
 }

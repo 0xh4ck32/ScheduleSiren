@@ -30,12 +30,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// iCloud says that another device paused or resumed.
+    /// iCloud says that another device paused or resumed,
+    /// or turned one meeting off or on.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        History.shared.add(.wokenByICloud(inBackground: application.applicationState != .active))
+        History.shared.add(.wokenByICloud(
+            inBackground: application.applicationState != .active, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
         Task {
             await AppCoordinator.shared.sharing?.sync()
             completionHandler(.newData)

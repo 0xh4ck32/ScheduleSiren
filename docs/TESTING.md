@@ -141,6 +141,9 @@ other devices: one that confirms a pause at once, and an iPad that never does.
 After 8 seconds the iPad's icon gets the bell.
 With `-MAPauseDevicesStuck` as well, the iPad confirms a pause but not a resume.
 
+One meeting's switch travels the same way (`MeetingSwitches`). The core tests
+run two whole devices, with calendar and alarms, against one iCloud.
+
 `CloudKitPauseCloud` itself can only be tried on signed builds with an iCloud
 container (`MACloudContainer` in Info.plist). Without that key the app doesn't
 share. Measured on
@@ -278,8 +281,8 @@ xcrun devicectl device process launch --terminate-existing --console \
 
 ### Why a check is late
 
-The app keeps its last 500 launches, checks and swipes in a text file, without
-meeting details. Reading it doesn't start the app, so it doesn't cause a check:
+The app keeps its last 500 launches, checks, swipes and shared changes in a
+text file, without meeting details. Reading it doesn't start the app, so it doesn't cause a check:
 
 ```bash
 xcrun devicectl device copy from --device <UDID> \
@@ -294,6 +297,30 @@ xcrun devicectl device copy from --device <UDID> \
 - A new launch without a swipe means that iOS ended the app, the phone was
   restarted, or the app was updated (another build number). The file can't
   tell the first two apart, or say why iOS chose not to run a check.
+
+### Whether a pause or a meeting's switch reached the other devices
+
+The Mac app keeps the same file, and all three write each step of a shared
+change under a random ID that is the same on every device. Compare the files:
+
+```bash
+grep sharing history.txt
+grep sharing ~/Library/Containers/com.0xh4ck32.schedulesiren/Data/Library/Application\ Support/history.txt
+```
+
+1. On the device where it was changed: `made here`, `applied, 18 alarms set`,
+   `saved in iCloud`.
+2. On each other device: `a meeting changed in iCloud` if a push arrived, then
+   `received, made at …`, then `applied, 17 alarms set`.
+
+- No `saved in iCloud`: the first device had no contact with iCloud, and says so.
+- `received` without the push line before it: the push was lost or late, and
+  the change came with an ordinary check.
+- `no such meeting here yet`: this device's calendars have no meeting with the
+  same title and start. The next check that finds one applies it.
+
+The files name no meeting. A live log (`log stream`, Console) shows the same
+lines, marked `history:`.
 
 ## Known limits (documented, not hidden)
 

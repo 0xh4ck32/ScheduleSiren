@@ -24,6 +24,7 @@ actor DemoPauseCloud: PauseCloud {
     private var own: [UUID: SharedDevice] = [:]
     private var answering: SharedDevice
     private var silent: SharedDevice
+    private var switches = MeetingSwitches()
     private let isStuck = CommandLine.arguments.contains("-MAPauseDevicesStuck")
 
     init() {
@@ -42,7 +43,7 @@ actor DemoPauseCloud: PauseCloud {
 
     func account() -> String { "demo" }
     func prepare() {}
-    func fetch() -> (pause: SharedPause?, devices: [SharedDevice]) { (pause, [answering, silent] + own.values) }
+    func fetch() -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) { (pause, [answering, silent] + own.values, switches) }
     func save(_ pause: SharedPause) -> Date {
         // 8 seconds are left of the minute a device has to answer.
         let made = Date().addingTimeInterval(8 - PauseOverview.grace)
@@ -55,6 +56,7 @@ actor DemoPauseCloud: PauseCloud {
         }
         return made
     }
+    func save(_ switches: MeetingSwitches) -> Date { self.switches = switches; return Date() }
     func save(_ device: SharedDevice) { own[device.id] = device }
     func remove(deviceID: UUID) { own[deviceID] = nil }
 }

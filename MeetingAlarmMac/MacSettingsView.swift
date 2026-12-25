@@ -145,12 +145,13 @@ struct AlertSettings: View {
             } footer: {
                 Footer("If an earlier alert time was missed, the alert comes at the start of the meeting.")
             }
-            Section("When an alert shows") {
+            Section {
                 Picker("Sound", selection: Binding(
                     get: { coordinator.settings.sound },
-                    set: { coordinator.setting(\.sound).wrappedValue = $0; preview.play($0) })) {
+                    set: { coordinator.setting(\.sound).wrappedValue = $0; preview.playAlert(coordinator.settings) })) {
                     ForEach(AlarmSound.choices) { Text($0.name).tag($0) }
                 }
+                MacVolumePicker(coordinator: coordinator, preview: preview)
                 Picker("Snooze", selection: coordinator.setting(\.snoozeMinutes)) {
                     ForEach(SettingsStore.snoozeChoices, id: \.self) { Text($0 == 1 ? "1 minute" : "\($0) minutes").tag($0) }
                 }
@@ -158,6 +159,10 @@ struct AlertSettings: View {
                     Text("All displays").tag(AlertDisplays.all)
                     Text("The display I'm using").tag(AlertDisplays.current)
                 }
+            } header: {
+                Text("When an alert shows")
+            } footer: {
+                Footer("High is as loud as this Mac's own volume. Medium and Low are quieter, and a muted Mac stays silent. Your other devices keep their own setting.")
             }
             Section {
                 Toggle("Show meeting titles in alerts and widgets", isOn: coordinator.setting(\.snapshotShowsTitles))
@@ -169,6 +174,27 @@ struct AlertSettings: View {
             }
         }
         .onDisappear { preview.stop() }
+    }
+}
+
+/// How loud alerts are on this Mac.
+struct MacVolumePicker: View {
+    @ObservedObject var coordinator: MacCoordinator
+    @ObservedObject var preview: SoundPreview
+
+    var body: some View {
+        Picker("Volume", selection: Binding(
+            get: { coordinator.settings.volume },
+            set: { coordinator.setting(\.volume).wrappedValue = $0; preview.playAlert(coordinator.settings) })) {
+            ForEach(AlarmVolume.allCases) { Text($0.name).tag($0) }
+        }
+    }
+}
+
+extension SoundPreview {
+    /// As an alert will sound on this Mac.
+    func playAlert(_ settings: SettingsStore) {
+        if !MacEnvironment.isMuted { play(settings.sound, volume: settings.volume) }
     }
 }
 

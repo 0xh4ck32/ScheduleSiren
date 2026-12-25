@@ -213,6 +213,19 @@ final class ScreenTests {
         #expect(await screen.shows("Your Mac can then also tell which meetings have an alarm"))
     }
 
+    @Test func aMeetingTurnedOffGoesToTheOtherDevices() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        for isOn in [false, true] {
+            let meeting = line("Shared", 1)
+            app.outcome = outcome([meeting])
+            await app.setAlarmEnabled(isOn, for: meeting.id)
+            await app.sharing?.sync()
+            #expect(await cloud.switches.byCode[MeetingCode.code(title: "Shared", start: meeting.startDate)]?.isOn == isOn)
+        }
+    }
+
     @Test func theTabsShowTheirScreens() async throws {
         // Still today, also late in the evening.
         let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
@@ -347,6 +360,10 @@ final class ScreenTests {
             await sounds.tap(sound.name)
             #expect(app.settings.sound == sound)
         }
+        #expect(await sounds.shows("Set by"), "The system sound has no volume of ours")
+        await sounds.tap(AlarmSound.chime.name)
+        app.settings.volume = .low
+        #expect(app.settings.alarmOptions.soundID == "chime-low")
         sounds.close()
         let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional"),
                        CalendarService.CalendarChoice(id: "home", title: "Home", sourceName: "Fictional")]
@@ -379,7 +396,8 @@ final class ScreenTests {
         await screen.tap("Not now")
         #expect(await screen.shows("Hard to miss"))
         await screen.tap("Not now")
-        #expect(await screen.shows("When should it ring?"))
+        #expect(await screen.shows("How should it ring?"))
+        #expect(await screen.shows("Volume"))
         await screen.tap("Continue")
         #expect(await screen.shows("Setup isn't finished"))
     }
@@ -394,7 +412,7 @@ final class ScreenTests {
         await screen.tap("Use all calendars")
         app.alarmAuthorized = true
         await screen.tap("Continue")
-        #expect(await screen.shows("When should it ring?"))
+        #expect(await screen.shows("How should it ring?"))
         app.calendarAccessGranted = true
         await screen.tap("Continue")
         #expect(await screen.shows("Your next 7 days"))

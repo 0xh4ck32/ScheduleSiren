@@ -705,6 +705,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         try seedAndReconcile()
         openSettingsPageNamed("Sound", title: "Alarm sound")
         button("Chime").tap()
+        choose("Low", from: "Volume")
         captureScreen("23-sound")
         openSettingsPage("Alarm hours")
         tapUntil(toggle("Only during these hours"), verify: { toggle("Monday").exists })
@@ -837,9 +838,10 @@ final class CalendarUITests: MeetingAlarmUITestCase {
 
         XCTAssertTrue(text("Real alarms").appears(within: 5))
         captureScreen("13-setup-alarms")
-        advancePermission(allow: "Allow alarms", until: text("When should it ring?"))
-        XCTAssertTrue(text("When should it ring?").appears(within: 10))
+        advancePermission(allow: "Allow alarms", until: text("How should it ring?"))
+        XCTAssertTrue(text("How should it ring?").appears(within: 10))
         choose("10 minutes before", from: "Alarm time")
+        choose("High", from: "Volume")
         captureScreen("14-setup-timing")
         button("Continue").tap()
 

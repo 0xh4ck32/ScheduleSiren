@@ -63,6 +63,11 @@ struct MeetingAlarmMacApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProblemReporter.start(settings: MacCoordinator.shared.settings)
+        if !MacEnvironment.isDemo {
+            let history = History(directoryURL: .applicationSupportDirectory)
+            history.add(.launched(build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", backgroundRefresh: nil))
+            MacCoordinator.shared.history = history
+        }
         MacCoordinator.shared.start()
         // Silent pushes only, so macOS asks the person nothing.
         if MacCoordinator.shared.sharing != nil { NSApp.registerForRemoteNotifications() }
@@ -70,9 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if MacCoordinator.shared.needsSetup { NSApp.activate() }
     }
 
-    /// iCloud says that another device paused or resumed.
+    /// iCloud says that another device paused or resumed,
+    /// or turned one meeting off or on.
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
-        AlarmLog.app.info("pause sharing: pause changed in iCloud")
+        MacCoordinator.shared.history?.add(.wokenByICloud(
+            inBackground: !application.isActive, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
         MacCoordinator.shared.startSharing()
     }
 

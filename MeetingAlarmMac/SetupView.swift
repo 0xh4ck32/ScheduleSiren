@@ -13,6 +13,7 @@ struct SetupView: View {
     @State private var wasAsked = false
     @State private var lead: Int? = 0
     @State private var opensAtLogin = true
+    @StateObject private var preview = SoundPreview()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -30,7 +31,8 @@ struct SetupView: View {
             }
         }
         .padding(32)
-        .frame(width: 480, height: 520, alignment: .topLeading)
+        .frame(width: 480, height: 540, alignment: .topLeading)
+        .onDisappear { preview.stop() }
     }
 
     private var welcome: some View {
@@ -72,11 +74,12 @@ struct SetupView: View {
         page("Your alerts") {
             Form {
                 LeadTimePicker(title: "Alert time", minutes: $lead)
+                MacVolumePicker(coordinator: coordinator, preview: preview)
                 Toggle("Open at login", isOn: $opensAtLogin)
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
-            .frame(height: 110)
+            .frame(height: 150)
             .padding(.horizontal, -20)
             point("menubar.arrow.up.rectangle", "Keep it open", "Schedule Siren lives in the menu bar and can only alert you while it's open. Can't see its bell? Open Schedule Siren again.")
             point("bell.badge", "Notifications", "macOS asks next if it may also show notifications, in case something covers the alert.")

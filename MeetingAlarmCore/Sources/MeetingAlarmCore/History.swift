@@ -6,18 +6,67 @@ public enum CheckTrigger: String, Sendable {
     case background = "by iOS in the background"
     case opened = "app opened"
     case widget, shortcut, watch
-    case otherDevice = "pause changed on another device"
+    case otherDevice = "change from another device"
     /// A button, a changed setting or a stopped alarm.
     case app = "in the app"
 }
 
+/// A pause, a resume or one meeting's switch on its way between devices. The
+/// ID is random and the same on every device, so the histories of two devices
+/// can be laid side by side. It says nothing about which meeting it was.
+public struct SharedChange: Equatable, Sendable {
+    public enum Step: Equatable, Sendable {
+        /// The person made it on this device.
+        case madeHere
+        /// iCloud has it, so the other devices can get it.
+        case sent
+        /// Fetched for the first time.
+        case received(madeAt: Date)
+        /// A check took it over; this many alarms are set now.
+        case applied(alarms: Int)
+        /// No meeting in this device's calendars matches it so far.
+        case noMeeting
+    }
+
+    let id: String
+    let what: String
+    let step: Step
+
+    init(_ pause: SharedPause, _ step: Step) {
+        id = String(pause.id.uuidString.prefix(8))
+        what = pause.isPaused ? "pause" : "resume"
+        self.step = step
+    }
+
+    init(_ meeting: MeetingSwitch, _ step: Step) {
+        id = String(meeting.id.uuidString.prefix(8))
+        what = "one meeting \(meeting.isOn ? "on" : "off")"
+        self.step = step
+    }
+
+    var text: String {
+        let happened = switch step {
+        case .madeHere: "made here"
+        case .sent: "saved in iCloud"
+        case .received(let date): "received, made at \(History.time(date))"
+        case .applied(let alarms): "applied, \(alarms) alarms set"
+        case .noMeeting: "no such meeting here yet"
+        }
+        return "sharing \(id) (\(what)): \(happened)"
+    }
+}
+
 public enum HistoryEvent: Equatable, Sendable {
-    case launched(build: String, backgroundRefresh: String)
+    /// The Mac has no background refresh to report.
+    case launched(build: String, backgroundRefresh: String?)
     case leftScreen
-    case check(CheckTrigger, succeeded: Bool)
+    case check(CheckTrigger, succeeded: Bool, alarms: Int? = nil)
     case backgroundCheckCutShort
     /// A silent push from iCloud.
-    case wokenByICloud(inBackground: Bool)
+    case wokenByICloud(inBackground: Bool, aboutMeeting: Bool = false)
+    case shared(SharedChange)
+    /// Written when it starts and when it ends, not at each try. nil = works.
+    case iCloudContact(problem: PauseCloudError?)
     /// Closed in the app switcher: iOS runs no background checks until the
     /// app is opened again.
     case swipedAway
@@ -26,11 +75,15 @@ public enum HistoryEvent: Equatable, Sendable {
 
     var text: String {
         switch self {
-        case .launched(let build, let refresh): "launched, build \(build), background refresh \(refresh)"
+        case .launched(let build, let refresh): "launched, build \(build)" + (refresh.map { ", background refresh \($0)" } ?? "")
         case .leftScreen: "left the screen"
-        case .check(let trigger, let succeeded): "check (\(trigger.rawValue))\(succeeded ? "" : " failed")"
+        case .check(let trigger, let succeeded, let alarms):
+            "check (\(trigger.rawValue))\(succeeded ? "" : " failed")" + (alarms.map { ", \($0) alarms set" } ?? "")
         case .backgroundCheckCutShort: "background check cut short by iOS"
-        case .wokenByICloud(let inBackground): "pause changed in iCloud\(inBackground ? ", app not on screen" : "")"
+        case .wokenByICloud(let inBackground, let aboutMeeting):
+            "\(aboutMeeting ? "a meeting" : "pause") changed in iCloud\(inBackground ? ", app not on screen" : "")"
+        case .shared(let change): change.text
+        case .iCloudContact(let problem): problem.map { "sharing: no contact with iCloud (\($0))" } ?? "sharing: contact with iCloud again"
         case .swipedAway: Self.swipe
         case .swipedAwayBeforeLaunch: "\(Self.swipe) before this launch"
         }
@@ -47,8 +100,8 @@ public enum HistoryEvent: Equatable, Sendable {
     }
 }
 
-/// A short text file of checks, launches and swipes, so that a late check can
-/// be explained afterwards. The file stays on the device and holds no calendar
+/// A short text file of checks, launches, swipes and shared changes, so that a
+/// late check or a change that didn't arrive can be explained afterwards. The file stays on the device and holds no calendar
 /// content (PR-05); a problem report carries the latest events (`FieldReports`). docs/TESTING.md says how to read it from a phone.
 public final class History: @unchecked Sendable {
     public static let fileName = "history.txt"
@@ -64,19 +117,25 @@ public final class History: @unchecked Sendable {
 
     public func add(_ event: HistoryEvent, at date: Date = Date()) {
         FieldReports.addStep(event.text)
+        // Notice: the system keeps it, so a live or collected log has it too.
+        AlarmLog.app.notice("history: \(event.text, privacy: .public)")
         lock.lock()
         defer { lock.unlock() }
         var lines = read()
         // iOS reports a swipe at the next launch even if the app was still
         // running and wrote it down itself.
         if event == .swipedAwayBeforeLaunch, swipeIsRecorded(in: lines) { return }
-        lines.append("\(date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current))) \(event.text)")
+        lines.append("\(Self.time(date)) \(event.text)")
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data((lines.suffix(limit).joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
         } catch {
             AlarmLog.app.error("history: write failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current))
     }
 
     public var lines: [String] {

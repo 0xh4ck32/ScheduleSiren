@@ -13,7 +13,7 @@ final class SettingsStore {
 
     /// Every key below, for the UI-test reset.
     static let allKeys = [
-        "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID",
+        "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID", "volume",
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
         "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports",
@@ -62,9 +62,21 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: "settings.snoozeMinutes.v1") }
     }
 
+    /// New installs start with a bundled sound, because the volume can't
+    /// change the system's. Whoever set up the app before volumes existed and
+    /// never chose a sound keeps the system's.
     var sound: AlarmSound {
-        get { defaults.string(forKey: "settings.soundID.v1").flatMap(AlarmSound.init) ?? .standard }
+        get {
+            defaults.string(forKey: "settings.soundID.v1").flatMap(AlarmSound.init)
+                ?? (onboardingCompleted ? .standard : .chime)
+        }
         set { defaults.set(newValue.rawValue, forKey: "settings.soundID.v1") }
+    }
+
+    /// Each device keeps its own.
+    var volume: AlarmVolume {
+        get { defaults.string(forKey: "settings.volume.v1").flatMap(AlarmVolume.init) ?? .medium }
+        set { defaults.set(newValue.rawValue, forKey: "settings.volume.v1") }
     }
 
     /// Show Join instead of Snooze on alarms for meetings with a link.
@@ -190,7 +202,7 @@ final class SettingsStore {
 
     /// Snooze, sound and the second alarm button.
     var alarmOptions: AlarmOptions {
-        AlarmOptions(snoozeMinutes: snoozeMinutes, soundID: sound.rawValue, prefersJoinButton: prefersJoinButton)
+        AlarmOptions(snoozeMinutes: snoozeMinutes, soundID: sound.soundID(at: volume), prefersJoinButton: prefersJoinButton)
     }
 
     /// Stored values outside the validated range are ignored rather than
