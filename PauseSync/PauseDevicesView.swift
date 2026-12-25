@@ -13,10 +13,15 @@ struct PauseDevicesView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 16) {
                 ForEach(overview.devices) { device in
-                    Button { isExplained.toggle() } label: { PauseDeviceIcon(device: device) }
-                        .buttonStyle(.plain)
-                        .disabled(!explains)
-                        .accessibilityLabel(device.label)
+                    if explains {
+                        Button { isExplained.toggle() } label: { PauseDeviceIcon(device: device) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(device.label)
+                    } else {
+                        PauseDeviceIcon(device: device)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(device.label)
+                    }
                 }
             }
             .padding(.leading, -8)

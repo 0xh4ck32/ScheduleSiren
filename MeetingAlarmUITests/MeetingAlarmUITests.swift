@@ -937,6 +937,7 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(silent.appears(within: 5))
         silent.tap()
         XCTAssertTrue(textContaining("may still ring").appears(within: 5))
+        Thread.sleep(forTimeInterval: 1) // the card grows
         captureScreen("28-shared-pause")
         button("Resume alarms").tap()
         XCTAssertTrue(textStarting("Alarms paused").waitForNonExistence(timeout: 10))
