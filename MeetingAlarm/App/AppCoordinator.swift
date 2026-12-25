@@ -11,7 +11,7 @@ import WidgetKit
 /// requests, the test-alarm flow, and the AlarmKit update-stream observer
 /// that turns user stops into FR-07 dismissal records.
 @MainActor
-final class AppCoordinator: MeetingChoices {
+final class AppCoordinator: MeetingChoices, SettingsEditing {
     static let shared = AppCoordinator()
 
     /// Replaced in tests, which must not leave the app.
@@ -102,6 +102,7 @@ final class AppCoordinator: MeetingChoices {
         app.installation = { UIDevice.current.identifierForVendor?.uuidString }
         app.hasWatch = { WatchLink.shared.isWatchAppInstalled }
         app.isReady = { [weak self] in self?.needsOnboarding == false }
+        app.isListed = { [settings] in settings.ringsOnThisDevice }
         app.isVisible = { UIApplication.shared.applicationState == .active }
         app.changed = { [weak self] in self?.objectWillChange.send() }
         app.log = { History.shared.add($0) }
@@ -161,6 +162,14 @@ final class AppCoordinator: MeetingChoices {
 
     // MARK: - Reconciliation
 
+    /// Turned off on this device counts as a pause without an end, which
+    /// stays here.
+    var configuration: ReconciliationConfiguration {
+        var config = settings.currentConfiguration()
+        if !settings.ringsOnThisDevice { config.paused = true }
+        return config
+    }
+
     func reconcile(_ trigger: CheckTrigger = .app) async {
         guard !needsOnboarding else { return }
         isReconciling = true
@@ -171,7 +180,7 @@ final class AppCoordinator: MeetingChoices {
             "app reconcile: calendar=\(self.calendarAccessGranted, privacy: .public) alarms=\(self.alarmAuthorized, privacy: .public) paused=\(self.isPaused, privacy: .public)"
         )
         let shared = sharing?.state.current
-        var config = settings.currentConfiguration()
+        var config = configuration
         config.refreshesWhilePaused = sharing != nil && settings.sharesPauses
         config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await coordinator.reconcile(config: config)
@@ -196,7 +205,7 @@ final class AppCoordinator: MeetingChoices {
         WidgetCenter.shared.reloadAllTimelines()
         updateWatch()
         await WarningNotifications().update(
-            CheckWarnings(outcome: result, pausedOpenEnded: settings.alarmsPaused),
+            CheckWarnings(outcome: result, pausedOpenEnded: settings.alarmsPaused || !settings.ringsOnThisDevice),
             isAppOpen: UIApplication.shared.applicationState == .active)
         await refreshWarningPermission()
     }
@@ -303,6 +312,12 @@ final class AppCoordinator: MeetingChoices {
             joinChoices = choices
         }
         return !choices.isEmpty
+    }
+
+    /// The meeting nearest to now. False when none has a link.
+    func joinNext(in lines: [AgendaLine], now: Date = Date()) async -> Bool {
+        guard let next = JoinNext.choice(from: lines, now: now) else { return false }
+        return await joinFromAlarm(occurrenceIDs: [next.id])
     }
 
     /// Sets this meeting's own lead time; nil returns it to the default.
@@ -507,8 +522,8 @@ final class AppCoordinator: MeetingChoices {
         }
     }
 
-    func joinRinging(_ alarm: RingingAlarm) {
-        answer("join") { _ = try await JoinMeetingIntent(alarmID: alarm.id, memberIDs: alarm.memberIDs).perform() }
+    func joinRinging(_ alarm: RingingAlarm, meetingID: String) {
+        answer("join") { _ = try await JoinMeetingIntent(alarmID: alarm.id, memberIDs: [meetingID]).perform() }
     }
 
     /// The alarm leaves the screen once iOS reports that it no longer rings.

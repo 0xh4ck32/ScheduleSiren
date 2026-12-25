@@ -14,7 +14,7 @@ final class WatchStoreScreenshotTests: XCTestCase {
         XCTAssertTrue(meeting.waitForExistence(timeout: 30))
         keep("1-today")
         meeting.tap()
-        XCTAssertTrue(app.switches["Alarm"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Ring an alarm"].waitForExistence(timeout: 5))
         keep("2-meeting")
         app.navigationBars.buttons.firstMatch.tap()
         let pause = app.buttons["Pause alarms"]

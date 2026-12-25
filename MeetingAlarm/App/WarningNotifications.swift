@@ -47,7 +47,7 @@ struct WarningNotifications {
             return
         }
         guard problem != known, !isAppOpen else { return }
-        await add(Self.problemID, title: "Your alarms need attention", body: problem)
+        await add(Self.problemID, title: "Your \(alarmNoun)s need attention", body: problem)
     }
 
     private func add(_ id: String, title: String, body: String, after delay: TimeInterval? = nil) async {

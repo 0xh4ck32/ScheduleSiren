@@ -1,8 +1,12 @@
 import Foundation
 import MeetingAlarmCore
 import os
+import SwiftUI
 import WatchConnectivity
 import WidgetKit
+
+/// The screens behind Today.
+enum WatchPage: Hashable { case meeting(String), upcoming, status, settings }
 
 /// The Watch's copy of the iPhone's state, and its requests to the iPhone.
 /// A change shows as pending until the iPhone has answered (WR-04).
@@ -15,9 +19,15 @@ final class WatchModel: ObservableObject {
     @Published private(set) var pendingAlarms: [String: Bool] = [:]
     @Published private(set) var isChangingPause = false
     @Published private(set) var isRefreshing = false
+    /// Meetings whose own alarm time is being changed.
+    @Published private(set) var pendingTimes: Set<String> = []
+    @Published private(set) var isChangingTest = false
+    /// The iPhone's settings while its page is open, with a change shown in
+    /// advance. nil until the iPhone answers.
+    @Published private(set) var settings: WatchSettings?
+    @Published private(set) var isChangingSettings = false
     @Published var problem: String?
-    /// The meetings opened from the list.
-    @Published var path: [String] = []
+    @Published var path: [WatchPage] = []
 
     private let store = FileManager.default
         .containerURL(forSecurityApplicationGroupIdentifier: MeetingAlarmShared.appGroupID)
@@ -66,6 +76,50 @@ final class WatchModel: ObservableObject {
         pendingAlarms[id] = nil
     }
 
+    func setLeadTime(_ minutes: Int?, for id: String) async {
+        guard pendingTimes.insert(id).inserted else { return }
+        await change(.setLeadTime(id: id, minutes: minutes))
+        pendingTimes.remove(id)
+    }
+
+    /// Asked for by the user, so unlike `refresh` it reports a failure.
+    func check() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        await change(.refresh)
+        isRefreshing = false
+    }
+
+    func setTestAlarm(_ isOn: Bool) async {
+        guard !isChangingTest else { return }
+        isChangingTest = true
+        await change(.testAlarm(isOn))
+        isChangingTest = false
+    }
+
+    /// False when the iPhone didn't answer.
+    func loadSettings() async -> Bool {
+        guard let new = try? await ask(.settings).settings else { return false }
+        if !isChangingSettings { settings = new }
+        return true
+    }
+
+    func changeSetting(_ change: WatchSettingChange) async {
+        guard !isChangingSettings else { return }
+        isChangingSettings = true
+        let old = settings
+        settings = old?.applying(change)
+        settings = await self.change(.change(change))?.settings ?? old
+        isChangingSettings = false
+    }
+
+    /// Two-way access to one of the iPhone's settings.
+    func setting<T>(_ key: KeyPath<WatchSettings, T>, _ change: @escaping (T) -> WatchSettingChange) -> Binding<T> {
+        Binding(
+            get: { (self.settings ?? WatchSettings())[keyPath: key] },
+            set: { value in Task { await self.changeSetting(change(value)) } })
+    }
+
     func pause(until: Date?) async { await changePause(.pause(until: until)) }
     func resume() async { await changePause(.resume) }
 
@@ -76,13 +130,17 @@ final class WatchModel: ObservableObject {
         isChangingPause = false
     }
 
-    private func change(_ request: WatchRequest) async {
+    @discardableResult
+    private func change(_ request: WatchRequest) async -> WatchReply? {
         do {
-            if try await ask(request).result == .failed {
+            let reply = try await ask(request)
+            if reply.result == .failed {
                 problem = "Something went wrong on your iPhone. Open Schedule Siren there to check your alarms."
             }
+            return reply
         } catch {
             problem = "Your iPhone didn't answer, so the change may not have been made. Bring it closer and try again."
+            return nil
         }
     }
 
@@ -92,7 +150,7 @@ final class WatchModel: ObservableObject {
     /// nil when the iPhone didn't answer or titles are hidden. Not saved.
     func details(_ id: String) async -> WatchDetails? { try? await ask(.details(id: id)).details }
 
-    private func ask(_ request: WatchRequest) async throws -> WatchReply {
+    func ask(_ request: WatchRequest) async throws -> WatchReply {
         let reply = try await send(request)
         receive(reply.state)
         return reply

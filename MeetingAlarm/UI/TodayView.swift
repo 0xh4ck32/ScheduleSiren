@@ -36,14 +36,13 @@ struct TodayView: View {
             .navigationTitle("Today")
             .navigationSubtitle(Text(Date(), format: .dateTime.weekday(.wide).month(.wide).day()))
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    RefreshButton(coordinator: coordinator)
-                }
+                AlarmToolbar(coordinator: coordinator)
             }
             .sheet(item: $selectedLine) { line in
                 MeetingDetailsSheet(line: line, coordinator: coordinator)
             }
         }
+        .environment(\.alarmsAreOff, !coordinator.settings.ringsOnThisDevice)
     }
 
     // MARK: - Compact (single column — unchanged behavior)

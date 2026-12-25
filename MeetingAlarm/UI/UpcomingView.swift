@@ -44,9 +44,7 @@ struct UpcomingView: View {
             .headerProminence(.increased)
             .navigationTitle("Upcoming")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    RefreshButton(coordinator: coordinator)
-                }
+                AlarmToolbar(coordinator: coordinator)
             }
             .sheet(item: $sheetLine) { line in
                 MeetingDetailsSheet(line: line, coordinator: coordinator)
@@ -58,6 +56,7 @@ struct UpcomingView: View {
                 sheetLine = nil
             }
         }
+        .environment(\.alarmsAreOff, !coordinator.settings.ringsOnThisDevice)
     }
 
     // MARK: - List
@@ -90,7 +89,7 @@ struct UpcomingView: View {
             .refreshable { await coordinator.reconcile() }
             .topBar {
                 // During an open-ended pause nothing rings on any day.
-                if !agenda.isEmpty, !coordinator.isPaused || coordinator.pausedUntil != nil {
+                if !agenda.isEmpty, coordinator.settings.ringsOnThisDevice, !coordinator.isPaused || coordinator.pausedUntil != nil {
                     WeekStrip(agenda: agenda, pickedDay: pickedDay, topDay: topDay) { date in
                         guard let id = agenda.entryID(for: date) else { return }
                         pickedDay = date

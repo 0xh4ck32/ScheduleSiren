@@ -32,7 +32,7 @@ private func line(
     let lines = [line("snoozed", hours: -0.02, snoozedFor: 5), line("started", hours: -0.02), line("next", hours: 1)]
     let agenda = TodayAgenda(lines: lines, now: noon)
     #expect(agenda.next.map(\.id) == ["snoozed"])
-    #expect(agenda.rest.map(\.id) == ["next"])
+    #expect(agenda.rest.map(\.id) == ["started", "next"])
     let until = noon.addingTimeInterval(300)
     #expect(AlarmStatus(line: lines[0], now: noon) == .snoozed(until: until))
     #expect(AlarmStatus(line: lines[0], now: noon).willRing)
@@ -49,6 +49,23 @@ private func line(
     ], now: noon)
     #expect(agenda.next.map(\.id) == ["standup"])
     #expect(agenda.rest.map(\.id) == ["declined", "review"])
+}
+
+@Test func runningMeetingsAreListedUntilTheyEnd() {
+    let lines = [
+        line("running", hours: -0.5), line("overnight", hours: -14, length: 20), line("over", hours: -2),
+        line("declined", hours: -0.5, decision: .excluded(.declinedInvitation), planned: false, verified: false), line("next", hours: 1),
+    ]
+    let agenda = TodayAgenda(lines: lines, now: noon)
+    #expect(agenda.next.map(\.id) == ["next"], "A running meeting never takes the card")
+    #expect(agenda.rest.map(\.id) == ["overnight", "running"])
+}
+
+@Test func startingTimesReadTheSameOnEveryDevice() {
+    #expect(StartText.text(noon + 600, now: noon) == "Starts in 10 min")
+    #expect(StartText.text(noon + 20, now: noon) == "Starts in 20 s")
+    #expect(StartText.text(noon - 5, now: noon) == "Starting now")
+    #expect(StartText.text(noon - 180, now: noon) == "Started 3 min ago")
 }
 
 /// Regression: the card named one of two meetings at noon.

@@ -18,7 +18,7 @@ final class Rig {
     let app: MacCoordinator
     var isInUse = true
 
-    init(titles: [String] = ["Fictional"], permissions: MacPermissions = MacPermissions(status: { .fullAccess }), startsIn delay: TimeInterval = 0.5, calendar: (any CalendarReading)? = nil, snapshots: MacSnapshots? = nil, configure: (SettingsStore) -> Void = { _ in }) {
+    init(titles: [String] = ["Fictional"], permissions: MacPermissions = MacPermissions(status: { .fullAccess }), startsIn delay: TimeInterval = 0.5, calendar: (any CalendarReading)? = nil, snapshots: MacSnapshots? = nil, warnings: (any WarningCenter)? = nil, configure: (SettingsStore) -> Void = { _ in }) {
         let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
         let settings = SettingsStore(defaults: defaults)
         settings.onboardingCompleted = true
@@ -31,7 +31,7 @@ final class Rig {
         var inUse: () -> Bool = { true }
         app = MacCoordinator(
             defaults: defaults, calendar: calendar, permissions: permissions,
-            presence: { MacPresence(isLocked: !inUse(), isDisplayAsleep: false, idle: 0) }, snapshots: snapshots)
+            presence: { MacPresence(isLocked: !inUse(), isDisplayAsleep: false, idle: 0) }, snapshots: snapshots, warnings: warnings)
         inUse = { [weak self] in self?.isInUse ?? false }
     }
 

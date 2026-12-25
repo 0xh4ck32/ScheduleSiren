@@ -160,9 +160,9 @@ final class MeetingAlarmMacUITests: XCTestCase {
 
     func testAnAlertIsDismissedAndStaysAway() {
         launch("-MARingSoon")
-        waitFor(button("Dismiss"), 25)
-        answer("Dismiss")
-        XCTAssertFalse(button("Dismiss").waitForExistence(timeout: 5), "It must not come back")
+        waitFor(button("Stop"), 25)
+        answer("Stop")
+        XCTAssertFalse(button("Stop").waitForExistence(timeout: 5), "It must not come back")
     }
 
     func testJoiningFromAnAlertClosesIt() {
@@ -176,7 +176,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         launch("-MARingSoon", "-MAAway", "-MAPauseDevices")
         openMenu()
         see(containing: "had no alarm on your iPhone", within: 25)
-        XCTAssertFalse(button("Dismiss").exists, "No alert while nobody uses the Mac")
+        XCTAssertFalse(button("Stop").exists, "No alert while nobody uses the Mac")
         control("Check calendars").click()
         see("Which meetings alert", within: 5)
     }
@@ -184,9 +184,9 @@ final class MeetingAlarmMacUITests: XCTestCase {
     /// Control-Option-Command-J, which works in every app.
     func testTheKeyboardShortcutJoinsFromAnAlert() {
         launch("-MARingSoon")
-        waitFor(button("Dismiss"), 25)
-        button("Dismiss").typeKey("j", modifierFlags: [.control, .option, .command])
-        XCTAssertTrue(button("Dismiss").waitForNonExistence(timeout: 10))
+        waitFor(button("Stop"), 25)
+        button("Stop").typeKey("j", modifierFlags: [.control, .option, .command])
+        XCTAssertTrue(button("Stop").waitForNonExistence(timeout: 10))
     }
 
     // MARK: - Settings
@@ -230,10 +230,10 @@ final class MeetingAlarmMacUITests: XCTestCase {
         pick("The display I'm using", from: "Cover")
         toggle("Use each event's own alert times")
         toggle("Show meeting titles in alerts and widgets")
-        reveal(button("Show a test alert")).click()
+        reveal(button("Try a test alert")).click()
         waitFor(button("Snooze 10 minutes"), 15)
         XCTAssertTrue(shows("Test alert"))
-        answer("Dismiss")
+        answer("Stop")
     }
 
     func testMeetingSettings() {
@@ -281,11 +281,17 @@ final class MeetingAlarmMacUITests: XCTestCase {
         button("Get started").click()
         waitFor(button("Allow calendar access"), 5)
         button("Allow calendar access").click()
+        see("Which calendars alert?", within: 10)
+        button("Use all calendars").click()
         see("Your alerts", within: 10)
         pick("1 minute before", from: "Alert time")
         pick("High", from: "Volume")
+        button("Continue").click()
+        see("Your next 7 days", within: 10)
+        button("Continue").click()
+        see("You're all set", within: 10)
         button("Turn on alerts").click()
-        waitUntil("Setup is gone") { !self.shows("Your alerts") }
+        waitUntil("Setup is gone") { !self.shows("You're all set") }
         // The next start goes straight to the meetings, with the choice made.
         app.terminate()
         app.launchArguments = ["-MADemo", "-MAMute", "-MAMenuWindow"]

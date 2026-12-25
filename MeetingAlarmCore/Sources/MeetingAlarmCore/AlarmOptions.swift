@@ -45,6 +45,7 @@ public struct AlarmPresentationSpec: Sendable, Hashable {
         case .snooze(let minutes): "snooze\(minutes)+intent" // replaces alarms set before Snooze told the app
         case .join: "join"
         }
-        fingerprint = "\(action)|link=\(canJoin)|titles=\(showsTitles)|\(options.soundID)"
+        // "hidden" replaces alarms set when a single meeting still showed its title.
+        fingerprint = "\(action)|link=\(canJoin)|titles=\(showsTitles ? "true" : "hidden")|\(options.soundID)"
     }
 }

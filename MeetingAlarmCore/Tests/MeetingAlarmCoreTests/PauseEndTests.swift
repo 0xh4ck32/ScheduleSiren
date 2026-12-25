@@ -20,3 +20,14 @@ import Testing
     #expect(PauseEnd.earliestDay(now: now, calendar: calendar) == date(12, 19, 0))
     #expect(PauseEnd.untilDay(date(12, 29, 17), calendar: calendar) == date(12, 29, 0))
 }
+
+/// Shortcuts take a duration, an end, or neither.
+@Test func aShortcutsPauseEndsAfterADurationOrAtATime() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    #expect(try PauseEnd.end(after: nil, at: nil, now: now) == nil, "Until resumed")
+    #expect(try PauseEnd.end(after: 3600, at: nil, now: now) == now + 3600)
+    #expect(try PauseEnd.end(after: nil, at: now + 60, now: now) == now + 60)
+    #expect(try PauseEnd.end(after: 3600, at: now + 60, now: now) == now + 60, "The exact time wins")
+    #expect(throws: PauseEnd.IsOver.self) { try PauseEnd.end(after: 0, at: nil, now: now) }
+    #expect(throws: PauseEnd.IsOver.self) { try PauseEnd.end(after: 3600, at: now, now: now) }
+}

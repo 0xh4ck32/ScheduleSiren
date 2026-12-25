@@ -227,20 +227,16 @@ private func grouped(
     #expect(groups.first?.identity == expected)
 }
 
-@Test func privacyModePresentsTheGenericLabelForGroupsOnly() {
-    // §15.3: generic-title mode (snapshotShowsTitles == false) → group
-    // alarms present the generic label "Meeting" — no names. Singleton
-    // alarms keep their current behavior (out of scope, §15.2.3) and
-    // keep presenting the occurrence title.
-    let a = planned("a", title: "Confidential A", start: at(9), end: at(10))
-    let b = planned("b", title: "Confidential B", start: at(9), end: at(10, 30))
-
-    let privateGroups = AlarmGroupBuilder().group(desired: [a, b], showsTitles: false)
-    #expect(privateGroups.count == 1)
-    #expect(privateGroups.first?.presentedTitle == AlarmTitleComposer.genericTitle)
-
-    let privateSingle = AlarmGroupBuilder().group(desired: [a], showsTitles: false)
-    #expect(privateSingle.first?.presentedTitle == "Confidential A")
+@Test func hiddenTitlesNeverAppearOnARingingAlarm() {
+    let a = planned("a", title: "Fictional A", start: at(9), end: at(10))
+    let b = planned("b", title: "Fictional B", start: at(9), end: at(10))
+    let options = AlarmOptions(snoozeMinutes: 5, soundID: "chime", prefersJoinButton: false)
+    for members in [[a], [a, b]] {
+        let hidden = AlarmGroupBuilder().group(desired: members, showsTitles: false, options: options)
+        let shown = AlarmGroupBuilder().group(desired: members, options: options)
+        #expect(hidden.map(\.presentedTitle) == [AlarmTitleComposer.genericTitle])
+        #expect(hidden[0].identity != shown[0].identity, "Changing the setting replaces alarms already set")
+    }
 }
 
 @Test func emptyDesiredProducesNoGroups() {

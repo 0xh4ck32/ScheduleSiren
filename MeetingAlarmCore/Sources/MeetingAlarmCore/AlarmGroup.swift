@@ -19,8 +19,8 @@ public struct PlannedAlarmGroup: Sendable, Hashable, Identifiable {
     /// When it rings: the moment every member asked for (§15.1).
     public let alarmDate: Date
     /// Title the alarm presents (§15.3): singleton = the occurrence's own
-    /// title; group = joined/capped member names, or the generic label in
-    /// privacy mode. Sensitive content — never log it (PR-05).
+    /// title; group = joined/capped member names; the generic label for
+    /// both in privacy mode. Sensitive content — never log it (PR-05).
     public let presentedTitle: String
     /// Deterministic identity: v1 `alarmID(occurrenceID:alarmDate:)` for
     /// singletons (§15.2.3 — unchanged, device ownership continuity);
@@ -57,11 +57,8 @@ public struct AlarmGroupBuilder: Sendable {
     public init() {}
 
     /// - Parameter showsTitles: privacy mode (§15.3, `snapshotShowsTitles
-    ///   == false`): MULTI-member groups then present the generic label
-    ///   instead of names. Singleton alarms keep their current behavior
-    ///   (out of scope, §15.2.3) and always present their own title.
-    ///   The privacy state flows through the title fingerprint into the
-    ///   group identity, so toggling it re-arms affected groups.
+    ///   == false`): alarms then say "Meeting" instead of names. It is part
+    ///   of the identity, so toggling it re-arms the alarms.
     public func group(desired: [PlannedAlarm], showsTitles: Bool = true, options: AlarmOptions? = nil) -> [PlannedAlarmGroup] {
         let groups = Dictionary(grouping: desired, by: \.alarmDate).map { date, alarms in
             // Two of a meeting's own alarms can land on the same moment;
@@ -93,7 +90,7 @@ public struct AlarmGroupBuilder: Sendable {
         var identity: UUID
         if members.count == 1 {
             // Singleton: v1 identity, unchanged (§15.2.3).
-            presentedTitle = members[0].occurrence.title
+            presentedTitle = showsTitles ? members[0].occurrence.title : AlarmTitleComposer.genericTitle
             identity = AlarmIdentity.alarmID(occurrenceID: members[0].occurrence.id, alarmDate: alarmDate)
         } else {
             presentedTitle = showsTitles

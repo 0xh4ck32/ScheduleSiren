@@ -2,6 +2,7 @@ import AppKit
 import EventKit
 import MeetingAlarmCore
 import SwiftUI
+import UserNotifications
 
 /// One alert on screen: a meeting, or several due at the same moment.
 struct ActiveAlert: Identifiable, Equatable {
@@ -33,7 +34,7 @@ struct ActiveAlert: Identifiable, Equatable {
 /// coordinator's job, as on the iPhone; this type runs the clock, shows
 /// alerts and passes on what the user does.
 @MainActor
-final class MacCoordinator: MeetingChoices {
+final class MacCoordinator: MeetingChoices, SettingsEditing {
     static let shared = MacCoordinator()
     nonisolated static let testAlertID = AlarmIdentity.alarmID(occurrenceID: "mac-test-alert", alarmDate: .distantPast)
     /// Calendars can change without macOS telling the app.
@@ -46,6 +47,8 @@ final class MacCoordinator: MeetingChoices {
     @Published private(set) var opensAtLogin = false
     /// The shortcut belongs to another app.
     @Published private(set) var shortcutTaken = false
+    /// Whether macOS shows our notifications.
+    @Published private(set) var notificationPermission = UNAuthorizationStatus.authorized
     @Published private(set) var problem: String?
     /// Goes up each time the user opens the app although it runs already.
     @Published private(set) var windowRequests = 0
@@ -66,6 +69,9 @@ final class MacCoordinator: MeetingChoices {
     var openLink: @MainActor (URL) -> Void = { if !MacEnvironment.isDemo { NSWorkspace.shared.open($0) } }
     var changeLoginItem: @MainActor (Bool) -> Bool = LoginItem.set
     var readLoginItem: @MainActor () -> Bool = { LoginItem.isOn }
+    func openNotificationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+    }
     var openCalendarPrivacy: () -> Void = {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
             NSWorkspace.shared.open(url)
@@ -74,6 +80,10 @@ final class MacCoordinator: MeetingChoices {
     /// nil in tests, which must not cover the screen.
     private let presenter: AlertPresenter?
     private let notifications: AlertNotifications?
+    /// Tells about problems while no window is open; nil in tests and demos.
+    private lazy var warnings = warningCenter().map { WarningNotifications(center: $0, settings: settings) }
+    /// Asked only when needed: a test bundle has no notification center.
+    private let warningCenter: () -> (any WarningCenter)?
     private let snapshots: MacSnapshots?
     private lazy var hotKey = HotKey { [weak self] in self?.joinNext() }
     private let eventStore = EKEventStore()
@@ -93,17 +103,19 @@ final class MacCoordinator: MeetingChoices {
         self.init(
             defaults: .alarmRecords, calendar: MacEnvironment.calendar, permissions: MacPermissions(),
             presence: { .current }, presenter: AlertPresenter(), notifications: AlertNotifications(),
-            snapshots: MacEnvironment.isDemo ? nil : MacSnapshots())
+            snapshots: MacEnvironment.isDemo ? nil : MacSnapshots(),
+            warnings: MacEnvironment.isDemo ? nil : UNUserNotificationCenter.current())
         if let cloud = PauseClouds.forThisApp() { sharePauses(through: cloud) }
     }
 
     init(
         defaults: UserDefaults, calendar: any CalendarReading, permissions: MacPermissions,
         presence: @escaping () -> MacPresence, presenter: AlertPresenter? = nil, notifications: AlertNotifications? = nil,
-        snapshots: MacSnapshots? = nil
+        snapshots: MacSnapshots? = nil, warnings: @autoclosure @escaping () -> (any WarningCenter)? = nil
     ) {
         self.snapshots = snapshots
         settings = SettingsStore(defaults: defaults)
+        warningCenter = warnings
         needsSetup = !settings.onboardingCompleted
         self.presence = presence
         self.permissions = permissions
@@ -128,10 +140,14 @@ final class MacCoordinator: MeetingChoices {
             check: { [weak self] in await self?.check() })
         app.isReady = { [weak self] in self?.needsSetup == false }
         app.isListed = { [settings] in settings.alertsOnMac }
-        app.isVisible = { NSApp?.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) } == true }
+        app.isVisible = { Self.isWindowOpen }
         app.changed = { [weak self] in self?.objectWillChange.send() }
         app.log = { [weak self] in self?.history?.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
+    }
+
+    private static var isWindowOpen: Bool {
+        NSApp?.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) } == true
     }
 
     /// Asks iCloud shortly before an alert is due, so that a pause whose push
@@ -265,6 +281,9 @@ final class MacCoordinator: MeetingChoices {
         now = Date()
         if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared, alarms: result.verifiedAlarmCount) }
         startSharing()
+        // No warning about missed checks: the Mac sleeps, and then the iPhone rings.
+        await warnings?.update(CheckWarnings(outcome: result, pausedOpenEnded: true), isAppOpen: Self.isWindowOpen)
+        await refreshNotificationPermission()
     }
 
     /// Alarms were set, snoozed or cancelled: the clock needs its next time,
@@ -330,6 +349,7 @@ final class MacCoordinator: MeetingChoices {
     }
 
     func notificationAnswered(_ action: AlertNotifications.Action, alertID: String) {
+        if alertID == WarningNotifications.problemID { return openedAgain() }
         guard let alert = alerts.first(where: { $0.id == alertID }) else { return }
         switch action {
         case .open: showAlerts()
@@ -462,7 +482,16 @@ final class MacCoordinator: MeetingChoices {
 
     func requestNotifications() async {
         if !MacEnvironment.isDemo { await notifications?.requestPermission() }
+        await refreshNotificationPermission()
     }
+
+    private func refreshNotificationPermission() async {
+        guard !MacEnvironment.isDemo, let status = await notifications?.permission(), status != notificationPermission else { return }
+        notificationPermission = status
+    }
+
+    /// The plan for the current settings, with nothing set.
+    func previewPlan() async throws -> [AgendaLine] { try await core.preview(config: settings.currentConfiguration()) }
 
     func finishSetup() async {
         settings.onboardingCompleted = true

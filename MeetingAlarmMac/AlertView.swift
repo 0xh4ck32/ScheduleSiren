@@ -59,7 +59,7 @@ struct AlertContent: View {
                     // Once for meetings that start together.
                     if meeting == alert.meetings.first || meeting.start != alert.meetings.first?.start {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(Self.when(meeting.start, now: context.date))
+                            Text(StartText.text(meeting.start, now: context.date))
                                 .font(.system(size: 26, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.amber)
@@ -86,23 +86,15 @@ struct AlertContent: View {
             HStack(spacing: 16) {
                 Button(snoozeMinutes == 1 ? "Snooze 1 minute" : "Snooze \(snoozeMinutes) minutes") { onSnooze(alert.id) }
                 if alert == alerts.first {
-                    Button("Dismiss") { onDismiss(alert.id) }.keyboardShortcut(.cancelAction)
+                    Button("Stop") { onDismiss(alert.id) }.keyboardShortcut(.cancelAction)
                 } else {
-                    Button("Dismiss") { onDismiss(alert.id) }
+                    Button("Stop") { onDismiss(alert.id) }
                 }
             }
             .buttonStyle(AlertButtonStyle(isProminent: false))
         }
         .frame(maxWidth: 1000)
         .disabled(!acceptsInput)
-    }
-
-    static func when(_ start: Date, now: Date) -> String {
-        let seconds = start.timeIntervalSince(now)
-        if seconds > 60 { return "Starts in \(MenuBarText.countdown(to: start, now: now))" }
-        if seconds > 0 { return "Starts in \(Int(seconds.rounded(.up))) s" }
-        if seconds > -60 { return "Starting now" }
-        return "Started \(Int(-seconds / 60)) min ago"
     }
 
     private static func time(_ meeting: ActiveAlert.Meeting) -> String {

@@ -16,7 +16,8 @@ struct MeetingAlarmWatchTests {
 
     private func state(
         health: SnapshotHealth = .healthy, states: [SnapshotAlarmState] = [.verified], pausedUntil: Date? = nil,
-        confirmed: Bool = true, needsSetup: Bool = false, title: String? = "Fictional Review", lead: Double = 0, age: TimeInterval = 0
+        confirmed: Bool = true, needsSetup: Bool = false, title: String? = "Fictional Review", lead: Double = 0, age: TimeInterval = 0,
+        ringsOnPhone: Bool = true, testAlarmAt: Date? = nil, problems: [String] = []
     ) -> WatchState {
         let now = Date()
         let meetings = states.enumerated().map { index, alarm in
@@ -35,10 +36,16 @@ struct MeetingAlarmWatchTests {
             AgendaLine(id: id, title: title ?? "Meeting", startDate: now.addingTimeInterval(offset), decision: .eligible, plannedAlarmDate: nil,
                        isFallbackToStart: false, isVerified: false, joinLink: link, endDate: now.addingTimeInterval(3600))
         }
+        let skipped = [("skipped", 7200.0, ExclusionReason.declinedInvitation), ("holiday", 3 * 86400, .allDay)].map { id, offset, reason in
+            AgendaLine(id: id, title: title ?? "Meeting", startDate: now.addingTimeInterval(offset), decision: .excluded(reason), plannedAlarmDate: nil,
+                       isFallbackToStart: false, isVerified: false, endDate: now.addingTimeInterval(offset + 3600))
+        }
         let outcome = ReconciliationOutcome(
-            lines: lines, unscheduledOccurrenceIDs: [], lastCalendarReadAt: checked, lastReconciliationAt: confirmed ? checked : nil,
-            verifiedAlarmCount: meetings.count, unscheduledCount: 0, coverageEnd: nil, health: health, failures: [])
-        return WatchState(snapshot: snapshot, outcome: outcome, needsSetup: needsSetup, showsTitles: title != nil, now: now)
+            lines: lines + skipped, unscheduledOccurrenceIDs: [], lastCalendarReadAt: checked, lastReconciliationAt: confirmed ? checked : nil,
+            verifiedAlarmCount: meetings.count, unscheduledCount: 0, coverageEnd: nil, health: health, failures: problems)
+        return WatchState(
+            snapshot: snapshot, outcome: outcome, needsSetup: needsSetup, showsTitles: title != nil, ringsOnPhone: ringsOnPhone,
+            testAlarmAt: testAlarmAt, now: now)
     }
 
     private func show(_ state: WatchState) async throws {
@@ -56,13 +63,82 @@ struct MeetingAlarmWatchTests {
         try await show(state(health: .paused, states: [.off], pausedUntil: Date().addingTimeInterval(3600)))
         try await show(state(health: .needsAttention, states: [.missing]))
         try await show(state(confirmed: false, age: 7 * 3600))
+        try await show(state(ringsOnPhone: false))
+    }
+
+    @Test func theOtherPagesAreDrawn() async throws {
+        let current = state(testAlarmAt: Date() + 100, problems: ["Fictional problem"])
+        try await show(current)
+        for page in [WatchPage.upcoming, .status, .settings] {
+            model.path = [page]
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        model.path = []
+    }
+
+    private func answer(_ reply: WatchReply, asked: @escaping (WatchRequest) -> Void = { _ in }) {
+        model.send = { asked($0); return reply }
+    }
+
+    @Test func aSettingIsChangedOnTheIPhone() async throws {
+        var phone = WatchSettings()
+        phone.keywords = ["Lunch"]
+        let current = state()
+        answer(WatchReply(result: .done, state: current, settings: phone))
+        #expect(await model.loadSettings())
+        #expect(model.settings == phone)
+        var asked: [WatchRequest] = []
+        phone.leadMinutes = 10
+        answer(WatchReply(result: .done, state: current, settings: phone)) { [model] request in
+            asked.append(request)
+            #expect(model.settings?.leadMinutes == 10, "Shown in advance")
+            #expect(model.isChangingSettings, "but as waiting")
+        }
+        await model.changeSetting(.leadMinutes(10))
+        #expect(asked == [.change(.leadMinutes(10))])
+        #expect(model.settings == phone && !model.isChangingSettings && model.problem == nil)
+        model.send = { _ in throw NoPhone() }
+        await model.changeSetting(.showsTitles(false))
+        #expect(model.settings == phone, "Without an answer nothing looks changed")
+        #expect(model.problem != nil)
+        #expect(await model.loadSettings() == false)
+        model.problem = nil
+    }
+
+    @Test func alarmTimesChecksAndTheTestAlarmGoToTheIPhone() async throws {
+        let current = state()
+        while model.isRefreshing { try await Task.sleep(for: .milliseconds(50)) }
+        var asked: [WatchRequest] = []
+        answer(WatchReply(result: .done, state: current)) { asked.append($0) }
+        await model.setLeadTime(5, for: "0")
+        await model.check()
+        await model.setTestAlarm(true)
+        #expect(asked == [.setLeadTime(id: "0", minutes: 5), .refresh, .testAlarm(true)])
+        #expect(model.pendingTimes.isEmpty && !model.isRefreshing && !model.isChangingTest)
+    }
+
+    @Test func shortcutsAnswerForTheIPhone() async throws {
+        #expect(WatchShortcuts.appShortcuts.count == 4)
+        var asked: [WatchRequest] = []
+        answer(WatchReply(result: .done, state: state())) { asked.append($0) }
+        _ = try await SyncAlarmsIntent().perform()
+        _ = try await NextMeetingIntent().perform()
+        _ = try await PauseAlarmsIntent().perform()
+        _ = try await ResumeAlarmsIntent().perform()
+        #expect(asked == [.refresh, .refresh, .pause(until: nil), .resume])
+        answer(WatchReply(result: .failed, state: state()))
+        await #expect(throws: ShortcutError.failed) { _ = try await ResumeAlarmsIntent().perform() }
+        model.send = { _ in throw NoPhone() }
+        await #expect(throws: ShortcutError.noAnswer) { _ = try await SyncAlarmsIntent().perform() }
+        answer(WatchReply(result: .failed, state: state(needsSetup: true)))
+        await #expect(throws: ShortcutError.setupNeeded) { _ = try await SyncAlarmsIntent().perform() }
     }
 
     @Test func aMeetingOpensWithItsAlarmAndJoin() async throws {
-        for id in ["0", "started", "gone"] {
+        for id in ["0", "started", "skipped", "holiday", "gone"] {
             model.path = []
             try await show(state())
-            model.path = [id]
+            model.path = [.meeting(id)]
             try await Task.sleep(for: .milliseconds(700))
         }
         try await show(state(health: .paused, states: [.off]))
@@ -87,7 +163,7 @@ struct MeetingAlarmWatchTests {
         }
         model.path = []
         try await show(current)
-        model.path = ["0"]
+        model.path = [.meeting("0")]
         try await Task.sleep(for: .milliseconds(700))
         #expect(asked.contains(.details(id: "0")))
         #expect(await model.details("0") == details)

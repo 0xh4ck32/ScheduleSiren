@@ -19,11 +19,54 @@ public struct JoinableMeeting: Sendable, Hashable, Codable, Identifiable {
     }
 }
 
+/// A meeting without an alarm, and why.
+public struct SkippedMeeting: Sendable, Hashable, Codable, Identifiable {
+    public let id: String
+    /// nil when the user hides titles.
+    public let title: String?
+    public let start: Date
+    public let end: Date?
+    public let reason: ExclusionReason
+
+    init?(_ line: AgendaLine, showsTitle: Bool) {
+        guard case .excluded(let reason) = line.decision else { return nil }
+        id = line.id
+        title = showsTitle ? line.title.shortForWatch : nil
+        start = line.startDate
+        end = line.endDate
+        // The keyword can be part of a title.
+        self.reason = if case .keywordExcluded = reason { .keywordExcluded("") } else { reason }
+    }
+}
+
+/// What the Watch app shows beside the meetings that ring.
+public struct WatchStatus: Sendable, Hashable, Codable {
+    static let mostSkipped = 60
+
+    public let skipped: [SkippedMeeting]
+    /// Alarm times set for a single meeting, by its ID.
+    public let ownLeadMinutes: [String: Int]
+    /// False when the person turned alarms off on the iPhone, which silences
+    /// the Watch too.
+    public let ringsOnPhone: Bool
+    /// What the iPhone's last check couldn't repair.
+    public let problems: [String]
+    /// The person's devices and whether each is paused.
+    public let pause: PauseOverview?
+    /// When the test alarm rings.
+    public let testAlarmAt: Date?
+}
+
+extension String {
+    /// Messages to the Watch have a size limit.
+    var shortForWatch: String { count > 80 ? prefix(79) + "…" : self }
+}
+
 /// Everything the Watch knows, always sent whole.
 public struct WatchState: Sendable, Hashable, Codable {
     public static let currentVersion = 1
-    /// Only the next two days leave the iPhone (WR-08).
-    public static let range: TimeInterval = 48 * 3600
+    /// The days Upcoming shows on every device (WR-08).
+    public static let range: TimeInterval = 7 * 86400
     /// For a meeting whose calendar gives no end.
     static let assumedLength: TimeInterval = 3600
 
@@ -36,9 +79,14 @@ public struct WatchState: Sendable, Hashable, Codable {
     public let alarmsConfirmed: Bool
     public let needsSetup: Bool
     public let joinable: [JoinableMeeting]
+    /// nil before setup, and in data from an older version.
+    public let status: WatchStatus?
 
     /// - Parameter outcome: the last check; nil when there was none yet.
-    public init(snapshot: SyncSnapshot?, outcome: ReconciliationOutcome?, needsSetup: Bool, showsTitles: Bool, now: Date) {
+    public init(
+        snapshot: SyncSnapshot?, outcome: ReconciliationOutcome?, needsSetup: Bool, showsTitles: Bool,
+        ringsOnPhone: Bool = true, pause: PauseOverview? = nil, testAlarmAt: Date? = nil, now: Date
+    ) {
         let end = now.addingTimeInterval(Self.range)
         version = Self.currentVersion
         sentAt = now
@@ -48,8 +96,15 @@ public struct WatchState: Sendable, Hashable, Codable {
         joinable = needsSetup ? [] : (outcome?.lines ?? []).compactMap { line in
             let lineEnd = line.endDate ?? line.startDate.addingTimeInterval(Self.assumedLength)
             guard line.decision == .eligible, line.joinLink != nil, line.startDate < end, lineEnd > now else { return nil }
-            return JoinableMeeting(id: line.id, title: showsTitles ? line.title : nil, start: line.startDate, end: lineEnd)
+            return JoinableMeeting(id: line.id, title: showsTitles ? line.title.shortForWatch : nil, start: line.startDate, end: lineEnd)
         }
+        let coming = (outcome?.lines ?? []).filter { $0.startDate < end && ($0.endDate ?? $0.startDate + Self.assumedLength) > now }
+        status = needsSetup ? nil : WatchStatus(
+            skipped: Array(coming.sorted { $0.startDate < $1.startDate }
+                .compactMap { SkippedMeeting($0, showsTitle: showsTitles) }.prefix(WatchStatus.mostSkipped)),
+            ownLeadMinutes: Dictionary(
+                coming.compactMap { line in line.leadOverride.map { (line.id, $0.minutes) } }, uniquingKeysWith: { first, _ in first }),
+            ringsOnPhone: ringsOnPhone, problems: outcome?.failures ?? [], pause: pause, testAlarmAt: testAlarmAt)
     }
 
     public func canJoin(_ id: String) -> Bool { joinable.contains { $0.id == id } }
@@ -71,7 +126,7 @@ public struct WatchState: Sendable, Hashable, Codable {
     public func showsSame(as other: WatchState) -> Bool {
         func key(_ s: WatchState) -> [AnyHashable] {
             [s.snapshot?.meetings, s.snapshot?.health, s.snapshot?.unscheduledCount, s.snapshot?.pausedUntil,
-             s.alarmsConfirmed, s.needsSetup, s.joinable]
+             s.alarmsConfirmed, s.needsSetup, s.joinable, s.status?.ringsOnPhone]
         }
         return key(self) == key(other)
     }
@@ -80,10 +135,19 @@ public struct WatchState: Sendable, Hashable, Codable {
 extension SyncSnapshot {
     func keepingMeetings(before end: Date) -> SyncSnapshot {
         SyncSnapshot(
-            version: version, generatedAt: generatedAt, meetings: meetings.filter { $0.meetingStart < end },
+            version: version, generatedAt: generatedAt, meetings: meetings.filter { $0.meetingStart < end }.map(\.shortForWatch),
             verifiedAlarmCount: verifiedAlarmCount, unscheduledCount: unscheduledCount, coverageEnd: coverageEnd,
             lastCalendarReadAt: lastCalendarReadAt, lastReconciliationAt: lastReconciliationAt, health: health,
             pausedUntil: pausedUntil)
+    }
+}
+
+private extension SnapshotMeeting {
+    var shortForWatch: SnapshotMeeting {
+        SnapshotMeeting(
+            id: id, title: title?.shortForWatch, meetingStart: meetingStart, alarmDate: alarmDate, alarmVerified: alarmVerified,
+            isFallbackToStart: isFallbackToStart, alarmGroupKey: alarmGroupKey, laterAlarmDates: laterAlarmDates,
+            alarmState: alarmState, snoozedUntil: snoozedUntil)
     }
 }
 
@@ -94,7 +158,7 @@ extension WidgetContent {
         guard let snapshot = state.snapshot else { return nil }
         self.init(
             snapshot: snapshot, now: now, calendar: calendar, groupsSharedAlarms: groupsSharedAlarms,
-            alarmsConfirmed: state.alarmsConfirmed, trustsStaleAlarms: false)
+            alarmsConfirmed: state.alarmsConfirmed, trustsStaleAlarms: false, isOffOnPhone: state.status?.ringsOnPhone == false)
     }
 }
 
@@ -107,6 +171,13 @@ public enum WatchRequest: Sendable, Hashable, Codable {
     case pause(until: Date?)
     case resume
     case join(id: String)
+    /// This meeting's own alarm time; nil follows the settings again.
+    case setLeadTime(id: String, minutes: Int?)
+    /// Sets or cancels the test alarm.
+    case testAlarm(Bool)
+    /// Asked when the settings are opened on the Watch.
+    case settings
+    case change(WatchSettingChange)
     /// Asked when a meeting is opened, so that places, people and notes stay
     /// off the Watch until then. The Watch doesn't save them.
     case details(id: String)
@@ -141,8 +212,11 @@ public struct WatchReply: Sendable, Hashable, Codable {
     public let state: WatchState
     /// Only in the answer to `WatchRequest.details`.
     public let details: WatchDetails?
+    /// In the answers to `WatchRequest.settings` and `.change`.
+    public let settings: WatchSettings?
 
-    public init(result: Result, state: WatchState, details: WatchDetails? = nil) {
+    public init(result: Result, state: WatchState, details: WatchDetails? = nil, settings: WatchSettings? = nil) {
+        self.settings = settings
         self.result = result
         self.state = state
         self.details = details

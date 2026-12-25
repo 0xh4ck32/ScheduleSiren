@@ -12,6 +12,8 @@ public struct WidgetContent: Sendable, Hashable {
 
     public enum Notice: Sendable, Hashable {
         case paused(until: Date?)
+        /// The person turned alarms off on the iPhone. Apple Watch only.
+        case offOnPhone
         case needsAttention
         case stale
     }
@@ -77,10 +79,11 @@ public struct WidgetContent: Sendable, Hashable {
     /// - Parameters:
     ///   - groupsSharedAlarms: false lists every meeting by itself.
     ///   - alarmsConfirmed: false when the last check failed.
+    ///   - isOffOnPhone: the iPhone is set not to ring.
     ///   - trustsStaleAlarms: false shows alarms in old data as `unknown`.
     public init(
         snapshot: SyncSnapshot, now: Date, calendar: Calendar = .current,
-        groupsSharedAlarms: Bool = true, alarmsConfirmed: Bool = true, trustsStaleAlarms: Bool = true
+        groupsSharedAlarms: Bool = true, alarmsConfirmed: Bool = true, trustsStaleAlarms: Bool = true, isOffOnPhone: Bool = false
     ) {
         let isStale = snapshot.isStale(referenceNow: now, maxAge: Self.staleAfter)
         let trusted = alarmsConfirmed && (trustsStaleAlarms || !isStale)
@@ -101,7 +104,9 @@ public struct WidgetContent: Sendable, Hashable {
         knowsComingDays = !isStale && alarmsConfirmed && snapshot.health != .needsAttention
         syncedAt = snapshot.generatedAt
 
-        if snapshot.health == .paused, snapshot.pausedUntil.map({ $0 > now }) ?? true {
+        if isOffOnPhone {
+            notice = .offOnPhone
+        } else if snapshot.health == .paused, snapshot.pausedUntil.map({ $0 > now }) ?? true {
             notice = .paused(until: snapshot.pausedUntil)
         } else if !alarmsConfirmed || snapshot.health == .needsAttention || snapshot.unscheduledCount > 0 {
             notice = .needsAttention

@@ -79,10 +79,10 @@ private func freshSettings() -> SettingsStore {
 
 @Test @MainActor func alertSaysWhenTheMeetingStarts() {
     let now = Date()
-    #expect(AlertContent.when(now + 600, now: now) == "Starts in 10 min")
-    #expect(AlertContent.when(now + 20, now: now) == "Starts in 20 s")
-    #expect(AlertContent.when(now - 5, now: now) == "Starting now")
-    #expect(AlertContent.when(now - 180, now: now) == "Started 3 min ago")
+    #expect(StartText.text(now + 600, now: now) == "Starts in 10 min")
+    #expect(StartText.text(now + 20, now: now) == "Starts in 20 s")
+    #expect(StartText.text(now - 5, now: now) == "Starting now")
+    #expect(StartText.text(now - 180, now: now) == "Started 3 min ago")
 }
 
 /// This Mac runs the test, so reading its state must at least not crash.

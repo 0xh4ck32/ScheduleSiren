@@ -35,6 +35,9 @@ enum Theme {
     static let page = Color(.systemGroupedBackground)
     static let card = Color(.secondarySystemGroupedBackground)
     static let quietFill = Color(.tertiarySystemFill)
+    #elseif os(watchOS)
+    /// Behind a badge on a list row.
+    static let card = Color(hex: 0x1C1C1E)
     #endif
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {

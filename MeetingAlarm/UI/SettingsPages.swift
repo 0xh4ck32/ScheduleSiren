@@ -69,28 +69,3 @@ struct VolumePicker: View {
             : "The \(deviceName) alarm sound always rings at your \(deviceName)'s own alarm volume. Choose another sound to set the volume here."
     }
 }
-
-/// FR-02: a calendar can have its own lead time.
-struct CalendarLeadPage: View {
-    @ObservedObject var coordinator: AppCoordinator
-    let choices: [CalendarService.CalendarChoice]
-
-    var body: some View {
-        Form {
-            ForEach(CalendarService.CalendarAccount.group(choices)) { account in
-                Section(account.name) {
-                    ForEach(account.calendars) { calendar in
-                        LeadTimePicker(
-                            title: calendar.title, noneLabel: "Default",
-                            minutes: Binding(
-                                get: { coordinator.settings.calendarLeadMinutes[calendar.id] },
-                                set: { coordinator.setting(\.calendarLeadMinutes).wrappedValue[calendar.id] = $0 }))
-                    }
-                }
-            }
-        }
-        .headerProminence(.increased)
-        .navigationTitle("Times by calendar")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
