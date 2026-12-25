@@ -97,7 +97,8 @@ that never reach the screen (`MacScreen`). Set
 
 To see the real app without a calendar, start a Debug build with `-MADemo`:
 fictional meetings held in memory, separate settings, and Join opens nothing.
-Add `-MARingSoon` for an alert after 9 seconds, `-MAInUse` to show it although
+Add `-MARingSoon -MAAway -MAPauseDevices` for an alert that stays silent and that
+the iPhone had no alarm for. Add `-MARingSoon` for an alert after 9 seconds, `-MAInUse` to show it although
 nobody touches the Mac, and `-MAMute` for no sound. Skip setup with
 `-settings.onboardingCompleted.v1 YES`. Release builds ignore the `-MA` options.
 

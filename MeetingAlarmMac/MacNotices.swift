@@ -5,6 +5,7 @@ import SwiftUI
 /// in the menu and in the window.
 struct MacNotices: View {
     @ObservedObject var coordinator: MacCoordinator
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if !coordinator.calendarAccess {
@@ -27,11 +28,15 @@ struct MacNotices: View {
         if !coordinator.opensAtLogin {
             row("No alerts after a restart until you open Schedule Siren.", "Open at login") { coordinator.setOpensAtLogin(true) }
         }
-        if coordinator.skippedToday > 0 {
-            row(coordinator.skippedToday == 1
-                ? "1 alert stayed silent today: this Mac wasn't in use."
-                : "\(coordinator.skippedToday) alerts stayed silent today: this Mac wasn't in use.", isWarning: false)
+        let skipped = coordinator.skippedSummary
+        if let missed = skipped.missed {
+            row(missed, "Check calendars") {
+                coordinator.settingsPage = .meetings
+                openSettings()
+                NSApp.activate()
+            }
         }
+        if let unconfirmed = skipped.unconfirmed { row(unconfirmed, isWarning: false) }
     }
 
     @ViewBuilder

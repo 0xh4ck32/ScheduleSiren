@@ -46,7 +46,7 @@
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Schedule Siren sets system alarms that sound when your meetings start, even when your device is locked or on silent.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Schedule Siren reads your calendar events on this device so it can schedule real alarms for your meetings. Your calendar data never leaves your devices.</string>
+	<string>Schedule Siren reads your calendar events on this device so it can schedule real alarms for your meetings. Only your devices can read your meetings.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>

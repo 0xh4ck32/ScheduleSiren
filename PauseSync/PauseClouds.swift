@@ -33,7 +33,10 @@ actor DemoPauseCloud: PauseCloud {
         #else
         let kind = DeviceKind.mac
         #endif
-        answering = SharedDevice(id: UUID(), kind: kind, hasWatch: kind == .iPhone, confirmed: nil, alarmsUntil: end, seenAt: now)
+        answering = SharedDevice(
+            id: UUID(), kind: kind, hasWatch: kind == .iPhone, confirmed: nil, alarmsUntil: end, seenAt: now,
+            // An iPhone without an alarm for any of the Mac's meetings.
+            alarms: kind == .iPhone ? SharedAlarms(since: now.addingTimeInterval(-86400), codes: []) : nil)
         silent = SharedDevice(id: UUID(), kind: .iPad, confirmed: nil, alarmsUntil: end, seenAt: now)
     }
 
@@ -46,7 +49,7 @@ actor DemoPauseCloud: PauseCloud {
         self.pause = pause.received(at: made)
         answering = SharedDevice(
             id: answering.id, kind: answering.kind, hasWatch: answering.hasWatch, confirmed: self.pause,
-            alarmsUntil: answering.alarmsUntil, seenAt: Date())
+            alarmsUntil: answering.alarmsUntil, seenAt: Date(), alarms: answering.alarms)
         if isStuck, pause.isPaused {
             silent = SharedDevice(id: silent.id, kind: silent.kind, confirmed: self.pause, alarmsUntil: silent.alarmsUntil, seenAt: Date())
         }

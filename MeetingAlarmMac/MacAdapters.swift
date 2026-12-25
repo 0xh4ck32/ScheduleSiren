@@ -127,6 +127,9 @@ enum MacEnvironment {
     /// Alerts show although nobody touches the Mac.
     static var countsAsInUse: Bool { isDemo && CommandLine.arguments.contains("-MAInUse") }
 
+    /// Alerts stay silent although somebody uses the Mac.
+    static var countsAsAway: Bool { isDemo && CommandLine.arguments.contains("-MAAway") }
+
     /// Setup from the start; its calendar question is answered with yes.
     static var showsSetup: Bool { isDemo && CommandLine.arguments.contains("-MAShowSetup") }
 

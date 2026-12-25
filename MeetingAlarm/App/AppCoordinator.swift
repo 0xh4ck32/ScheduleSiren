@@ -105,6 +105,13 @@ final class AppCoordinator: MeetingChoices {
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
+    /// Tells the other devices what a check found here.
+    func report(_ result: ReconciliationOutcome, with pause: SharedPause?) {
+        guard result.lastReconciliationAt != nil else { return }
+        sharing?.found(result.lines)
+        if result.failures.isEmpty { sharing?.checked(with: pause) }
+    }
+
     /// Never waited for by anything on screen. iOS leaves the app some time
     /// to finish when the person goes to another app.
     private func startSharing() {
@@ -165,7 +172,7 @@ final class AppCoordinator: MeetingChoices {
         config.refreshesWhilePaused = sharing != nil && settings.sharesPauses
         let result = await coordinator.reconcile(config: config)
         outcome = result
-        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        report(result, with: shared)
         startSharing()
         History.shared.add(.check(trigger, succeeded: result.lastReconciliationAt != nil))
         AlarmLog.app.info(

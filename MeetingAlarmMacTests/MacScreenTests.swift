@@ -200,9 +200,9 @@ struct MacScreenTests {
         #expect(opened == 1)
         let new = Rig { $0.onboardingCompleted = false }
         #expect(await MacScreen(MenuView(coordinator: new.app)).shows("Finish setting up"))
-        let away = Rig(startsIn: 900) { $0.skippedAlerts = [Date(), Date()] }
+        let away = Rig(startsIn: 900) { $0.skippedAlerts = [SkippedAlert(date: Date(), title: "Team sync", start: Date(), code: nil)] }
         await away.app.check()
-        #expect(await MacScreen(MenuView(coordinator: away.app)).shows("2 alerts stayed silent today"))
+        #expect(await MacScreen(MenuView(coordinator: away.app)).shows("No alert on this Mac for “Team sync”"))
     }
 
     @Test func theMenuBarLabelShowsTheState() async {

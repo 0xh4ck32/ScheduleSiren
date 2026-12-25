@@ -70,8 +70,14 @@ public struct SharedDevice: Sendable, Hashable, Codable, Identifiable {
     /// Its alarms are set up to here at most.
     public let alarmsUntil: Date
     public let seenAt: Date
+    /// The meetings it has alarms for. nil from a Mac and from older versions.
+    public let alarms: SharedAlarms?
 
-    public init(id: UUID, kind: DeviceKind, hasWatch: Bool = false, confirmed: SharedPause?, alarmsUntil: Date, seenAt: Date) {
+    public init(
+        id: UUID, kind: DeviceKind, hasWatch: Bool = false, confirmed: SharedPause?, alarmsUntil: Date, seenAt: Date,
+        alarms: SharedAlarms? = nil
+    ) {
+        self.alarms = alarms
         self.id = id
         self.kind = kind
         self.hasWatch = hasWatch
@@ -85,7 +91,7 @@ public struct SharedDevice: Sendable, Hashable, Codable, Identifiable {
 
     func isWorthSaving(over old: SharedDevice?) -> Bool {
         guard let old else { return true }
-        return old.confirmed != confirmed || old.hasWatch != hasWatch || old.kind != kind
+        return old.confirmed != confirmed || old.hasWatch != hasWatch || old.kind != kind || old.alarms != alarms
             || seenAt.timeIntervalSince(old.seenAt) >= Self.renewsAfter
     }
 }
@@ -109,6 +115,8 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     public private(set) var mustLeave = false
     /// Every other device, as last fetched.
     public private(set) var others: [SharedDevice] = []
+    /// Optional, so that what older versions saved still decodes.
+    private var alarmRecord: AlarmRecord?
 
     public init(deviceID: UUID = UUID(), installation: String? = nil) {
         self.deviceID = deviceID
@@ -171,6 +179,15 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     public mutating func prepared() { isPrepared = true }
     public mutating func left() { mustLeave = false }
     public mutating func confirm(_ pause: SharedPause) { confirmed = pause }
+
+    /// A check found these meetings and their alarms on this device.
+    public mutating func update(alarmsOf lines: [AgendaLine], now: Date) {
+        var record = alarmRecord ?? AlarmRecord(since: now)
+        record.update(with: lines, now: now)
+        alarmRecord = record
+    }
+
+    var alarms: SharedAlarms? { alarmRecord?.shared }
 
     public mutating func update(others new: [SharedDevice]) { others = new.filter { $0.id != deviceID } }
 

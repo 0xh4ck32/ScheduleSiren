@@ -162,6 +162,16 @@ final class MeetingAlarmMacUITests: XCTestCase {
         answer("Join Design Review with Zoom")
     }
 
+    /// The demo's iPhone has no alarm for any meeting.
+    func testAMissedAlertNamesTheMeetingAndLeadsToTheCalendars() {
+        launch("-MARingSoon", "-MAAway", "-MAPauseDevices")
+        openMenu()
+        see(containing: "had no alarm on your iPhone", within: 25)
+        XCTAssertFalse(button("Dismiss").exists, "No alert while nobody uses the Mac")
+        control("Check calendars").click()
+        see("Which meetings alert", within: 5)
+    }
+
     /// Control-Option-Command-J, which works in every app.
     func testTheKeyboardShortcutJoinsFromAnAlert() {
         launch("-MARingSoon")

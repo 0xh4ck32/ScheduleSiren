@@ -51,9 +51,9 @@ extension SettingsStore {
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "mac.joinShortcut.v1") }
     }
 
-    /// When alerts stayed silent because nobody was at the Mac. Times only.
-    var skippedAlerts: [Date] {
-        get { defaults.array(forKey: "mac.skippedAlerts.v1") as? [Date] ?? [] }
-        set { defaults.set(Array(newValue.suffix(50)), forKey: "mac.skippedAlerts.v1") }
+    /// Alerts left out because nobody was at the Mac, for a day and a half.
+    var skippedAlerts: [SkippedAlert] {
+        get { defaults.data(forKey: "mac.skippedAlerts.v2").flatMap { try? JSONDecoder().decode([SkippedAlert].self, from: $0) } ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "mac.skippedAlerts.v2") }
     }
 }

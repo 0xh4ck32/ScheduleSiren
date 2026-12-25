@@ -49,6 +49,7 @@ final class MacCoordinator: MeetingChoices {
     @Published private(set) var problem: String?
     /// Goes up each time the user opens the app although it runs already.
     @Published private(set) var windowRequests = 0
+    @Published var settingsPage = SettingsPage.general
     @Published private(set) var alerts: [ActiveAlert] = []
     /// Moves on every minute, for the countdowns.
     @Published private(set) var now = Date()
@@ -214,8 +215,22 @@ final class MacCoordinator: MeetingChoices {
         guard !due.ringing.isEmpty || !due.skipped.isEmpty else { return }
         AlarmLog.app.info("alerts due: shown=\(due.ringing.count, privacy: .public) skipped=\(due.skipped.count, privacy: .public)")
         for request in due.ringing { ring(request, at: date) }
-        settings.skippedAlerts += due.skipped.filter { $0.alarmID != Self.testAlertID }.map { _ in date }
+        noteSkipped(due, at: date)
         Task { await check() }
+    }
+
+    private func noteSkipped(_ due: InAppAlarmScheduler.Due, at date: Date) {
+        func lines(of request: AlarmRequest) -> [AgendaLine] {
+            (outcome?.lines ?? []).filter { request.memberIDs.contains($0.id) }
+        }
+        var skipped = settings.skippedAlerts
+        for request in due.skipped where request.alarmID != Self.testAlertID {
+            let meetings = lines(of: request)
+            for line in meetings { skipped.add(SkippedAlert(line, showsTitle: settings.snapshotShowsTitles, date: date)) }
+            if meetings.isEmpty { skipped.add(SkippedAlert(date: date, title: nil, start: request.alarmDate, code: nil)) }
+        }
+        skipped.removeShown(Set(due.ringing.flatMap(lines).map { MeetingCode.code(title: $0.title, start: $0.startDate) }))
+        if skipped != settings.skippedAlerts { settings.skippedAlerts = skipped }
     }
 
     private func calendarChanged() {
@@ -431,7 +446,15 @@ final class MacCoordinator: MeetingChoices {
         await check()
     }
 
-    var skippedToday: Int { settings.skippedAlerts.filter { Calendar.current.isDateInToday($0) }.count }
+    var skippedToday: Int { settings.skippedAlerts.filter { Calendar.current.isDateInToday($0.date) }.count }
+
+    /// Asks the shared devices again each time, because the iPhone's answer
+    /// may arrive after the alert was left out.
+    var skippedSummary: SkippedAlertSummary {
+        SkippedAlertSummary(
+            settings.skippedAlerts, devices: settings.sharesPauses ? sharing?.state.others ?? [] : [],
+            showsTitles: settings.snapshotShowsTitles, now: Date())
+    }
 
     /// Today's meetings that aren't over, and snoozed ones.
     var today: [AgendaLine] {

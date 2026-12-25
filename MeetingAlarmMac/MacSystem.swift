@@ -6,6 +6,7 @@ import ServiceManagement
 extension MacPresence {
     /// Read at the moment an alarm is due. Needs no permission.
     static var current: MacPresence {
+        if MacEnvironment.countsAsAway { return MacPresence(isLocked: true, isDisplayAsleep: false, idle: 0) }
         if MacEnvironment.countsAsInUse { return MacPresence(isLocked: false, isDisplayAsleep: false, idle: 0) }
         let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
         // ~0 stands for any kind of keyboard or pointer event.

@@ -116,6 +116,46 @@ struct PauseSharingTests {
         await mac.check()
     }
 
+    @Test func thePhoneSharesItsAlarmsAndTheMacNothing() async {
+        let start = phone.now.addingTimeInterval(3600)
+        let line = AgendaLine(
+            id: "1", title: "Team sync", startDate: start, decision: .eligible, plannedAlarmDate: start, isFallbackToStart: false,
+            isVerified: true, verifiedAlarmDates: [start])
+        phone.sharing.found([line])
+        await phone.check()
+        await mac.sharing.sync()
+        let shared = mac.sharing.state.others.first { $0.kind == .iPhone }?.alarms
+        #expect(shared?.codes == [MeetingCode.code(title: "Team sync", start: start)])
+        #expect(phone.sharing.state.others.first { $0.kind == .mac }?.alarms == nil)
+        // The same again needs no further save; a lost alarm does.
+        let saves = cloud.saves
+        phone.sharing.found([line])
+        await phone.check()
+        #expect(cloud.saves == saves)
+        phone.sharing.found([])
+        await phone.check()
+        await mac.sharing.sync()
+        #expect(mac.sharing.state.others.first { $0.kind == .iPhone }?.alarms?.codes == [])
+    }
+
+    @Test func nothingIsRecordedWhileSharingIsOff() {
+        phone.sharing.turn(on: false)
+        phone.sharing.found([])
+        #expect(phone.sharing.state.alarms == nil)
+    }
+
+    /// Saved or sent by a version that didn't know about alarms.
+    @Test func olderDataStillDecodes() throws {
+        let device = SharedDevice(id: UUID(), kind: .iPhone, confirmed: nil, alarmsUntil: phone.now, seenAt: phone.now)
+        let data = try JSONEncoder().encode(device)
+        #expect(!String(decoding: data, as: UTF8.self).contains("alarms\""))
+        #expect(try JSONDecoder().decode(SharedDevice.self, from: data) == device)
+        let state = PauseSharingState()
+        let saved = try JSONEncoder().encode(state)
+        #expect(!String(decoding: saved, as: UTF8.self).contains("alarmRecord"))
+        #expect(try JSONDecoder().decode(PauseSharingState.self, from: saved) == state)
+    }
+
     @Test func aPauseReachesTheOtherDeviceAndIsConfirmed() async {
         await phone.set(paused: true)
         #expect(phone.sign(.mac, after: 5) == .waiting && phone.sign(.mac) == .mayRing)

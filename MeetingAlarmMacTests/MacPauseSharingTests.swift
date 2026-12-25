@@ -79,6 +79,45 @@ import Testing
         #expect(await screen.shows("may still be paused"))
     }
 
+    /// The whole way from a left out alert to the menu.
+    @Test func aLeftOutAlertIsReportedOnlyIfTheIPhoneHadNoAlarm() async throws {
+        for hadAlarm in [true, false] {
+            let cloud = PauseStandIn()
+            let rig = Rig(startsIn: 1)
+            rig.isInUse = false
+            await rig.app.check()
+            let line = try #require(rig.app.outcome?.lines.first)
+            let codes = hadAlarm ? [MeetingCode.code(title: line.title, start: line.startDate)] : []
+            await cloud.add(.iPhone, alarms: SharedAlarms(since: Date() - 3600, codes: codes))
+            rig.app.sharePauses(through: cloud)
+            #expect(await rig.waits { rig.app.skippedToday == 1 })
+            await rig.app.sharing?.sync()
+            #expect(rig.app.alerts.isEmpty && rig.app.skippedSummary.unconfirmed == nil)
+            #expect((rig.app.skippedSummary.missed == nil) == hadAlarm)
+            let screen = MacScreen(VStack { MacNotices(coordinator: rig.app) }.frame(width: 360))
+            if hadAlarm {
+                #expect(!rig.app.settings.skippedAlerts.isEmpty)
+            } else {
+                #expect(await screen.shows("“Fictional” at"))
+                #expect(await screen.shows("had no alarm on your iPhone"))
+                try screen.save("menu-missed-alert")
+                await screen.press("Check calendars")
+                #expect(rig.app.settingsPage == .meetings)
+            }
+            #expect(await cloud.alarms(of: .mac) == nil, "The Mac shares nothing about meetings")
+        }
+    }
+
+    /// Titles switched off stay off in what is saved, too.
+    @Test func hiddenTitlesAreNotSavedWithALeftOutAlert() async {
+        let rig = Rig(startsIn: 0.5) { $0.snapshotShowsTitles = false }
+        rig.isInUse = false
+        await rig.app.check()
+        #expect(await rig.waits { rig.app.skippedToday == 1 })
+        #expect(rig.app.settings.skippedAlerts.map(\.title) == [nil])
+        #expect(rig.app.skippedSummary.unconfirmed?.hasPrefix("No alert on this Mac for your ") == true)
+    }
+
     @Test func aPauseCanEndOnADate() async {
         var end: Date?
         let screen = MacScreen(PauseUntilDateView { end = $0 }, size: CGSize(width: 300, height: 400))

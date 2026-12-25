@@ -1,16 +1,18 @@
 import MeetingAlarmCore
 import SwiftUI
 
+enum SettingsPage { case general, alerts, meetings, status }
+
 /// Settings (MR-06), and the state of alerts (MR-08).
 struct MacSettingsView: View {
     @ObservedObject var coordinator: MacCoordinator
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings(coordinator: coordinator) }
-            Tab("Alerts", systemImage: "bell") { AlertSettings(coordinator: coordinator) }
-            Tab("Meetings", systemImage: "calendar") { MeetingSettings(coordinator: coordinator) }
-            Tab("Status", systemImage: "checkmark.circle") { StatusSettings(coordinator: coordinator) }
+        TabView(selection: $coordinator.settingsPage) {
+            Tab("General", systemImage: "gearshape", value: SettingsPage.general) { GeneralSettings(coordinator: coordinator) }
+            Tab("Alerts", systemImage: "bell", value: SettingsPage.alerts) { AlertSettings(coordinator: coordinator) }
+            Tab("Meetings", systemImage: "calendar", value: SettingsPage.meetings) { MeetingSettings(coordinator: coordinator) }
+            Tab("Status", systemImage: "checkmark.circle", value: SettingsPage.status) { StatusSettings(coordinator: coordinator) }
         }
         .formStyle(.grouped)
         .frame(width: 540, height: 560)

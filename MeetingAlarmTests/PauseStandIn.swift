@@ -22,11 +22,12 @@ actor PauseStandIn: PauseCloud {
     func receive(_ new: SharedPause) { pause = new }
 
     /// Another device, last seen a while ago.
-    func add(_ kind: DeviceKind, confirmed: SharedPause? = nil) {
+    func add(_ kind: DeviceKind, confirmed: SharedPause? = nil, alarms: SharedAlarms? = nil) {
         let id = UUID(), now = Date()
-        devices[id] = SharedDevice(id: id, kind: kind, confirmed: confirmed, alarmsUntil: now + 6 * 86400, seenAt: now - 60)
+        devices[id] = SharedDevice(id: id, kind: kind, confirmed: confirmed, alarmsUntil: now + 6 * 86400, seenAt: now - 60, alarms: alarms)
     }
 
+    func alarms(of kind: DeviceKind) -> SharedAlarms? { devices.values.first { $0.kind == kind }?.alarms }
     func confirmed(by kind: DeviceKind) -> SharedPause? { devices.values.first { $0.kind == kind }?.confirmed }
 
     func account() throws -> String {

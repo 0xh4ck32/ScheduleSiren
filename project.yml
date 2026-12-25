@@ -48,7 +48,7 @@ targets:
         CFBundleDisplayName: Schedule Siren
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads your calendar events on this device so it can schedule real alarms for your meetings. Your calendar data never leaves your devices."
+        NSCalendarsFullAccessUsageDescription: "Schedule Siren reads your calendar events on this device so it can schedule real alarms for your meetings. Only your devices can read your meetings."
         NSAlarmKitUsageDescription: "Schedule Siren sets system alarms that sound when your meetings start, even when your device is locked or on silent."
         BGTaskSchedulerPermittedIdentifiers:
           - com.0xh4ck32.schedulesiren.refresh

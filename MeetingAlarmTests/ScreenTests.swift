@@ -195,6 +195,24 @@ final class ScreenTests {
         await app.setPaused(false)
     }
 
+    /// The Mac asks for this after it left out an alert.
+    @Test func theAlarmsOfACheckGoToTheOtherDevices() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        let set = line("Set", 1, dates: 1)
+        app.report(outcome([set, line("Gap", 2, planned: false, verified: false)]), with: nil)
+        await app.sharing?.sync()
+        let kind: DeviceKind = UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone
+        #expect(await cloud.alarms(of: kind)?.codes == [MeetingCode.code(title: "Set", start: set.startDate)])
+        app.report(outcome(wasRead: false), with: nil)
+        await app.sharing?.sync()
+        #expect(await cloud.alarms(of: kind)?.codes.count == 1, "A failed check says nothing")
+        let screen = try ScreenHost(SettingsView(coordinator: app), size: CGSize(width: 402, height: 4000))
+        defer { screen.close() }
+        #expect(await screen.shows("Your Mac can then also tell which meetings have an alarm"))
+    }
+
     @Test func theTabsShowTheirScreens() async throws {
         // Still today, also late in the evening.
         let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
@@ -317,10 +335,10 @@ final class ScreenTests {
     /// not claim that they stay on it.
     @Test func privacyTextsAllowForTheWatch() async throws {
         let permission = try #require(Bundle.main.object(forInfoDictionaryKey: "NSCalendarsFullAccessUsageDescription") as? String)
-        #expect(permission.contains("never leaves your devices"))
+        #expect(permission.contains("Only your devices can read your meetings."))
         let screen = try ScreenHost(OnboardingView(coordinator: app))
         defer { screen.close() }
-        #expect(await screen.shows("Your calendar stays on your devices."))
+        #expect(await screen.shows("Only your devices can read your meetings."))
     }
 
     @Test func soundsCalendarsAndHoursHaveTheirPages() async throws {

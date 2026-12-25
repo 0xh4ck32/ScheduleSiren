@@ -127,6 +127,14 @@ public final class PauseSharing {
         store()
     }
 
+    /// A check read the calendar and the alarms, even if some couldn't be set.
+    /// Only iPhone and iPad report this: the Mac asks what they cover.
+    public func found(_ lines: [AgendaLine]) {
+        guard app.isOn() else { return }
+        state.update(alarmsOf: lines, now: clock())
+        store()
+    }
+
     /// The switch in Settings.
     public func turn(on isOn: Bool) {
         guard app.isOn() != isOn else { return }
@@ -247,7 +255,8 @@ public final class PauseSharing {
         let seen = lastCheck ?? clock()
         return SharedDevice(
             id: state.deviceID, kind: app.kind, hasWatch: app.hasWatch(), confirmed: state.confirmed,
-            alarmsUntil: seen.addingTimeInterval(Self.alarmRange), seenAt: seen)
+            alarmsUntil: seen.addingTimeInterval(Self.alarmRange), seenAt: seen,
+            alarms: state.alarms)
     }
 
     // MARK: On screen

@@ -2,7 +2,8 @@ import CloudKit
 import MeetingAlarmCore
 
 /// The person's private CloudKit database. It holds the pause and one record
-/// per device, all in encrypted fields, and nothing about meetings (PR-04).
+/// per device, all in encrypted fields, and nothing readable about
+/// meetings (PR-10).
 actor CloudKitPauseCloud: PauseCloud {
     private enum RecordType { static let pause = "Pause", device = "Device" }
     /// JSON, so a later version can add to it without changing the published

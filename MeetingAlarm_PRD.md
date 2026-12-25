@@ -193,7 +193,7 @@ Store only the minimum information necessary for alarm ownership, matching, over
 | PR-07 | Use least-privilege permissions and review entitlements, privacy manifest, App Store privacy disclosures, required permission purpose strings and dependency licenses. |
 | PR-08 | Reset/deletion operations and permission revocation must fail safely; avoid orphaned alarms or presenting stale private information. |
 | PR-09 | The iPhone, iPad and Mac apps may send crashes, hangs and alarm problems to Sentry, without calendar content and only while "Send problem reports" is on. Widgets and the Watch app send nothing. Added December 24, 2026. |
-| PR-10 | While "Share pauses with my devices" is on, the iPhone, iPad and Mac apps keep in the person's private CloudKit database only: the pause (on or off, its end, when and on which kind of device it was changed) and, per device, a random identifier, its kind, whether it has a Watch, the pause it confirmed, how far its alarms reach and when it was last seen. All of it in encrypted fields, never anything from the calendar. A device shows as paused only after it removed its alarms. For 1.1, added December 24, 2026. |
+| PR-10 | While "Share pauses with my devices" is on, the iPhone, iPad and Mac apps keep in the person's private CloudKit database only: the pause (on or off, its end, when and on which kind of device it was changed) and, per device, a random identifier, its kind, whether it has a Watch, the pause it confirmed, how far its alarms reach, when it was last seen and, from an iPhone or iPad, a code for each meeting it has an alarm for (`MeetingCode`, a hash of the title and start). All of it in encrypted fields, and no readable calendar content. App texts say "Only your devices can read your meetings." Codes approved by the owner December 24, 2026. A device shows as paused only after it removed its alarms. For 1.1, added December 24, 2026. |
 
 Do not make marketing claims of zero data collection by Apple or external calendar providers; the app itself does not collect or share calendar content. Calendar providers continue their existing iOS-managed sync. No third-party tracking SDKs are permitted.
 
@@ -321,7 +321,7 @@ Not in the first Watch release: watch-only backup alarms using `WKExtendedRuntim
 
 **Minimum:** macOS 26. AlarmKit is not available on macOS, so the Mac app reads the Mac's own calendars through EventKit and raises its own alert. It is a native SwiftUI app, not the iPhone app running on Apple silicon.
 
-**Active-use rule:** The Mac alerts only when the user is actively using the Mac: the session is unlocked, the display is awake, and there has been recent keyboard or pointer input (within the last 5 minutes). Otherwise the Mac stays silent and records the alert as skipped; the iPhone and Apple Watch alarm is the alarm of record. This avoids double alarms without any cross-device sync.
+**Active-use rule:** The Mac alerts only when the user is actively using the Mac: the session is unlocked, the display is awake, and there has been recent keyboard or pointer input (within the last 5 minutes). Otherwise the Mac stays silent and records the alert as skipped; the iPhone and Apple Watch alarm is the alarm of record. This avoids double alarms without any cross-device sync. The Mac says nothing about a skipped alert if the iPhone had an alarm for that meeting, names the meeting if it had none, and otherwise says only why the Mac was silent (PR-10; an iPad stands in when there is no iPhone).
 
 | ID | Requirement |
 |---|---|

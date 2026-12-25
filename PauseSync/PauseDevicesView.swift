@@ -87,13 +87,22 @@ struct SharePausesToggle: View {
     /// After the switch was turned: contact iCloud.
     let changed: () -> Void
 
+    #if os(macOS)
+    private static let note = "This Mac can then also tell which meetings had an alarm on your iPhone."
+    #else
+    private static let note = "Your Mac can then also tell which meetings have an alarm on this device."
+    #endif
+
     var body: some View {
         if needsAccount {
             Text("Sign in to iCloud to share pauses").foregroundStyle(Theme.secondaryText)
         } else {
-            Toggle("Share pauses with my devices", isOn: Binding(
-                get: { isOn }, set: { sharing.turn(on: $0); changed() }))
-                .tint(Theme.switchOn)
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Share pauses with my devices", isOn: Binding(
+                    get: { isOn }, set: { sharing.turn(on: $0); changed() }))
+                    .tint(Theme.switchOn)
+                Text(Self.note).font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
         }
     }
 }
