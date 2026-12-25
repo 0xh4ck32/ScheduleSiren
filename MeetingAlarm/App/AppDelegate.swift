@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        History.shared.add(.wokenByICloud(inBackground: application.applicationState != .active))
+        History.shared.add(.wokenByICloud(
+            inBackground: application.applicationState != .active, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
         Task {
             await AppCoordinator.shared.sharing?.sync()
             completionHandler(.newData)

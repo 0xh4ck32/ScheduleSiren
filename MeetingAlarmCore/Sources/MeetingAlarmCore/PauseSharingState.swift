@@ -214,7 +214,8 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     /// iCloud took `sent`. The person may have made another change meanwhile.
     public mutating func sentSwitches(_ sent: MeetingSwitches, receivedAt: Date) {
         var new = switches
-        new.merge(sent.received(at: receivedAt), now: receivedAt)
+        // Only the next fetch drops old choices, by this device's clock.
+        new.merge(sent.received(at: receivedAt), now: .distantPast)
         meetingSwitches = new
         switchesUnsent = new.addsTo(sent)
     }
