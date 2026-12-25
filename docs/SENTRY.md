@@ -13,7 +13,7 @@ The code is `Reporting/ProblemReporter.swift`.
 - **Alarm problems**: the fixed list `AlarmProblem`, with a count and the kind
   and number of the system error. Each one is sent once per run of the app.
 - With each of these: the latest steps (`history.txt` events and the counts of
-  each check), app version, device model, free memory, system version, language,
+  each check), app version, where this copy came from, device model, free memory, system version, language,
   region and time zone, and a random number for the installation.
 
 Sentry is set to store no IP address and no place derived from it (Project
@@ -34,6 +34,25 @@ separate on each device.
   who share analytics with developers, are in Xcode, Organizer, Crashes.
 - **Widgets**: also only in Xcode's Organizer.
 
+## Which copy sent it
+
+The `environment` of each report, a filter at the top of every Sentry page:
+
+| Environment | Copy |
+|---|---|
+| `production` | App Store |
+| `testflight` | TestFlight, and App Review |
+| `direct-install` | Put on the device from this Mac |
+| `development` | Debug build asked to send a test report |
+
+`Reporting/InstallSource.swift` decides this. Builds up to 28 always said
+`production`.
+
+Hangs come only from the system (MetricKit). Sentry's own hang tracker is off:
+it reported a 53-minute "hang" when iOS had suspended the app after a background
+check. In direct installs the report "The OS watchdog terminated your app" is
+off too, because installing a new build over a running app looks the same.
+
 ## Working with issues
 
 ```
@@ -43,7 +62,11 @@ sentry issue view <ID>
 
 The CLI installs with `curl https://cli.sentry.dev/install -fsS | bash`; sign in
 with `sentry auth login`. `fastlane beta` uploads the symbols that make crashes
-readable.
+readable. For a build installed directly, upload them by hand:
+
+```
+sentry debug-file upload softwaredevelopmentio/schedule-siren build/device/Build/Products/Release-iphoneos --wait
+```
 
 ## Trying it
 

@@ -61,6 +61,49 @@ import Testing
         #expect(options.beforeSend != nil)
     }
 
+    /// Sentry's own hang tracker took a sleeping app for a hanging one: 53
+    /// minutes, after a background check. The system's reports (MetricKit) don't.
+    @Test func onlyTheSystemReportsHangs() {
+        let options = Options()
+        ProblemReporter.configure(options)
+        #expect(!options.enableAppHangTracking)
+        #expect(options.enableMetricKit)
+    }
+
+    /// Test builds must not look like customers' copies in Sentry.
+    @Test(arguments: [
+        (true, "receipt", InstallSource.direct),
+        (true, "sandboxReceipt", .direct),
+        (false, "sandboxReceipt", .testFlight),
+        (false, "receipt", .appStore),
+        (false, nil, .appStore),
+    ] as [(Bool, String?, InstallSource)])
+    func anIPhoneKnowsWhereItsAppCameFrom(hasProfile: Bool, receipt: String?, source: InstallSource) {
+        #expect(InstallSource.onIPhone(hasProfile: hasProfile, receiptName: receipt) == source)
+    }
+
+    /// This test runs in a copy built on this Mac.
+    @Test func theMacKnowsWhereItsAppCameFrom() {
+        #expect(InstallSource.current == .direct)
+    }
+
+    /// A misspelled requirement would quietly make every Mac a direct install.
+    @Test func theMarksOfTheStoresAreValidRequirements() {
+        #expect(InstallSource.requirement(for: InstallSource.testFlightMark) != nil)
+        #expect(InstallSource.requirement(for: InstallSource.appStoreMark) != nil)
+    }
+
+    /// Copying a new build onto a device ends the running app, which Sentry
+    /// took for the system ending it.
+    @Test func onlyCopiesFromAStoreReportBeingEndedByTheSystem() {
+        for source in [InstallSource.direct, .testFlight, .appStore] {
+            let options = Options()
+            ProblemReporter.label(options, source: source)
+            #expect(options.environment == source.rawValue)
+            #expect(options.enableWatchdogTerminationTracking == (source != .direct))
+        }
+    }
+
     @Test func anAlarmProblemNamesItsCause() {
         let event = ProblemReporter.event(for: ProblemReport(.alarmsNotSet, count: 2, error: CocoaError(.fileNoSuchFile)))
         #expect(event.message?.formatted == "Alarms are missing after a check")
