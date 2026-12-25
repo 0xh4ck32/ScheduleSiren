@@ -18,6 +18,7 @@ struct OnboardingView: View {
     @State private var lead: Int? = 0
     @State private var plan: [AgendaLine] = []
     @State private var planFailed = false
+    @StateObject private var preview = SoundPreview()
 
     var body: some View {
         Group {
@@ -27,7 +28,7 @@ struct OnboardingView: View {
             case .calendars: calendars
             case .alarms: alarms
             case .timing: timing
-            case .preview: preview
+            case .preview: planPreview
             case .finish: finish
             }
         }
@@ -147,14 +148,28 @@ struct OnboardingView: View {
     }
 
     private var timing: some View {
-        page("When should it ring?") {
+        let sound = coordinator.setting(\.sound), volume = coordinator.setting(\.volume)
+        return page("How should it ring?") {
             Section {
                 LeadTimePicker(title: "Alarm time", minutes: $lead)
             } footer: {
                 Text("You can add more alarms, or choose a different time for a single meeting, later.")
             }
+            Section {
+                Picker("Sound", selection: Binding(
+                    get: { sound.wrappedValue },
+                    set: { sound.wrappedValue = $0; preview.play($0, volume: volume.wrappedValue) })) {
+                    ForEach(AlarmSound.choices) { Text($0.name).tag($0) }
+                }
+                VolumePicker(sound: sound.wrappedValue, volume: volume) {
+                    preview.play(sound.wrappedValue, volume: volume.wrappedValue)
+                }
+            } footer: {
+                Text(VolumePicker.note(for: sound.wrappedValue))
+            }
         } actions: {
             primary("Continue") {
+                preview.stop()
                 coordinator.settings.leadMinutes = lead ?? 0
                 guard coordinator.calendarAccessGranted else { go(.finish); return }
                 run {
@@ -170,7 +185,7 @@ struct OnboardingView: View {
         }
     }
 
-    private var preview: some View {
+    private var planPreview: some View {
         let ringing = plan.filter { $0.plannedAlarmDate != nil }
         let silent = plan.filter { if case .excluded = $0.decision { true } else { false } }
         return page("Your next 7 days") {

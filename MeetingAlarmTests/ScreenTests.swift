@@ -251,6 +251,10 @@ final class ScreenTests {
             await sounds.tap(sound.name)
             #expect(app.settings.sound == sound)
         }
+        #expect(await sounds.shows("Set by"), "The system sound has no volume of ours")
+        await sounds.tap(AlarmSound.chime.name)
+        app.settings.volume = .low
+        #expect(app.settings.alarmOptions.soundID == "chime-low")
         sounds.close()
         let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional"),
                        CalendarService.CalendarChoice(id: "home", title: "Home", sourceName: "Fictional")]
@@ -283,7 +287,8 @@ final class ScreenTests {
         await screen.tap("Not now")
         #expect(await screen.shows("Hard to miss"))
         await screen.tap("Not now")
-        #expect(await screen.shows("When should it ring?"))
+        #expect(await screen.shows("How should it ring?"))
+        #expect(await screen.shows("Volume"))
         await screen.tap("Continue")
         #expect(await screen.shows("Setup isn't finished"))
     }
@@ -298,7 +303,7 @@ final class ScreenTests {
         await screen.tap("Use all calendars")
         app.alarmAuthorized = true
         await screen.tap("Continue")
-        #expect(await screen.shows("When should it ring?"))
+        #expect(await screen.shows("How should it ring?"))
         app.calendarAccessGranted = true
         await screen.tap("Continue")
         #expect(await screen.shows("Your next 7 days"))

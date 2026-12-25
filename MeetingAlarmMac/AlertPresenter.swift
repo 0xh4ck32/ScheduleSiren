@@ -42,11 +42,16 @@ final class AlertPresenter {
         return [all.first { NSMouseInRect(pointer, $0, false) } ?? main ?? all.first].compactMap(\.self)
     }
 
-    func playSound(_ sound: AlarmSound) {
+    static func player(for url: URL, volume: AlarmVolume) -> AVAudioPlayer? {
+        let player = SoundPreview.player(for: url, volume: volume)
+        player?.numberOfLoops = -1
+        return player
+    }
+
+    func playSound(_ sound: AlarmSound, volume: AlarmVolume) {
         stopSound()
         guard !MacEnvironment.isMuted else { return }
-        player = sound.fileURL.flatMap { try? AVAudioPlayer(contentsOf: $0) }
-        player?.numberOfLoops = -1
+        player = sound.fileURL.flatMap { Self.player(for: $0, volume: volume) }
         if player?.play() != true { NSSound.beep() } // never a silent alert
         silence = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.soundLength))

@@ -17,6 +17,25 @@ private func freshSettings() -> SettingsStore {
     #expect(AlarmSound.choices.contains(settings.sound))
 }
 
+@Test func volumeStartsAtMediumAndIsKept() {
+    let settings = freshSettings()
+    #expect(settings.volume == .medium)
+    settings.volume = .low
+    #expect(settings.volume == .low)
+    settings.defaults.set("deafening", forKey: "settings.volume.v1")
+    #expect(settings.volume == .medium, "A damaged value never makes an alert silent")
+}
+
+@Test @MainActor func alertsAndPreviewsPlayAtTheChosenVolume() throws {
+    // The tests run outside the app, whose bundle has the sounds.
+    let url = try #require(Bundle(for: MacScreen.self).url(forResource: "chime", withExtension: "caf"))
+    let player = try #require(AlertPresenter.player(for: url, volume: .low))
+    #expect(abs(player.volume - 0.4) < 0.001)
+    #expect(player.numberOfLoops == -1)
+    let preview = try #require(SoundPreview.player(for: url, volume: .low))
+    #expect(abs(preview.volume - 0.4) < 0.001)
+}
+
 @Test func joinShortcutCanBeChangedAndRemoved() throws {
     let settings = freshSettings()
     let custom = try #require(KeyShortcut(keyCode: 17, flags: [.command, .shift], characters: "t"))
@@ -151,7 +170,7 @@ private func renderWindow(_ name: String, _ view: some View, size: CGSize) async
     try await renderWindow("settings-meetings", MeetingSettings(coordinator: app).formStyle(.grouped), size: size)
     try await renderWindow("settings-status", StatusSettings(coordinator: app).formStyle(.grouped), size: size)
     for step in [SetupView.Step.welcome, .calendar, .alerts] {
-        try await renderWindow("setup-\(step)", SetupView(coordinator: app, step: step), size: CGSize(width: 480, height: 520))
+        try await renderWindow("setup-\(step)", SetupView(coordinator: app, step: step), size: CGSize(width: 480, height: 540))
     }
     try await renderWindow("menu-window", MenuView(coordinator: app), size: CGSize(width: 360, height: 160))
 }

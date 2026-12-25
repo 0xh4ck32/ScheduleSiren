@@ -206,6 +206,7 @@ final class AppCoordinator: MeetingChoices {
     }
 
     func finishOnboarding() async {
+        settings.sound = settings.sound // the one setup showed, also from now on
         settings.onboardingCompleted = true
         needsOnboarding = false
         await reconcile()

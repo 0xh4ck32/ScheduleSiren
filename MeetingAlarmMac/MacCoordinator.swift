@@ -220,7 +220,7 @@ final class MacCoordinator: MeetingChoices {
         let alert = ActiveAlert(id: request.alarmID.uuidString, meetings: meetings, now: date)
         alerts.append(alert)
         showAlerts()
-        presenter?.playSound(settings.sound)
+        presenter?.playSound(settings.sound, volume: settings.volume)
         notifications?.post(alert, snoozeMinutes: settings.snoozeMinutes)
     }
 

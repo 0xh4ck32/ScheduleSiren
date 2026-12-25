@@ -80,12 +80,11 @@ enum AlarmService {
                     title: LocalizedStringResource(stringLiteral: presentation?.lockScreenTitle ?? "Meeting"))),
             metadata: MeetingAlarmMetadata(memberIDs: request.memberIDs, canJoin: presentation?.canJoin ?? false),
             tintColor: Theme.amber)
-        let sound = presentation.flatMap { AlarmSound(rawValue: $0.soundID) } ?? .system
         let alarm = try await AlarmManager.shared.schedule(
             id: request.alarmID,
             configuration: .init(
                 countdownDuration: countdown, schedule: .fixed(request.alarmDate), attributes: attributes,
-                stopIntent: nil, secondaryIntent: intent, sound: sound.alertSound))
+                stopIntent: nil, secondaryIntent: intent, sound: presentation.map { AlarmSound.alertSound(id: $0.soundID) } ?? .default))
         return alarm.id
     }
 

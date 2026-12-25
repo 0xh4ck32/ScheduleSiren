@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MeetingAlarmCore
 import Testing
@@ -10,7 +11,7 @@ private func freshSettings() -> SettingsStore {
 @Test func settingsStartWithSafeDefaults() {
     let config = freshSettings().currentConfiguration()
     #expect(config.leads.defaults == [.atStart])
-    #expect(config.alarmOptions == AlarmOptions(snoozeMinutes: 5, soundID: "default", prefersJoinButton: false))
+    #expect(config.alarmOptions == AlarmOptions(snoozeMinutes: 5, soundID: "chime-medium", prefersJoinButton: false))
     #expect(!config.paused && config.pausedUntil == nil)
     #expect(config.eligibility.workingHours == nil)
     #expect(!freshSettings().onboardingCompleted)
@@ -43,23 +44,56 @@ private func freshSettings() -> SettingsStore {
     settings.calendarLeadMinutes = ["work": 15]
     settings.snoozeMinutes = 10
     settings.sound = .chime
+    settings.volume = .low
     settings.prefersJoinButton = true
     settings.requiresOtherAttendees = true
     settings.workingHours = hours
     let config = settings.currentConfiguration()
     #expect(config.leads == LeadPolicy(
         defaults: [try LeadTime(minutes: 10), .atStart], usesEventAlerts: true, perCalendar: ["work": try LeadTime(minutes: 15)]))
-    #expect(config.alarmOptions == AlarmOptions(snoozeMinutes: 10, soundID: "chime", prefersJoinButton: true))
+    #expect(config.alarmOptions == AlarmOptions(snoozeMinutes: 10, soundID: "chime-low", prefersJoinButton: true))
     #expect(config.eligibility.requiresOtherAttendees)
     #expect(config.eligibility.workingHours == hours)
     settings.workingHours = nil
     #expect(settings.currentConfiguration().eligibility.workingHours == nil)
 }
 
-@Test func everyBundledSoundExists() {
-    for sound in AlarmSound.allCases where sound != .system {
-        #expect(sound.fileURL != nil, "\(sound.rawValue).caf is missing from the app")
+/// The copies must be there and really be quieter, or the volume does nothing.
+@Test func everyBundledSoundComesInEveryVolume() throws {
+    func peak(_ id: String) throws -> Float {
+        let url = try #require(Bundle.main.url(forResource: id, withExtension: "caf"), "\(id).caf is missing from the app")
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = UnsafeBufferPointer(start: try #require(buffer.floatChannelData)[0], count: Int(buffer.frameLength))
+        return samples.reduce(0) { max($0, abs($1)) }
     }
+    for sound in AlarmSound.allCases where sound.hasVolume {
+        let full = try peak(sound.rawValue)
+        #expect(full > 0.8)
+        for volume in AlarmVolume.allCases {
+            let id = sound.soundID(at: volume)
+            #expect(abs(try peak(id) / full - volume.gain) < 0.03, "\(id)")
+            #expect(AlarmSound.alertSound(id: id) == .named("\(id).caf"))
+        }
+    }
+}
+
+@Test func theSystemSoundHasNoVolumeAndAMissingFileFallsBackToIt() {
+    for volume in AlarmVolume.allCases { #expect(AlarmSound.system.soundID(at: volume) == "default") }
+    #expect(AlarmSound.alertSound(id: "default") == .default)
+    #expect(AlarmSound.alertSound(id: "gone-low") == .default)
+}
+
+@Test func anUpdateKeepsTheSoundButANewInstallStartsWithOneThatHasAVolume() {
+    let new = freshSettings()
+    #expect(new.sound == .chime)
+    #expect(new.volume == .medium)
+    let updated = freshSettings()
+    updated.onboardingCompleted = true
+    #expect(updated.sound == .system)
+    updated.sound = .pulse
+    #expect(updated.sound == .pulse)
 }
 
 @Test func nextMeetingShortcutFollowsTheTitleSetting() throws {

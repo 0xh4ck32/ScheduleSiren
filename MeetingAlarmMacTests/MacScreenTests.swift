@@ -231,6 +231,13 @@ struct MacScreenTests {
         #expect(!rig.app.settings.snapshotShowsTitles)
     }
 
+    @Test func settingsAndSetupOfferTheVolume() async {
+        let rig = Rig(startsIn: 900) { $0.volume = .low }
+        #expect(await MacScreen(AlertSettings(coordinator: rig.app).formStyle(.grouped)).shows("Low"))
+        let new = Rig { $0.onboardingCompleted = false }
+        #expect(await MacScreen(SetupView(coordinator: new.app, step: .alerts)).shows("Medium"))
+    }
+
     @Test func meetingChoicesAreSavedAsTheyChange() async {
         let rig = Rig(startsIn: 900) { $0.excludedKeywords = ["lunch"]; $0.selectedCalendarIDs = [] }
         let screen = MacScreen(MeetingSettings(coordinator: rig.app).formStyle(.grouped))

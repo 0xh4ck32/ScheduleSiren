@@ -189,6 +189,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         field.typeText("25")
         button("Apply custom lead").click()
         pick("10 minutes", from: "Snooze")
+        pick("Low", from: "Volume")
         pick("The display I'm using", from: "Cover")
         toggle("Use each event's own alert times")
         toggle("Show meeting titles in alerts and widgets")
@@ -245,6 +246,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         button("Allow calendar access").click()
         see("Your alerts", within: 10)
         pick("1 minute before", from: "Alert time")
+        pick("High", from: "Volume")
         button("Turn on alerts").click()
         waitUntil("Setup is gone") { !self.shows("Your alerts") }
         // The next start goes straight to the meetings, with the choice made.
