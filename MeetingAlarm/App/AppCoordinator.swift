@@ -102,6 +102,7 @@ final class AppCoordinator: MeetingChoices {
         app.isReady = { [weak self] in self?.needsOnboarding == false }
         app.isVisible = { UIApplication.shared.applicationState == .active }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.log = { History.shared.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
@@ -166,10 +167,12 @@ final class AppCoordinator: MeetingChoices {
         config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await coordinator.reconcile(config: config)
         outcome = result
-        sharing?.applied(result.appliedSwitches)
-        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        sharing?.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
+        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared, alarms: result.verifiedAlarmCount) }
         startSharing()
-        History.shared.add(.check(trigger, succeeded: result.lastReconciliationAt != nil))
+        History.shared.add(.check(
+            trigger, succeeded: result.lastReconciliationAt != nil,
+            alarms: result.lastReconciliationAt.map { _ in result.verifiedAlarmCount }))
         AlarmLog.app.info(
             "app reconcile outcome: verified=\(result.verifiedAlarmCount, privacy: .public) gaps=\(result.unscheduledCount, privacy: .public) failures=\(result.failures.count, privacy: .public) health=\(String(describing: result.health), privacy: .public)"
         )

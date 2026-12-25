@@ -11,6 +11,9 @@ actor CloudKitPauseCloud: PauseCloud {
     private static let field = "contents"
     /// What wakes the other devices. A device's answer wakes nobody.
     private static let subscriptions = ["pause-changes": RecordType.pause, "meeting-changes": RecordType.meetings]
+    static func isAboutMeeting(_ push: [AnyHashable: Any]) -> Bool {
+        CKNotification(fromRemoteNotificationDictionary: push)?.subscriptionID == "meeting-changes"
+    }
     private static let zoneID = CKRecordZone.ID(zoneName: "Pauses")
     private static let pauseID = CKRecord.ID(recordName: "pause", zoneID: zoneID)
     private static let meetingsID = CKRecord.ID(recordName: "meetings", zoneID: zoneID)

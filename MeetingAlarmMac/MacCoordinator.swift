@@ -80,6 +80,8 @@ final class MacCoordinator: MeetingChoices {
     private var lastCheck = Date.distantPast
     /// nil while this build can't use iCloud.
     private(set) var sharing: PauseSharing?
+    /// Only the real app writes one, not tests or the demo.
+    var history: History?
     private var lastSharing = Date.distantPast
     private var isWaitingForICloud = false
 
@@ -125,6 +127,7 @@ final class MacCoordinator: MeetingChoices {
         app.isListed = { [settings] in settings.alertsOnMac }
         app.isVisible = { NSApp?.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) } == true }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.log = { [weak self] in self?.history?.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
@@ -241,9 +244,9 @@ final class MacCoordinator: MeetingChoices {
         config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await core.reconcile(config: config)
         outcome = result
-        sharing?.applied(result.appliedSwitches)
+        sharing?.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
         now = Date()
-        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared) }
+        if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared, alarms: result.verifiedAlarmCount) }
         startSharing()
     }
 

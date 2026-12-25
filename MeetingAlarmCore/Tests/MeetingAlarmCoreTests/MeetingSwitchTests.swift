@@ -66,6 +66,7 @@ private final class SwitchDevice {
     var outcome: ReconciliationOutcome?
     var now = start - 3600
     var checks = 0
+    var history: [String] = []
     var config = ReconciliationConfiguration.default
     private var core: ReconciliationCoordinator!
 
@@ -77,9 +78,11 @@ private final class SwitchDevice {
         core = ReconciliationCoordinator(
             calendar: calendar, alarms: alarms, permissions: FakePermissions(), ownership: FakeOwnershipStore(), overrides: overrides,
             snapshots: FakeSnapshotWriter(), refresh: FakeRefreshScheduler(), clock: { start - 3600 }, report: { _ in })
-        sharing = PauseSharing(cloud: link, app: PauseSharing.App(
+        var app = PauseSharing.App(
             kind: kind, isOn: { self.isOn }, setOn: { self.isOn = $0 }, load: { self.saved }, save: { self.saved = $0 },
-            apply: { _ in }, check: { await self.check() }), clock: { self.now })
+            apply: { _ in }, check: { await self.check() })
+        app.log = { self.history.append($0.text) }
+        sharing = PauseSharing(cloud: link, app: app, clock: { self.now })
     }
 
     func check() async {
@@ -88,8 +91,8 @@ private final class SwitchDevice {
         config.sharedSwitches = sharing.pendingSwitches
         let result = await core.reconcile(config: config)
         outcome = result
-        sharing.applied(result.appliedSwitches)
-        sharing.checked(with: pause)
+        sharing.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
+        sharing.checked(with: pause, alarms: result.verifiedAlarmCount)
         await sharing.sync()
     }
 
@@ -201,6 +204,37 @@ struct SharedSwitchTests {
         try await pad.turn(on: true)
         await phone.sharing.sync()
         #expect(phone.rings == [true])
+    }
+
+    /// One ID leads from the first device to the last, and no line names the
+    /// meeting or its code (PR-05).
+    @Test func theHistoriesOfTwoDevicesTellWhatHappened() async throws {
+        try await pad.turn(on: false)
+        await phone.sharing.sync()
+        let made = try #require(cloud.switches.byCode[code])
+        let id = "sharing \(made.id.uuidString.prefix(8)) (one meeting off): "
+        #expect(pad.history == [id + "made here", id + "applied, 0 alarms set", id + "saved in iCloud"])
+        #expect(phone.history == [id + "received, made at \(History.time(made.changedAt))", id + "applied, 0 alarms set"])
+        await phone.sharing.sync()
+        #expect(phone.history.count == 2, "nothing new, nothing written")
+        phone.link.problem = .unavailable
+        await phone.sharing.sync()
+        await phone.sharing.sync()
+        phone.link.problem = nil
+        phone.calendar.occurrences = []
+        try await pad.turn(on: true)
+        await phone.sharing.sync()
+        #expect(phone.history.dropFirst(2).map { $0.components(separatedBy: ": ").last } == [
+            "no contact with iCloud (unavailable)", "contact with iCloud again",
+            "received, made at \(History.time(try #require(cloud.switches.byCode[code]).changedAt))", "no such meeting here yet"])
+        #expect((phone.history + pad.history).allSatisfy { !$0.contains(code) && !$0.contains("Review") })
+        pad.history = []
+        pad.sharing.change(isPaused: true, until: nil)
+        await pad.check()
+        phone.history = []
+        await phone.sharing.sync()
+        #expect(pad.history.map { $0.components(separatedBy: ": ").last } == ["made here", "applied, 1 alarms set", "saved in iCloud"])
+        #expect(phone.history.count == 2 && phone.history.allSatisfy { $0.contains("(pause)") })
     }
 
     /// A clock that is ahead must not win for hours.
