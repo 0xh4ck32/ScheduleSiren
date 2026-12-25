@@ -70,7 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if MacCoordinator.shared.needsSetup { NSApp.activate() }
     }
 
-    /// iCloud says that another device paused or resumed.
+    /// iCloud says that another device paused or resumed,
+    /// or turned one meeting off or on.
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         AlarmLog.app.info("pause sharing: pause changed in iCloud")
         MacCoordinator.shared.startSharing()

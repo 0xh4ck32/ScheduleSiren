@@ -104,11 +104,18 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     /// The last change that a successful check applied here.
     public private(set) var confirmed: SharedPause?
     /// iCloud has the place for our records and will tell us about changes.
-    public private(set) var isPrepared = false
+    public var isPrepared: Bool { preparedVersion == Self.preparation }
+    /// Goes up when iCloud has to tell us about more than before.
+    private static let preparation = 2
+    private var preparedVersion: Int?
     /// Sharing is off, but iCloud may still list this device.
     public private(set) var mustLeave = false
     /// Every other device, as last fetched.
     public private(set) var others: [SharedDevice] = []
+    // Optional, so that what older versions saved still decodes.
+    private var meetingSwitches: MeetingSwitches?
+    private var appliedSwitches: Set<UUID>?
+    private var switchesUnsent: Bool?
 
     public init(deviceID: UUID = UUID(), installation: String? = nil) {
         self.deviceID = deviceID
@@ -168,11 +175,50 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
         isUnsent = false
     }
 
-    public mutating func prepared() { isPrepared = true }
+    public mutating func prepared() { preparedVersion = Self.preparation }
     public mutating func left() { mustLeave = false }
     public mutating func confirm(_ pause: SharedPause) { confirmed = pause }
 
     public mutating func update(others new: [SharedDevice]) { others = new.filter { $0.id != deviceID } }
+
+    // MARK: Single meetings
+
+    public var switches: MeetingSwitches { meetingSwitches ?? MeetingSwitches() }
+    /// iCloud lacks a choice made here.
+    public var hasUnsentSwitches: Bool { switchesUnsent ?? false }
+    /// Choices that no meeting on this device has taken over yet, by code. A
+    /// meeting may appear in this device's calendar later than elsewhere.
+    public var pendingSwitches: [String: MeetingSwitch] {
+        switches.byCode.filter { !(appliedSwitches ?? []).contains($0.value.id) }
+    }
+
+    /// The person turned one meeting's alarm off or on here.
+    public mutating func setSwitch(_ code: String, isOn: Bool, now: Date) {
+        var new = switches
+        _ = new.set(code, isOn: isOn, now: now)
+        meetingSwitches = new
+        switchesUnsent = true
+    }
+
+    /// Returns whether another device's choice is new here.
+    public mutating func receive(_ remote: MeetingSwitches, now: Date) -> Bool {
+        let known = pendingSwitches
+        var new = switches
+        new.merge(remote, now: now)
+        meetingSwitches = new
+        appliedSwitches = appliedSwitches?.intersection(new.byCode.values.map(\.id))
+        switchesUnsent = new.addsTo(remote)
+        return pendingSwitches.contains { known[$0.key]?.id != $0.value.id }
+    }
+
+    /// iCloud took `sent`. The person may have made another change meanwhile.
+    public mutating func sentSwitches(_ sent: MeetingSwitches, receivedAt: Date) {
+        var new = switches
+        new.merge(sent.received(at: receivedAt), now: receivedAt)
+        meetingSwitches = new
+        switchesUnsent = new.addsTo(sent)
+    }
+    public mutating func applied(_ ids: Set<UUID>) { appliedSwitches = (appliedSwitches ?? []).union(ids) }
 
     /// The pause of one account never goes to another. This device stays as
     /// it is until the new account says something.

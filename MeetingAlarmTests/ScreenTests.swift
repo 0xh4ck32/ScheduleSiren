@@ -195,6 +195,19 @@ final class ScreenTests {
         await app.setPaused(false)
     }
 
+    @Test func aMeetingTurnedOffGoesToTheOtherDevices() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        for isOn in [false, true] {
+            let meeting = line("Shared", 1)
+            app.outcome = outcome([meeting])
+            await app.setAlarmEnabled(isOn, for: meeting.id)
+            await app.sharing?.sync()
+            #expect(await cloud.switches.byCode[MeetingCode.code(title: "Shared", start: meeting.startDate)]?.isOn == isOn)
+        }
+    }
+
     @Test func theTabsShowTheirScreens() async throws {
         // Still today, also late in the evening.
         let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end

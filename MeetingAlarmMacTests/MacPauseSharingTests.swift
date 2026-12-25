@@ -32,6 +32,25 @@ import Testing
         #expect(await cloud.pause?.until != nil)
     }
 
+    @Test func oneMeetingFollowsTheOtherDevicesAndThisMac() async throws {
+        let rig = Rig(titles: ["Review", "Planning"], startsIn: 3600)
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        let review = try #require(rig.app.outcome?.lines.first { $0.title == "Review" })
+        func offTitles() -> [String] { (rig.app.outcome?.lines ?? []).filter(\.isAlarmOffByUser).map(\.title) }
+        await cloud.turn("Review", at: review.startDate, on: false)
+        await rig.app.sharing?.sync()
+        #expect(offTitles() == ["Review"])
+        await rig.app.setLeadTime(minutes: 5, for: review.id)
+        await rig.app.sharing?.sync()
+        #expect(offTitles().isEmpty)
+        let code = MeetingCode.code(title: "Review", start: review.startDate)
+        #expect(await cloud.switches.byCode[code]?.isOn == true)
+        await rig.app.setAlarmEnabled(false, for: review.id)
+        await rig.app.sharing?.sync()
+        #expect(await cloud.switches.byCode[code]?.isOn == false)
+    }
+
     @Test func aMacWithoutCalendarAccessDoesNotConfirm() async {
         let rig = Rig(permissions: MacPermissions(status: { .denied }), startsIn: 3600)
         rig.app.sharePauses(through: cloud)
@@ -121,12 +140,13 @@ import Testing
         let made = Date(timeIntervalSinceReferenceDate: 700_000_000)
         let pause = SharedPause(isPaused: true, until: made + 3600, changedAt: made, source: .watch)
         let device = SharedDevice(id: UUID(), kind: .iPhone, hasWatch: true, confirmed: pause, alarmsUntil: made + 60, seenAt: made)
+        let switches = MeetingSwitches([MeetingCode.code(title: "Fictional", start: made): MeetingSwitch(isOn: false, changedAt: made)])
         let first = try CloudKitPauseCloud.record(for: pause)
-        let records = [try CloudKitPauseCloud.record(for: device), try CloudKitPauseCloud.record(for: pause, updating: first), CKRecord(recordType: "Later")]
+        let records = [try CloudKitPauseCloud.record(for: device), try CloudKitPauseCloud.record(for: pause, updating: first), try CloudKitPauseCloud.record(for: switches), CKRecord(recordType: "Later")]
         #expect(records[1] === first)
         #expect(records.allSatisfy { $0.allKeys().allSatisfy { $0 == "contents" } })
         let found = CloudKitPauseCloud.read(records)
-        #expect(found.pause == pause && found.devices == [device])
+        #expect(found.pause == pause && found.devices == [device] && found.switches == switches)
         let broken = CKRecord(recordType: "Device")
         broken.encryptedValues["contents"] = Data("later".utf8)
         #expect(CloudKitPauseCloud.read([broken]).devices.isEmpty)
