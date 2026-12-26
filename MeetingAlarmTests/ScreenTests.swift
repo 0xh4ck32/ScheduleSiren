@@ -645,6 +645,36 @@ final class ScreenTests {
         }
     }
 
+    /// A button that is disabled or becomes a spinner makes iOS build the
+    /// toolbar again: on an iPhone Duo its glass flashed over half the screen.
+    @Test func theRefreshButtonStaysTheSameDuringACheck() async throws {
+        app.outcome = outcome([line("Next", 1)])
+        for screen in [AnyView(TodayView(coordinator: app)), AnyView(UpcomingView(coordinator: app))] {
+            let host = try ScreenHost(screen)
+            defer { host.close() }
+            #expect(await host.isEnabled("Refresh calendars and alarms"))
+            app.isReconciling = true
+            defer { app.isReconciling = false }
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(await host.isEnabled("Refresh calendars and alarms"))
+        }
+    }
+
+    @Test func oneTapChecksOnce() async throws {
+        var checks = 0
+        let host = try ScreenHost(RefreshButton {
+            checks += 1
+            try? await Task.sleep(for: .milliseconds(300))
+        })
+        defer { host.close() }
+        await host.tap("Refresh calendars and alarms")
+        await host.tap("Refresh calendars and alarms")
+        #expect(checks == 1, "The second tap came during the first check")
+        try await Task.sleep(for: .milliseconds(400))
+        await host.tap("Refresh calendars and alarms")
+        #expect(checks == 2)
+    }
+
     @Test func settingsUseTheSharedWords() async throws {
         app.calendarAccessGranted = false
         app.alarmAuthorized = false

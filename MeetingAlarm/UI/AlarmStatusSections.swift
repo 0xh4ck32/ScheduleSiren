@@ -2,21 +2,36 @@ import MeetingAlarmCore
 import SwiftUI
 
 /// Refresh button shared by the Today and Upcoming toolbars.
+///
+/// The arrows turn during a check; the button itself never changes. Swapping
+/// them for a spinner, or disabling the button, makes iOS build the toolbar
+/// again under the finger. On an iPhone Duo its glass then covers half the
+/// screen for a frame.
 struct RefreshButton: View {
-    @ObservedObject var coordinator: AppCoordinator
+    let check: () async -> Void
+    @State private var isChecking = false
+    @State private var turns = 0.0
 
     var body: some View {
         Button {
-            Task { await coordinator.reconcile() }
-        } label: {
-            if coordinator.isReconciling {
-                ProgressView()
-            } else {
-                Label("Refresh", systemImage: "arrow.triangle.2.circlepath")
-                    .labelStyle(.iconOnly)
+            guard !isChecking else { return }
+            isChecking = true
+            Task {
+                await check()
+                isChecking = false
             }
+            Task {
+                // Most checks are over at once; the arrows still turn once.
+                repeat {
+                    withAnimation(.linear(duration: 1)) { turns += 1 }
+                    try? await Task.sleep(for: .seconds(1))
+                } while isChecking
+            }
+        } label: {
+            // Not a symbol effect: toolbars leave those out.
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .rotationEffect(.degrees(turns * 360))
         }
-        .disabled(coordinator.isReconciling)
         .accessibilityLabel("Refresh calendars and alarms")
     }
 }
@@ -30,7 +45,7 @@ struct AlarmToolbar: ToolbarContent {
             if !coordinator.isPaused, coordinator.settings.ringsOnThisDevice {
                 PauseMenu { end in Task { await coordinator.setPaused(true, until: end) } }
             }
-            RefreshButton(coordinator: coordinator)
+            RefreshButton { await coordinator.reconcile() }
         }
     }
 }
