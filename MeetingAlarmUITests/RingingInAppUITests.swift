@@ -28,6 +28,24 @@ final class RingingInAppUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textStarting("Snoozed until").appears(within: 15))
     }
 
+    /// Join ends the alarm and opens the meeting.
+    func testJoinEndsItAndOpensTheMeeting() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RING_ALARM"] == "1", "Rings a real alarm")
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments += ["-MASeedShowcase", "-MASeedRingingSoon"]
+        app.launch()
+        let join = app.buttons["Join Design Review with Zoom"]
+        XCTAssertTrue(join.waitForExistence(timeout: 85), "Nothing on screen while the alarm rings")
+        Thread.sleep(forTimeInterval: 1) // ignores taps at first
+        join.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "The meeting's link must open")
+        safari.terminate()
+        app.activate()
+        XCTAssertTrue(join.waitForNonExistence(timeout: 10), "The alarm still rings")
+    }
+
     /// The person answers on another device while this one rings.
     func testStopElsewhereEndsIt() throws {
         try ringWithAnswerElsewhere("stop")

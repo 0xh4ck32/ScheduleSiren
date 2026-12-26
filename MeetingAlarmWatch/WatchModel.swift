@@ -5,8 +5,8 @@ import SwiftUI
 import WatchConnectivity
 import WidgetKit
 
-/// The screens behind Today.
-enum WatchPage: Hashable { case meeting(String), upcoming, status, settings }
+/// The screens behind Today, and those behind Settings.
+enum WatchPage: Hashable { case meeting(String), upcoming, status, settings, calendars, calendarTimes, keywords, alarmHours }
 
 /// The Watch's copy of the iPhone's state, and its requests to the iPhone.
 /// A change shows as pending until the iPhone has answered (WR-04).

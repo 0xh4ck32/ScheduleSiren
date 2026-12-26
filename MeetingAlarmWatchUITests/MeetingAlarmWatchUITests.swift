@@ -84,8 +84,20 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         scrollTo(forever)
         tapPromptly(forever)
         let resume = app.buttons["Resume"]
-        XCTAssertTrue(appearsAbove(resume), "The iPhone never confirmed the pause")
+        XCTAssertTrue(appearsAbove(element("Alarms are paused")), "The iPhone never confirmed the pause")
+        XCTAssertTrue(find(resume))
         keepScreenshot("paused")
+        // The iPhone's other devices, "waiting" until they have answered.
+        for device in ["iPad, ", "Mac, "] {
+            XCTAssertTrue(find(element(device)), "\(device) is not listed")
+        }
+        keepScreenshot("paused-devices")
+        let meeting = element("Fictional Standup")
+        XCTAssertTrue(find(meeting))
+        meeting.tap()
+        XCTAssertTrue(find(element("Alarms are paused or off")), "A pause must not let a meeting's choice change unseen")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(find(resume))
         resume.tap()
         XCTAssertTrue(element("Alarms are paused").waitForNonExistence(timeout: 30), "The iPhone never confirmed resuming")
         scrollTo(app.buttons["Pause alarms"])
@@ -105,7 +117,8 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         keepScreenshot("pause-until-a-date")
         tapPromptly(start)
         let resume = app.buttons["Resume"]
-        XCTAssertTrue(appearsAbove(resume), "The iPhone never confirmed the pause")
+        XCTAssertTrue(appearsAbove(element("Alarms are paused")), "The iPhone never confirmed the pause")
+        XCTAssertTrue(find(resume))
         keepScreenshot("paused-until-a-date")
         resume.tap()
         XCTAssertTrue(resume.waitForNonExistence(timeout: 30), "The iPhone never confirmed resuming")
@@ -139,6 +152,132 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         keepScreenshot("test-alarm")
         tapPromptly(cancel)
         XCTAssertTrue(test.waitForExistence(timeout: 30))
+    }
+
+    /// Looks through the whole list from the top, in drags that never pass a
+    /// row: the list draws only the rows near the screen.
+    @discardableResult
+    private func find(_ element: XCUIElement, passes: Int = 2) -> Bool {
+        // Not under the title, and not half below the screen: a tap would miss.
+        func isInReach() -> Bool {
+            guard element.exists else { return false }
+            let place = (element.frame.midY - app.frame.minY) / app.frame.height
+            return place > 0.24 && place < 0.88 && element.isHittable
+        }
+        for _ in 0..<passes {
+            if isInReach() { return true }
+            for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+            for _ in 0..<35 {
+                if isInReach() { return true }
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).press(
+                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+                    withVelocity: 250, thenHoldForDuration: 0.2)
+            }
+        }
+        return isInReach()
+    }
+
+    /// Opens a page behind Settings by the start of its row's label.
+    private func openSettingsPage(_ name: String) {
+        open("Settings")
+        XCTAssertTrue(app.switches["Ring alarms on your iPhone"].waitForExistence(timeout: 30), "The iPhone never sent its settings")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(find(row), "No row \(name)")
+        tapPromptly(row)
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")
+    }
+
+    /// Settings can't be changed while a change waits or a page slides in.
+    private func waitForIPhone() {
+        XCTAssertTrue(element("Waiting for iPhone").waitForNonExistence(timeout: 30), "The iPhone never answered")
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Taps a switch and waits until the iPhone's answer shows its new value.
+    private func flip(_ toggle: XCUIElement, to value: String) {
+        XCTAssertTrue(find(toggle))
+        waitForIPhone()
+        // The switch itself: on some pages a tap on its row does nothing.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        let isSet = expectation(for: NSPredicate(format: "value == %@ AND isEnabled == true", value), evaluatedWith: toggle)
+        wait(for: [isSet], timeout: 30)
+    }
+
+    func test2CalendarsAreChosenOnTheIPhone() {
+        openSettingsPage("Calendars")
+        let all = app.switches["Alarm for all calendars"]
+        flip(all, to: "0")
+        let first = app.switches.matching(NSPredicate(format: "label != '' AND label != %@", "Alarm for all calendars")).firstMatch
+        XCTAssertTrue(find(first), "Each calendar gets a switch")
+        let calendar = app.switches[first.label]
+        keepScreenshot("calendars")
+        flip(calendar, to: "0")
+        flip(calendar, to: "1")
+        flip(all, to: "1")
+        XCTAssertTrue(calendar.waitForNonExistence(timeout: 30))
+    }
+
+    func test2AlarmHoursAreSetOnTheIPhone() {
+        openSettingsPage("Alarm hours")
+        let only = app.switches["Only during these hours"]
+        flip(only, to: "1")
+        let monday = app.switches["Monday"]
+        XCTAssertTrue(find(monday), "The days appear once hours are set")
+        keepScreenshot("alarm-hours")
+        flip(monday, to: "0")
+        flip(monday, to: "1")
+        flip(only, to: "0")
+        XCTAssertTrue(monday.waitForNonExistence(timeout: 30))
+    }
+
+    /// Picks an option from a picker, which watchOS opens as a page or a wheel.
+    private func choose(_ option: String, from picker: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker)).firstMatch
+        XCTAssertTrue(find(row), "No picker \(picker)")
+        waitForIPhone()
+        tapPromptly(row)
+        let choice = app.buttons[option]
+        XCTAssertTrue(find(choice), "No option \(option)")
+        choice.tap()
+    }
+
+    func test2ASecondAlarmIsSetOnTheIPhone() {
+        open("Settings")
+        XCTAssertTrue(app.switches["Ring alarms on your iPhone"].waitForExistence(timeout: 30), "The iPhone never sent its settings")
+        choose("10 minutes before", from: "Second alarm")
+        XCTAssertTrue(find(element("Third alarm")), "Only a second alarm offers a third")
+        keepScreenshot("second-alarm")
+        choose("Off", from: "Second alarm")
+        XCTAssertTrue(element("Third alarm").waitForNonExistence(timeout: 30))
+    }
+
+    func test2ACalendarGetsItsOwnTime() {
+        openSettingsPage("Times by calendar")
+        let calendar = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Default")).firstMatch
+        XCTAssertTrue(find(calendar), "Every calendar starts at the default time")
+        let name = calendar.label.components(separatedBy: ", ")[0]
+        keepScreenshot("times-by-calendar")
+        choose("5 minutes before", from: name)
+        let changed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", name, "5 minutes before")).firstMatch
+        XCTAssertTrue(changed.waitForExistence(timeout: 30), "The iPhone never confirmed the time")
+        choose("Default", from: name)
+        XCTAssertTrue(changed.waitForNonExistence(timeout: 30))
+    }
+
+    func test2AKeywordIsAddedAndRemovedOnTheIPhone() {
+        openSettingsPage("Excluded keywords")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        keepScreenshot("keyboard")
+        app.typeText("Lunch\n")
+        let remove = app.buttons["Remove Lunch"]
+        if !remove.waitForExistence(timeout: 10), app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        XCTAssertTrue(remove.waitForExistence(timeout: 20), "The iPhone never confirmed the keyword")
+        keepScreenshot("keywords")
+        waitForIPhone()
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 30))
     }
 
     /// The switch silences both devices, so Today offers the way back.

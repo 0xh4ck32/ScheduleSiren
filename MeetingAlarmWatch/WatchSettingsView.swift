@@ -59,7 +59,7 @@ struct WatchSettingsView: View {
                 LeadTimePicker(title: "Third alarm", noneLabel: "Off", minutes: extra(1, settings))
             }
             Toggle("Use each event's own alert times", isOn: model.setting(\.usesEventAlerts) { .usesEventAlerts($0) })
-            NavigationLink("Times by calendar") { CalendarTimes(model: model) }
+            NavigationLink("Times by calendar", value: WatchPage.calendarTimes)
         }
     }
 
@@ -99,15 +99,13 @@ struct WatchSettingsView: View {
 
     private func meetings(_ settings: WatchSettings) -> some View {
         Section {
-            NavigationLink { CalendarChoices(model: model) } label: {
+            NavigationLink(value: WatchPage.calendars) {
                 LabeledContent("Calendars", value: settings.usesAllCalendars ? "All" : "\(settings.calendars.filter(\.rings).count) of \(settings.calendars.count)")
             }
-            NavigationLink { Keywords(model: model) } label: {
+            NavigationLink(value: WatchPage.keywords) {
                 LabeledContent("Excluded keywords", value: settings.keywords.isEmpty ? "None" : "\(settings.keywords.count)")
             }
-            NavigationLink {
-                WorkingHoursPage(hours: model.setting(\.workingHours) { .workingHours($0) }).disabled(model.isChangingSettings)
-            } label: {
+            NavigationLink(value: WatchPage.alarmHours) {
                 LabeledContent("Alarm hours", value: WorkingHoursPage.summary(settings.workingHours))
             }
             Toggle("Only meetings with other people", isOn: model.setting(\.requiresOtherAttendees) { .requiresOtherAttendees($0) })
@@ -133,7 +131,7 @@ struct WatchSettingsView: View {
     private func change(_ change: WatchSettingChange) { Task { await model.changeSetting(change) } }
 }
 
-private struct CalendarChoices: View {
+struct CalendarChoices: View {
     @ObservedObject var model: WatchModel
 
     var body: some View {
@@ -162,7 +160,7 @@ private struct CalendarChoices: View {
     }
 }
 
-private struct CalendarTimes: View {
+struct CalendarTimes: View {
     @ObservedObject var model: WatchModel
 
     var body: some View {
@@ -197,7 +195,7 @@ private struct CalendarSections<Row: View>: View {
     }
 }
 
-private struct Keywords: View {
+struct Keywords: View {
     @ObservedObject var model: WatchModel
     @State private var new = ""
 

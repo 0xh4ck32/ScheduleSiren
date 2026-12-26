@@ -35,6 +35,8 @@ class MeetingAlarmUITestCase: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-MAUITestReset", "-MASeedDemoData"]
+        // Another time of day, such as after 11 PM (docs/TESTING.md).
+        app.launchEnvironment["TZ"] = ProcessInfo.processInfo.environment["TZ"]
         // CRITICAL: without a monitor, XCUITest's default handler dismisses
         // permission alerts with the NEGATIVE option ("Don't Allow") before
         // test code can act. The monitor taps Allow on any "Allow…" button
@@ -389,13 +391,12 @@ final class SmokeUITests: MeetingAlarmUITestCase {
     func testTodayShowsRemainingToday() throws {
         try seedAndReconcile()
         XCTAssertTrue(textStarting("Remaining today").appears(within: 10))
-        let fictionalRows = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'Fictional'")
-        ).allElementsBoundByIndex.count
+        // After 11 PM only the meeting in progress is left, whose title is a button.
+        let hasMeetings = textStarting("Fictional").exists || agendaTitle("Fictional").exists
         let emptyState = textStarting("No meetings left today").exists
         let reconcilePrompt = textStarting("Refresh to load your agenda.").exists
         XCTAssertTrue(
-            fictionalRows > 0 || emptyState || reconcilePrompt,
+            hasMeetings || emptyState || reconcilePrompt,
             "Today must show fictional remaining-today meetings or an honest empty state"
         )
     }
@@ -579,6 +580,57 @@ final class MeetingUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(buttonStarting("Join with").waitForNonExistence(timeout: 5))
     }
 
+    /// Join leaves the app for the meeting's link.
+    func testJoinOpensTheMeetingLink() throws {
+        try seedAndReconcile()
+        openUpcoming()
+        agendaTitle("Fictional Design Review").tap()
+        let join = button("Join with Zoom")
+        XCTAssertTrue(join.appears(within: 10))
+        join.tap()
+        // Zoom isn't installed on the simulator, so its link opens in Safari.
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
+        safari.terminate()
+        app.activate()
+        XCTAssertTrue(join.appears(within: 10), "Coming back shows the meeting again")
+        closeDetails()
+    }
+
+    /// The refresh button stays usable during and after a check.
+    func testRefreshButtonChecksAgain() throws {
+        try seedAndReconcile()
+        let refresh = button("Refresh calendars and alarms")
+        XCTAssertTrue(refresh.appears(within: 5))
+        for _ in 0..<2 {
+            refresh.tap()
+            XCTAssertTrue(refresh.isEnabled)
+        }
+        XCTAssertTrue(textStarting("Alarms last checked").appears(within: 15))
+        openUpcoming()
+        refresh.tap()
+        XCTAssertTrue(titleRingingAtStart("Fictional Customer Call").appears(within: 20))
+    }
+
+    /// The largest text moves controls under the titles; everything still works.
+    func testMeetingsWorkWithTheLargestText() throws {
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(tab("Upcoming").appears(within: 10))
+        captureScreen("32-today-largest-text")
+        openUpcoming()
+        let title = agendaTitle("Fictional Customer Call")
+        XCTAssertTrue(reveal(title))
+        captureScreen("33-upcoming-largest-text")
+        let ring = toggle("Alarm for Fictional Customer Call")
+        XCTAssertTrue(reveal(ring))
+        title.tap()
+        XCTAssertTrue(reveal(textStarting("Alarm for this meeting")))
+        captureScreen("34-details-largest-text")
+    }
+
     /// FR-23: the address offers a maps app, and a link in the notes is shown
     /// in full before it opens. Neither is opened: it would leave the app.
     func testDetailsShowPlaceAndNotes() throws {
@@ -748,6 +800,11 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         openSettingsPage("Alarm hours")
         tapUntil(toggle("Only during these hours"), verify: { toggle("Monday").exists })
         captureScreen("24-alarm-hours")
+        for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] {
+            XCTAssertTrue(reveal(toggle(day)))
+            XCTAssertTrue(tapUntil(toggle(day), verify: { toggle(day).value as? String == "0" }), day)
+        }
+        XCTAssertTrue(reveal(textStarting("No days selected")), "Without a day nothing rings, so the page says so")
         openSettingsPage("Times by calendar")
         captureScreen("25-times-by-calendar")
         openSettings()
@@ -902,6 +959,127 @@ final class CalendarUITests: MeetingAlarmUITestCase {
     }
 }
 
+/// Setup and Today without calendar access. Each test ends with access
+/// allowed again, as the other tests on this simulator expect.
+final class PermissionUITests: MeetingAlarmUITestCase {
+    private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+
+    /// iOS asks again after a reset, as on a new iPhone.
+    private func relaunchWithoutCalendarAccess(_ arguments: [String]) {
+        app.terminate()
+        app.resetAuthorizationStatus(for: .calendar)
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    private func answerPrompt(allow: Bool) {
+        let alert = springboard.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "iOS must ask")
+        if allow {
+            XCTAssertTrue(Self.tapAllow(in: alert))
+        } else {
+            alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch.tap()
+        }
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 10))
+    }
+
+    override func tearDownWithError() throws {
+        relaunchWithoutCalendarAccess(["-MAUITestReset"])
+        let allow = button("Allow calendar access")
+        if allow.waitForExistence(timeout: 10) {
+            allow.tap()
+            answerPrompt(allow: true)
+            XCTAssertTrue(allow.waitForNonExistence(timeout: 10))
+        }
+        try super.tearDownWithError()
+    }
+
+    /// A refusal is explained, never blocks the way into the app, and Today
+    /// keeps offering the way to fix it.
+    func testSetupWithoutCalendarAccess() throws {
+        ensurePermissions() // alarms, which can't be reset
+        relaunchWithoutCalendarAccess(["-MAUITestReset", "-MAShowOnboarding"])
+        XCTAssertTrue(button("Get started").appears(within: 10))
+        button("Get started").tap()
+        XCTAssertTrue(button("Not now").appears(within: 5))
+        button("Allow calendar access").tap()
+        answerPrompt(allow: false)
+        XCTAssertTrue(textStarting("Without calendar access there are no meetings").appears(within: 10))
+        XCTAssertTrue(button("Open Settings").exists)
+        captureScreen("17-setup-calendar-refused")
+        button("Continue without calendar").tap()
+        XCTAssertTrue(text("Real alarms").appears(within: 5))
+        button("Continue").tap()
+        XCTAssertTrue(text("How should it ring?").appears(within: 5))
+        button("Continue").tap()
+        XCTAssertTrue(text("Setup isn't finished").appears(within: 5), "There is no plan to show without a calendar")
+        XCTAssertTrue(textStarting("Meetings won't ring until you allow").exists)
+        captureScreen("18-setup-not-finished")
+        // The alarms were allowed, so they can still be tried.
+        button("Try a test alarm").tap()
+        XCTAssertTrue(button("Cancel test alarm").appears(within: 10))
+        button("Cancel test alarm").tap()
+        XCTAssertTrue(button("Try a test alarm").appears(within: 10))
+        button("Done").tap()
+        XCTAssertTrue(button("Turn on calendar access in Settings").appears(within: 10), "Today must say what is missing")
+        captureScreen("19-today-calendar-refused")
+        openUpcoming()
+        XCTAssertTrue(button("Turn on calendar access in Settings").appears(within: 5))
+        button("Turn on calendar access in Settings").tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 15), "The button opens the Settings app")
+        settings.terminate()
+    }
+
+    /// "Not now" in setup, then access from the app's own Settings.
+    func testCalendarAccessIsAllowedLater() throws {
+        ensurePermissions()
+        relaunchWithoutCalendarAccess(["-MAUITestReset", "-MAShowOnboarding"])
+        XCTAssertTrue(button("Get started").appears(within: 10))
+        button("Get started").tap()
+        XCTAssertTrue(button("Not now").appears(within: 5))
+        button("Not now").tap()
+        XCTAssertTrue(text("Real alarms").appears(within: 5))
+        button("Continue").tap()
+        XCTAssertTrue(text("How should it ring?").appears(within: 5))
+        button("Continue").tap()
+        XCTAssertTrue(text("Setup isn't finished").appears(within: 5))
+        button("Done").tap()
+        XCTAssertTrue(button("Allow calendar access").appears(within: 10))
+        openSettings()
+        let allow = button("Allow")
+        XCTAssertTrue(reveal(textStarting("Reading your events requires calendar access")))
+        XCTAssertTrue(allow.appears(within: 5))
+        allow.tap()
+        answerPrompt(allow: true)
+        openToday()
+        XCTAssertTrue(button("Allow calendar access").waitForNonExistence(timeout: 10))
+    }
+
+    /// Only some calendars in setup, then all of them after all.
+    func testSetupWithSomeCalendars() throws {
+        app.terminate()
+        app.launchArguments = ["-MAUITestReset", "-MAShowOnboarding"]
+        app.launch()
+        XCTAssertTrue(button("Get started").appears(within: 10))
+        button("Get started").tap()
+        XCTAssertTrue(text("Your calendar").appears(within: 5))
+        advancePermission(allow: "Allow calendar access", until: text("Which calendars ring?"))
+        let first = app.switches.allElementsBoundByIndex.first { !$0.label.isEmpty }
+        let label = try XCTUnwrap(first?.label, "No calendars listed")
+        XCTAssertFalse(button("Use all calendars").exists, "Continue already means all")
+        XCTAssertTrue(tapUntil(toggle(label), verify: { toggle(label).value as? String == "0" }))
+        XCTAssertTrue(button("Use all calendars").appears(within: 5))
+        button("Use all calendars").tap()
+        XCTAssertTrue(text("Real alarms").appears(within: 5))
+        advancePermission(allow: "Allow alarms", until: text("How should it ring?"))
+        button("Continue").tap()
+        XCTAssertTrue(text("Your next 7 days").appears(within: 10))
+        button("Change the alarm time").tap()
+        XCTAssertTrue(text("How should it ring?").appears(within: 5))
+    }
+}
+
 /// Pausing, the test alarm and alarm status.
 final class PauseUITests: MeetingAlarmUITestCase {
     /// §6.3.6 pause round-trip: confirmation dialog, Today banner,
@@ -1001,7 +1179,8 @@ final class PauseUITests: MeetingAlarmUITestCase {
         openToday()
         XCTAssertTrue(textStarting("Alarms are paused until").appears(within: 10))
         XCTAssertTrue(button("Mac, paused").appears(within: 15))
-        let silent = buttonStarting(isWide ? "iPad 2, may still ring" : "iPad, may still ring")
+        // On an iPad it is "iPad" or "iPad 2": two of a kind have no fixed order.
+        let silent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPad' AND label CONTAINS 'may still ring'")).firstMatch
         XCTAssertTrue(silent.appears(within: 5))
         XCTAssertTrue(textContaining("Schedule Siren there to pause it").appears(within: 5) || textContaining("on each of them to pause it").exists)
         silent.tap()
@@ -1022,7 +1201,9 @@ final class PauseUITests: MeetingAlarmUITestCase {
         tapUntil(pause, verify: { button("For 1 hour").exists })
         button("For 1 hour").tap()
         openToday()
-        XCTAssertTrue(buttonStarting(isWide ? "iPad 2, paused" : "iPad, paused").appears(within: 15))
+        for name in isWide ? ["iPad", "iPad 2"] : ["iPad"] {
+            XCTAssertTrue(button("\(name), paused").appears(within: 15))
+        }
         button("Resume").tap()
         XCTAssertTrue(textContaining("may still be paused").appears(within: 25))
         captureScreen("29-still-paused-elsewhere")

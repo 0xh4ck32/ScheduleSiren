@@ -17,7 +17,7 @@ struct MeetingAlarmWatchTests {
     private func state(
         health: SnapshotHealth = .healthy, states: [SnapshotAlarmState] = [.verified], pausedUntil: Date? = nil,
         confirmed: Bool = true, needsSetup: Bool = false, title: String? = "Fictional Review", lead: Double = 0, age: TimeInterval = 0,
-        ringsOnPhone: Bool = true, testAlarmAt: Date? = nil, problems: [String] = []
+        ringsOnPhone: Bool = true, testAlarmAt: Date? = nil, problems: [String] = [], pause: PauseOverview? = nil
     ) -> WatchState {
         let now = Date()
         let meetings = states.enumerated().map { index, alarm in
@@ -45,7 +45,7 @@ struct MeetingAlarmWatchTests {
             verifiedAlarmCount: meetings.count, unscheduledCount: 0, coverageEnd: nil, health: health, failures: problems)
         return WatchState(
             snapshot: snapshot, outcome: outcome, needsSetup: needsSetup, showsTitles: title != nil, ringsOnPhone: ringsOnPhone,
-            testAlarmAt: testAlarmAt, now: now)
+            pause: pause, testAlarmAt: testAlarmAt, now: now)
     }
 
     private func show(_ state: WatchState) async throws {
@@ -72,6 +72,124 @@ struct MeetingAlarmWatchTests {
         for page in [WatchPage.upcoming, .status, .settings] {
             model.path = [page]
             try await Task.sleep(for: .milliseconds(700))
+        }
+        model.path = []
+    }
+
+    /// The iPhone's settings with something on every page.
+    private func settings() -> WatchSettings {
+        var phone = WatchSettings()
+        phone.leadMinutes = 7 // no preset, so it must stay listed
+        phone.extraLeadMinutes = [5]
+        phone.sounds = [.init(id: "a", name: "Chime"), .init(id: "b", name: "Bells")]
+        phone.soundID = "a"
+        phone.volumes = [.init(id: "low", name: "Low"), .init(id: "high", name: "High")]
+        phone.volumeID = "low"
+        phone.snoozeChoices = [1, 5]
+        phone.usesAllCalendars = false
+        phone.calendars = [
+            .init(id: "1", name: "Work", account: "iCloud", rings: true, leadMinutes: nil),
+            .init(id: "2", name: "Home", account: "iCloud", rings: false, leadMinutes: 10),
+            .init(id: "3", name: "Team", account: "Google", rings: false, leadMinutes: nil),
+        ]
+        phone.workingHours = WorkingHours(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4])
+        phone.keywords = ["Lunch", "Focus"]
+        return phone
+    }
+
+    /// Every page behind Settings, as the iPhone answers and while a change waits.
+    @Test func theSettingsPagesAreDrawn() async throws {
+        let current = state()
+        try await show(current)
+        var phone = settings()
+        for step in 0..<3 {
+            answer(WatchReply(result: .done, state: current, settings: phone))
+            #expect(await model.loadSettings())
+            for page in [WatchPage.settings, .calendars, .calendarTimes, .keywords, .alarmHours] {
+                model.path = [page]
+                try await Task.sleep(for: .milliseconds(700))
+                #expect(model.path == [page])
+            }
+            #expect(model.settings == phone, "Opening a page changes nothing (step \(step))")
+            // Then nothing chosen at all, which each page must explain.
+            phone.calendars = phone.calendars.map { .init(id: $0.id, name: $0.name, account: $0.account, rings: false, leadMinutes: nil) }
+            phone.workingHours = step == 0 ? WorkingHours(startMinute: 540, endMinute: 1020, weekdays: []) : nil
+            phone.volumes = []
+            phone.keywords = []
+            phone.extraLeadMinutes = []
+            phone.usesAllCalendars = step == 1
+        }
+        model.path = []
+    }
+
+    /// The pages change settings through these bindings.
+    @Test func aSettingsBindingAsksTheIPhone() async throws {
+        let current = state(), phone = settings()
+        answer(WatchReply(result: .done, state: current, settings: phone))
+        #expect(await model.loadSettings())
+        var asked: [WatchRequest] = []
+        var changed = phone
+        changed.workingHours = nil
+        answer(WatchReply(result: .done, state: current, settings: changed)) { asked.append($0) }
+        let hours = model.setting(\.workingHours) { .workingHours($0) }
+        #expect(hours.wrappedValue == phone.workingHours)
+        hours.wrappedValue = nil
+        for _ in 0..<40 where asked.isEmpty || model.isChangingSettings { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(asked == [.change(.workingHours(nil))])
+        #expect(hours.wrappedValue == nil && model.settings == changed)
+    }
+
+    @Test func alarmHoursAreSummedUp() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.firstWeekday = 1
+        func text(_ days: Set<Int>) -> String {
+            WorkingHoursPage.summary(WorkingHours(startMinute: 540, endMinute: 1020, weekdays: days), calendar: calendar)
+        }
+        #expect(WorkingHoursPage.summary(nil) == "Any time")
+        #expect(text([]).hasPrefix("No days, "))
+        #expect(text(Set(1...7)).hasPrefix("Every day, "))
+        #expect(text([2, 3, 4, 5, 6]).hasPrefix("Mon–Fri, "))
+        #expect(text([2, 4]).hasPrefix("Mon, Wed, "))
+    }
+
+    /// A shared pause lists every device, and warns about one that may ring.
+    @Test func aSharedPauseListsTheDevices() async throws {
+        let now = Date()
+        let change = SharedPause(isPaused: true, until: nil, changedAt: now - 600, source: .iPhone)
+        func device(_ kind: DeviceKind, _ confirmed: SharedPause?, watch: Bool = false) -> SharedDevice {
+            SharedDevice(id: UUID(), kind: kind, hasWatch: watch, confirmed: confirmed, alarmsUntil: now + 86400, seenAt: now - 60)
+        }
+        var sharing = PauseSharingState()
+        _ = sharing.receive(change, now: now)
+        sharing.update(others: [device(.mac, change), device(.iPad, nil)])
+        let overview = PauseOverview(state: sharing, own: device(.iPhone, change, watch: true), now: now)
+        #expect(overview.devices.map(\.label) == ["iPhone, paused", "Apple Watch, paused", "iPad, may still ring", "Mac, paused"])
+        model.path = []
+        try await show(state(health: .paused, states: [.off], pause: overview))
+        #expect(NoticeRow(notice: .paused(until: nil), ringingWarning: overview.ringingWarning).detail.contains("iPad"))
+        #expect(ImageRenderer(content: DeviceRows(overview: overview).frame(width: 180)).cgImage != nil)
+        try await show(state())
+    }
+
+    /// A change that waits for the iPhone says so on every screen.
+    @Test func aWaitingChangeIsDrawn() async throws {
+        let current = state(states: [.verified, .verified, .verified])
+        try await show(current)
+        model.send = { _ in
+            try await Task.sleep(for: .milliseconds(900))
+            return WatchReply(result: .done, state: current)
+        }
+        for path in [[], [WatchPage.meeting("0")]] {
+            model.path = path
+            try await Task.sleep(for: .milliseconds(500))
+            async let first: Void = model.setAlarm(false, for: "0")
+            async let second: Void = model.setAlarm(false, for: "1")
+            async let pause: Void = model.pause(until: nil)
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(model.pendingAlarms == ["0": false, "1": false] && model.isChangingPause)
+            _ = await (first, second, pause)
+            #expect(model.pendingAlarms.isEmpty && !model.isChangingPause)
         }
         model.path = []
     }

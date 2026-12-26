@@ -77,7 +77,8 @@ WATCH_PID=$(xcrun simctl launch --terminate-running-process "$WATCH" com.0xh4ck3
 rests "iPhone app" "$PHONE_PID"
 rests "Watch app" "$WATCH_PID"
 
-xcrun simctl launch --terminate-running-process "$PHONE" com.0xh4ck32.schedulesiren -MAUITestReset -MASeedDemoData -MASeedCloseTogether > /dev/null
+# With made-up other devices, which the Watch lists during a pause.
+xcrun simctl launch --terminate-running-process "$PHONE" com.0xh4ck32.schedulesiren -MAUITestReset -MASeedDemoData -MASeedCloseTogether -MAPauseDevices > /dev/null
 
 "${WATCH_TESTS[@]}" -only-testing:MeetingAlarmWatchUITests -skip-testing:$SNOOZED "${OPTIONS[@]}"
 echo "==> Watch tests passed"
