@@ -46,7 +46,7 @@ struct NextMeetingIntent: AppIntent {
 
 struct SyncAlarmsIntent: AppIntent {
     static let title: LocalizedStringResource = "Sync Alarms Now"
-    static let description = IntentDescription("Checks your calendar and updates your meeting alarms on your iPhone.")
+    static let description = IntentDescription("Checks your calendar and updates your meeting alarms.")
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {

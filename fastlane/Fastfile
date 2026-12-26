@@ -1,5 +1,6 @@
 # TestFlight and App Store releases. How to use it: docs/RELEASING.md
 require "find"
+require "json"
 require "open3"
 
 opt_out_usage
@@ -78,6 +79,26 @@ def check_numbers(archive)
   end
 end
 
+# Apple rejects a build after the upload when a text of a Siri or Shortcuts
+# action names one of its products (ITMS-90626). It has accepted "this Mac" in
+# the Mac app.
+def check_siri_texts(archive)
+  files = Find.find("#{archive}/Products/Applications").select { |path| File.basename(path) == "extract.actionsdata" }
+  UI.user_error!("No Siri actions found in #{archive}") if files.empty?
+  rejected = files.flat_map { |file| siri_texts(JSON.parse(File.read(file))) }.uniq.grep(/iphone|ipad|apple|siri\b/i)
+  UI.user_error!("Siri and Shortcuts texts can't name an Apple product: #{rejected.join(' | ')}") unless rejected.empty?
+  UI.success("Siri and Shortcuts texts name no Apple product")
+end
+
+# Texts people read are stored as {"key": text}.
+def siri_texts(node)
+  case node
+  when Hash then node.flat_map { |key, value| key == "key" && value.is_a?(String) ? [value] : siri_texts(value) }
+  when Array then node.flat_map { |value| siri_texts(value) }
+  else []
+  end
+end
+
 def build(platform, package:)
   sh(File.join(ROOT, "tools", "generate_project.sh"))
   mac = platform == :mac
@@ -112,6 +133,7 @@ def build(platform, package:)
   end
   mac ? build_mac_app(**options) : build_ios_app(**options)
   check_numbers(archive)
+  check_siri_texts(archive)
 end
 
 # Everything is checked and built before the first upload, so a problem with one

@@ -16,7 +16,8 @@ widgets. Nothing else sets a number.
 - The same number means the same commit on every platform. If only one platform
   is released, the other one skips that number, which Apple allows.
 - `bundle exec fastlane bump` raises it. Commit the result.
-- Every release build checks that each app and widget inside carries both
+- Every release build checks that no Siri or Shortcuts text names an Apple
+  product, which Apple rejects, and that each app and widget inside carries both
   numbers, and an upload stops if Apple already has that build number.
 
 ## Once
