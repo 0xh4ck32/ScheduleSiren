@@ -56,6 +56,11 @@ final class ScreenHost {
         try? await Task.sleep(for: .milliseconds(60))
     }
 
+    /// False when it is not on screen, too.
+    func isEnabled(_ label: String) async -> Bool {
+        await element(label).map { !$0.accessibilityTraits.contains(.notEnabled) } ?? false
+    }
+
     /// Exact labels win over ones that only contain the text.
     private func element(_ text: String) async -> NSObject? {
         for _ in 0..<60 {

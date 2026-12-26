@@ -77,15 +77,8 @@ final class StoreScreenshotTests: MeetingAlarmUITestCase {
         lock()
     }
 
-    /// Lets animations, scroll bars and a running alarm check finish.
-    private func settle() {
-        Thread.sleep(forTimeInterval: 2)
-        // The refresh button spins and can't be pressed during a check. The
-        // first one takes about 45 seconds on a new simulator.
-        let refresh = button("Refresh calendars and alarms")
-        for _ in 0..<240 where refresh.exists && !refresh.isEnabled { Thread.sleep(forTimeInterval: 0.5) }
-        Thread.sleep(forTimeInterval: 0.5)
-    }
+    /// Lets animations and scroll bars finish.
+    private func settle() { Thread.sleep(forTimeInterval: 2.5) }
 
     /// An open iPhone Duo has its tabs at the side, as plain buttons.
     override func tab(_ name: String) -> XCUIElement {
