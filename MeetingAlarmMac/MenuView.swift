@@ -66,11 +66,7 @@ struct MenuView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Button { Task { await coordinator.check() } } label: {
-                Label("Check calendar now", systemImage: "arrow.triangle.2.circlepath").labelStyle(.iconOnly)
-            }
-            .disabled(coordinator.isChecking)
-            .help("Check calendar now")
+            RefreshButton(label: "Check calendar now") { await coordinator.check() }
             if let checked = coordinator.outcome?.lastCalendarReadAt {
                 Text("Checked \(checked.formatted(.dateTime.hour().minute()))")
                     .font(.footnote)

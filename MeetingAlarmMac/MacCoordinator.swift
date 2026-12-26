@@ -90,7 +90,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
     private var activity: (any NSObjectProtocol)?
     private var clockTask: Task<Void, Never>?
     private var changeTask: Task<Void, Never>?
-    private var lastCheck = Date.distantPast
+    private(set) var lastCheck = Date.distantPast
     /// nil while this build can't use iCloud.
     private(set) var sharing: PauseSharing?
     /// Only the real app writes one, not tests or the demo.

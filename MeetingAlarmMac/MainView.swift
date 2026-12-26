@@ -19,11 +19,7 @@ struct MainView: View {
         .toolbar {
             ToolbarItemGroup {
                 if !coordinator.isPaused, coordinator.settings.alertsOnMac { PauseMenu { end in Task { await coordinator.setPaused(true, until: end) } } }
-                Button { Task { await coordinator.check() } } label: {
-                    Label("Check calendar now", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .disabled(coordinator.isChecking)
-                .help("Check calendar now")
+                RefreshButton(label: "Check calendar now") { await coordinator.check() }
                 Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings")
             }

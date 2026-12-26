@@ -213,6 +213,7 @@ targets:
       - path: MeetingAlarm/UI/CalendarLeadPage.swift
       - path: MeetingAlarm/UI/PauseControls.swift
       - path: MeetingAlarm/UI/PlanPreview.swift
+      - path: MeetingAlarm/UI/RefreshButton.swift
       - path: MeetingAlarm/App/AlarmSound.swift
       - path: MeetingAlarm/App/SettingsStore.swift
       - path: MeetingAlarm/PoC/CalendarService.swift
@@ -328,6 +329,7 @@ targets:
       - path: MeetingAlarm/UI/CalendarLeadPage.swift
       - path: MeetingAlarm/UI/PauseControls.swift
       - path: MeetingAlarm/UI/PlanPreview.swift
+      - path: MeetingAlarm/UI/RefreshButton.swift
       - path: MeetingAlarm/App/AlarmSound.swift
       - path: MeetingAlarm/App/SettingsStore.swift
       - path: MeetingAlarm/PoC/CalendarService.swift

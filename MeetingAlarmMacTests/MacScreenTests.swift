@@ -486,6 +486,18 @@ struct MacScreenTests {
         #expect(await menu.shows("Alert for Fictional"), "The bell stays, in gray")
     }
 
+    @Test func theMenuChecksTheCalendar() async {
+        let rig = Rig(titles: ["Fictional"], startsIn: 900)
+        let menu = MacScreen(MenuView(coordinator: rig.app), size: CGSize(width: 360, height: 500))
+        // The menu may check by itself when it opens.
+        #expect(await menu.shows("Check calendar now"))
+        try? await Task.sleep(for: .milliseconds(300))
+        let before = rig.app.lastCheck
+        await menu.press("Check calendar now")
+        #expect(rig.app.lastCheck != before)
+        #expect(await menu.shows("Checked"))
+    }
+
     @Test func aRunningMeetingStaysOnToday() async {
         let rig = Rig(startsIn: -300)
         await rig.app.check()

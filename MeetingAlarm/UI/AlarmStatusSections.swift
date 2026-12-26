@@ -1,41 +1,6 @@
 import MeetingAlarmCore
 import SwiftUI
 
-/// Refresh button shared by the Today and Upcoming toolbars.
-///
-/// The arrows turn during a check; the button itself never changes. Swapping
-/// them for a spinner, or disabling the button, makes iOS build the toolbar
-/// again under the finger. On an iPhone Duo its glass then covers half the
-/// screen for a frame.
-struct RefreshButton: View {
-    let check: () async -> Void
-    @State private var isChecking = false
-    @State private var turns = 0.0
-
-    var body: some View {
-        Button {
-            guard !isChecking else { return }
-            isChecking = true
-            Task {
-                await check()
-                isChecking = false
-            }
-            Task {
-                // Most checks are over at once; the arrows still turn once.
-                repeat {
-                    withAnimation(.linear(duration: 1)) { turns += 1 }
-                    try? await Task.sleep(for: .seconds(1))
-                } while isChecking
-            }
-        } label: {
-            // Not a symbol effect: toolbars leave those out.
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .rotationEffect(.degrees(turns * 360))
-        }
-        .accessibilityLabel("Refresh calendars and alarms")
-    }
-}
-
 /// Pause and refresh, in the toolbar of Today and Upcoming.
 struct AlarmToolbar: ToolbarContent {
     @ObservedObject var coordinator: AppCoordinator
