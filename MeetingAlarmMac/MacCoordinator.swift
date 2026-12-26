@@ -364,8 +364,9 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
 
     /// An address or a link in the notes; what it is stays out of the log.
     func open(_ url: URL) { openLink(url) }
-    /// Google Maps and Waze have no Mac app and open in the browser.
-    var mapsApps: [MapsApp] { MapsApp.allCases }
+    /// Google Maps opens in the browser. Not Waze: its link shows no address on
+    /// a computer, only an offer to get the phone app.
+    var mapsApps: [MapsApp] { [.apple, .google] }
 
     func join(_ link: MeetingLink, from alertID: String?) {
         AlarmLog.app.info("user join: provider=\(link.provider.rawValue, privacy: .public)")

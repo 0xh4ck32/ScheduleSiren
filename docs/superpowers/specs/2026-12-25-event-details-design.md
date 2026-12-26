@@ -24,8 +24,8 @@ attendees, start, end and duration, notes.
   unknown length come last. A part without content isn't shown.
 - **Place:** an address (found by the system's address detector, or a place with
   coordinates) opens a menu: Apple Maps, Google Maps, Waze, Copy address. The
-  iPhone and iPad list only installed apps. On the Mac the last two open in the
-  browser. Anything else is plain text. A location that is only a link is left
+  iPhone and iPad list only installed apps. On the Mac Google Maps opens in the
+  browser, and Waze isn't listed: its link shows no address there. Anything else is plain text. A location that is only a link is left
   out when Join already opens it.
 - **People:** organizer, then by reply. The reply is a symbol and a word, never
   colour alone. Rooms come last. More than 6 are folded.
