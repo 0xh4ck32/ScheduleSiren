@@ -56,6 +56,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     private(set) var sharing: PauseSharing?
     private var observerTask: Task<Void, Never>?
     private var resumeTask: Task<Void, Never>?
+    private var ringingTask: Task<Void, Never>?
 
     private init() {
         // Anyone who already has alarms set up this app before it had a
@@ -85,7 +86,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
             testAlarmID = test.id
             testAlarmFireDate = test.date
         }
-        AlarmIntentHandlers.stopped = { [weak self] id in await self?.alarmsStopped([id]) }
+        AlarmIntentHandlers.stopped = { [weak self] id in await self?.stoppedByPerson(id) }
         AlarmIntentHandlers.snoozed = { [weak self] id, minutes in await self?.alarmSnoozed(id, minutes: minutes) }
         AlarmIntentHandlers.join = { [weak self] ids in _ = await self?.joinFromAlarm(occurrenceIDs: ids) }
         if let cloud = PauseClouds.forThisApp() { sharePauses(through: cloud) }
@@ -108,6 +109,15 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         app.isListed = { [settings] in settings.ringsOnThisDevice }
         app.isVisible = { UIApplication.shared.applicationState == .active }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.follow = { [weak self] answers in
+            guard let self else { return nil }
+            do {
+                return try await self.coordinator.follow(answers, config: self.configuration)
+            } catch {
+                AlarmLog.app.error("answers from other devices not applied: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }
         app.log = { History.shared.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
@@ -511,6 +521,36 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         guard new != ringing else { return }
         ringing = new
         RingingAlarmScreen.update(self)
+        askWhileRinging()
+    }
+
+    /// The person may answer on another device, and the push about it can get
+    /// lost. Only while this app runs, which iOS decides.
+    private func askWhileRinging() {
+        ringingTask?.cancel()
+        guard !ringing.isEmpty, sharing != nil else { return }
+        ringingTask = Task { [weak self] in
+            var round = 0
+            while !Task.isCancelled {
+                round += 1
+                try? await Task.sleep(for: .seconds(round <= 24 ? 5 : 30))
+                if !Task.isCancelled { await self?.sharing?.sync() }
+            }
+        }
+    }
+
+    /// The person tapped Stop or Join, which iOS may have reported as a
+    /// vanished alarm before.
+    private func stoppedByPerson(_ id: String) async {
+        await share(answerTo: id)
+        await alarmsStopped([id])
+    }
+
+    private func share(answerTo alarmID: String, snoozedUntil: Date? = nil) async {
+        guard let sharing, let alarm = await coordinator.answeredAlarm(alarmID) else { return }
+        sharing.answered(alarm, snoozedUntil: snoozedUntil)
+        // Before the check: something rings elsewhere.
+        startSharing()
     }
 
     // The same actions as the buttons of the system's alarm.
@@ -557,7 +597,9 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Widgets and the Watch keep showing the meeting until it rings again.
     private func alarmSnoozed(_ id: String, minutes: Int) async {
         AlarmLog.app.info("alarm snoozed: minutes=\(minutes, privacy: .public)")
-        scheduler.recordSnooze(alarmID: id, until: Date().addingTimeInterval(TimeInterval(minutes * 60)))
+        let until = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        scheduler.recordSnooze(alarmID: id, until: until)
+        if minutes > 0 { await share(answerTo: id, snoozedUntil: until) }
         await reconcile()
     }
 

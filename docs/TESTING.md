@@ -35,7 +35,7 @@ Clones keep their own logs. Use `tools/uitest.sh`, which runs the UI tests
 one at a time, when the app's log is needed.
 
 `RingingInAppUITests` lets real alarms ring while the app is open. It takes
-about three minutes and is skipped unless asked for. Run it after changing
+about six minutes and is skipped unless asked for. Run it after changing
 anything about ringing alarms, on an iPhone and an iPad with iOS 26.0:
 
 ```
@@ -144,6 +144,12 @@ With `-MAPauseDevicesStuck` as well, the iPad confirms a pause but not a resume.
 One meeting's switch travels the same way (`MeetingSwitches`). The core tests
 run two whole devices, with calendar and alarms, against one iCloud.
 
+Stop, Snooze and Join travel with the switches (`AlarmAnswer`,
+`AlarmAnswerTests`). `-MAPauseDevices -MAAnswerElsewhere stop` (or `snooze`)
+answers every alarm on another device at each contact; `RingingInAppUITests`
+uses it with real alarms. `testStopOutsideTheApp` needs a simulator that shows
+the system's alarm; the iOS 26.0 ones didn't on 2026-12-25.
+
 `CloudKitPauseCloud` itself can only be tried on signed builds with an iCloud
 container (`MACloudContainer` in Info.plist). Without that key the app doesn't
 share. Measured on
@@ -153,6 +159,8 @@ background and with the app ended by the system. Only real devices can show:
 - That a pause wakes the closed app on another device, and how long it takes.
 - That a Mac fetches the pause after sleep before it shows an alert.
 - What happens without a network, and after signing out of iCloud.
+- That Stop on the Lock Screen or the Watch reaches another device, and that a
+  push ends an alarm that rings on a locked one.
 
 ## Driving the app yourself (agent QA)
 
@@ -312,6 +320,10 @@ grep sharing ~/Library/Containers/com.0xh4ck32.schedulesiren/Data/Library/Applic
    `saved in iCloud`.
 2. On each other device: `a meeting changed in iCloud` if a push arrived, then
    `received, made at …`, then `applied, 17 alarms set`.
+
+For Stop and Snooze the lines say `alarm stopped` or `alarm snoozed`, without
+`applied` on the first device, and `applied to 1 ringing alarms` on the others.
+0 means that nothing rang there for this meeting.
 
 - No `saved in iCloud`: the first device had no contact with iCloud, and says so.
 - `received` without the push line before it: the push was lost or late, and

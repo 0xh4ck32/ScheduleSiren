@@ -21,8 +21,14 @@ public struct OwnershipRecord: Sendable, Hashable, Codable {
     /// can hold moments later than `alarmDate`.
     /// Stopping it stops exactly these. nil in records from older builds.
     public let memberAlarmDates: [String: Date]?
+    /// Each member's `MeetingCode`, so that an answer can be shared without
+    /// reading the calendar first. nil in records from older builds.
+    public internal(set) var memberCodes: [String: String]?
 
-    public init(alarmID: String, occurrenceIDs: [String], alarmDate: Date, memberAlarmDates: [String: Date]? = nil) {
+    public init(
+        alarmID: String, occurrenceIDs: [String], alarmDate: Date, memberAlarmDates: [String: Date]? = nil, memberCodes: [String: String]? = nil
+    ) {
+        self.memberCodes = memberCodes
         self.alarmID = alarmID
         self.occurrenceIDs = occurrenceIDs
         self.alarmDate = alarmDate
@@ -33,7 +39,7 @@ public struct OwnershipRecord: Sendable, Hashable, Codable {
     init(group: PlannedAlarmGroup) {
         self.init(
             alarmID: group.identity.uuidString, occurrenceIDs: group.occurrenceIDs, alarmDate: group.alarmDate,
-            memberAlarmDates: Dictionary(group.members.map { ($0.occurrence.id, $0.alarmDate) }) { max($0, $1) })
+            memberAlarmDates: Dictionary(group.members.map { ($0.occurrence.id, $0.alarmDate) }) { max($0, $1) }, memberCodes: group.memberCodes)
     }
 
     /// What stopping this alarm means for each member.
@@ -55,6 +61,7 @@ public struct OwnershipRecord: Sendable, Hashable, Codable {
         case occurrenceID
         case alarmDate
         case memberAlarmDates
+        case memberCodes
     }
 
     /// Legacy migration (§15.2.4/§15.2.9): records written by older builds
@@ -68,6 +75,7 @@ public struct OwnershipRecord: Sendable, Hashable, Codable {
         alarmID = try container.decode(String.self, forKey: .alarmID)
         alarmDate = try container.decode(Date.self, forKey: .alarmDate)
         memberAlarmDates = try container.decodeIfPresent([String: Date].self, forKey: .memberAlarmDates)
+        memberCodes = try container.decodeIfPresent([String: String].self, forKey: .memberCodes)
         if let ids = try container.decodeIfPresent([String].self, forKey: .occurrenceIDs), !ids.isEmpty {
             occurrenceIDs = ids
         } else if let legacyID = try container.decodeIfPresent(String.self, forKey: .occurrenceID) {
@@ -88,6 +96,7 @@ public struct OwnershipRecord: Sendable, Hashable, Codable {
         try container.encode(occurrenceIDs, forKey: .occurrenceIDs)
         try container.encode(alarmDate, forKey: .alarmDate)
         try container.encodeIfPresent(memberAlarmDates, forKey: .memberAlarmDates)
+        try container.encodeIfPresent(memberCodes, forKey: .memberCodes)
     }
 }
 

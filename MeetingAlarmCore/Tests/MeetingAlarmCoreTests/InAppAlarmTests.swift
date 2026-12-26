@@ -72,7 +72,7 @@ private let away = MacPresence(isLocked: false, isDisplayAsleep: false, idle: Ma
 
     /// Only a ringing alarm can be snoozed.
     @Test func snoozeIgnoresOtherAlarms() async throws {
-        let alarms = InAppAlarmScheduler()
+        let alarms = InAppAlarmScheduler(clock: { start - 60 })
         let alarm = request()
         _ = try await alarms.schedule(alarm)
         alarms.snooze(alarmID: alarm.alarmID.uuidString, until: start + 300)

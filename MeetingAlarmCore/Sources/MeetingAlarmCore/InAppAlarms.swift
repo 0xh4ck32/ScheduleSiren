@@ -104,9 +104,12 @@ public final class InAppAlarmScheduler: AlarmScheduling, @unchecked Sendable {
         }
     }
 
+    /// Does nothing to an alarm that is still to come.
     public func snooze(alarmID: String, until: Date) {
+        let now = clock()
         let changed = lock.withLock {
-            guard case .ringing = entries[alarmID]?.state else { return false }
+            guard let entry = entries[alarmID] else { return false }
+            if case .scheduled = entry.state, entry.request.alarmDate > now { return false }
             entries[alarmID]?.state = .snoozed(until: until)
             return true
         }
@@ -128,6 +131,11 @@ public final class InAppAlarmScheduler: AlarmScheduling, @unchecked Sendable {
     /// Also closes a ringing alert. Unknown alarms are already gone.
     public func cancel(alarmID: String) throws {
         if lock.withLock({ entries.removeValue(forKey: alarmID) }) != nil { onChange?() }
+    }
+
+    public func snooze(alarmID: String, until date: Date, replacement: AlarmRequest?) async throws -> String {
+        snooze(alarmID: alarmID, until: date)
+        return alarmID
     }
 
     /// An alarm that is due but not yet rung counts as active, so a check at

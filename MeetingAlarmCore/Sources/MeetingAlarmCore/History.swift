@@ -26,6 +26,8 @@ public struct SharedChange: Equatable, Sendable {
         case applied(alarms: Int)
         /// No meeting in this device's calendars matches it so far.
         case noMeeting
+        /// It ended or snoozed this many alarms that rang here.
+        case followed(alarms: Int)
     }
 
     let id: String
@@ -35,6 +37,12 @@ public struct SharedChange: Equatable, Sendable {
     init(_ pause: SharedPause, _ step: Step) {
         id = String(pause.id.uuidString.prefix(8))
         what = pause.isPaused ? "pause" : "resume"
+        self.step = step
+    }
+
+    init(_ answer: AlarmAnswer, _ step: Step) {
+        id = String(answer.id.uuidString.prefix(8))
+        what = answer.snoozedUntil == nil ? "alarm stopped" : "alarm snoozed"
         self.step = step
     }
 
@@ -50,6 +58,7 @@ public struct SharedChange: Equatable, Sendable {
         case .sent: "saved in iCloud"
         case .received(let date): "received, made at \(History.time(date))"
         case .applied(let alarms): "applied, \(alarms) alarms set"
+        case .followed(let alarms): "applied to \(alarms) ringing alarms"
         case .noMeeting: "no such meeting here yet"
         }
         return "sharing \(id) (\(what)): \(happened)"

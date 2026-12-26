@@ -19,11 +19,13 @@ struct ActiveAlert: Identifiable, Equatable {
 
     let id: String
     let meetings: [Meeting]
+    let shownAt: Date
     let closesAt: Date
 
     init(id: String, meetings: [Meeting], now: Date) {
         self.id = id
         self.meetings = meetings
+        shownAt = now
         // Leaves a minute even for a meeting that is nearly over.
         let end = meetings.compactMap(\.end).max() ?? .distantFuture
         closesAt = max(now + 60, min(end, now + Self.longest))
@@ -142,6 +144,10 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         app.isListed = { [settings] in settings.alertsOnMac }
         app.isVisible = { Self.isWindowOpen }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.follow = { [weak self] answers in
+            guard let self else { return nil }
+            return try? await self.core.follow(answers, config: self.settings.currentConfiguration())
+        }
         app.log = { [weak self] in self?.history?.add($0) }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
@@ -169,6 +175,12 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             runClock()
         }
         return false
+    }
+
+    /// How often to ask iCloud while an alert is open; nil = not at all.
+    private func waitWhileAlerting(at date: Date) -> TimeInterval? {
+        guard sharing != nil, settings.sharesPauses, let last = alerts.map(\.shownAt).max() else { return nil }
+        return date.timeIntervalSince(last) < 120 ? 5 : 30
     }
 
     func startSharing() {
@@ -222,11 +234,15 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         let date = Date()
         now = date
         if mayAlert(at: date) { fireDueAlarms(at: date) }
-        for alert in alerts where alert.closesAt <= date { dismiss(alert.id) }
+        // Nobody answered, so the other devices go on.
+        for alert in alerts where alert.closesAt <= date { close(alert.id) }
+        // The person may answer elsewhere, and the push about it can get lost.
+        if let wait = waitWhileAlerting(at: date), date.timeIntervalSince(lastSharing) >= wait { startSharing() }
         let pauseEnded = settings.pausedUntil.map { $0 <= date } ?? false
         if pauseEnded || date.timeIntervalSince(lastCheck) >= Self.checkInterval { Task { await check() } }
         let minute = 60 - date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
         var next = [alarms.nextDue, settings.pausedUntil].compactMap { $0?.timeIntervalSince(date) }
+        if let wait = waitWhileAlerting(at: date) { next.append(wait) }
         if sharing != nil, let due = alarms.nextDue, due.timeIntervalSince(date) > 10 { next.append(due.timeIntervalSince(date) - 10) }
         return max(0.05, min(30, minute, next.min() ?? minute))
     }
@@ -325,8 +341,12 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         presenter?.show(alerts.isEmpty ? nil : AnyView(AlertView(coordinator: self)), on: settings.alertDisplays)
     }
 
-    func dismiss(_ alertID: String) {
+    /// The person answered it here.
+    func dismiss(_ alertID: String) { close(alertID, isAnswer: true) }
+
+    private func close(_ alertID: String, isAnswer: Bool = false) {
         Task {
+            if isAnswer { await share(answerTo: alertID) }
             // Remembered first: a check in between would take the missing
             // alarm for a lost one and set it again (FR-07).
             _ = await core.alarmsDisappeared([alertID], selfCancelled: [])
@@ -336,8 +356,18 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
     }
 
     func snooze(_ alertID: String) {
-        alarms.snooze(alarmID: alertID, until: Date() + TimeInterval(settings.snoozeMinutes * 60))
-        Task { await check() }
+        let until = Date() + TimeInterval(settings.snoozeMinutes * 60)
+        alarms.snooze(alarmID: alertID, until: until)
+        Task {
+            await share(answerTo: alertID, snoozedUntil: until)
+            await check()
+        }
+    }
+
+    private func share(answerTo alertID: String, snoozedUntil: Date? = nil) async {
+        guard let sharing, let alarm = await core.answeredAlarm(alertID) else { return }
+        sharing.answered(alarm, snoozedUntil: snoozedUntil)
+        startSharing()
     }
 
     func sendTestAlert() {

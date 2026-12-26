@@ -51,6 +51,36 @@ import Testing
         #expect(await cloud.switches.byCode[code]?.isOn == false)
     }
 
+    /// Without a push: the Mac asks by itself while its alert is open.
+    @Test(arguments: [nil, 600.0]) func anAnswerOnTheIPhoneClosesTheAlert(snooze: TimeInterval?) async throws {
+        let rig = Rig()
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        #expect(await rig.waits { !rig.app.alerts.isEmpty })
+        let line = try #require(rig.app.outcome?.lines.first)
+        let until = snooze.map { Date() + $0 }
+        await cloud.answer("Fictional", at: line.startDate, snoozedUntil: until)
+        for _ in 0..<2 where !rig.app.alerts.isEmpty { _ = await rig.waits { rig.app.alerts.isEmpty } }
+        #expect(rig.app.alerts.isEmpty)
+        #expect(await rig.waits { rig.app.outcome?.lines.first?.snoozedUntil == until && (until != nil || rig.app.outcome?.lines.first?.isAlarmOffByUser == true) })
+    }
+
+    @Test func answersOnThisMacAreSent() async throws {
+        let rig = Rig()
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        #expect(await rig.waits { !rig.app.alerts.isEmpty })
+        let line = try #require(rig.app.outcome?.lines.first), alert = try #require(rig.app.alerts.first)
+        let code = MeetingCode.code(title: line.title, start: line.startDate)
+        rig.app.snooze(alert.id)
+        #expect(await rig.waits { rig.app.alerts.isEmpty })
+        for _ in 0..<100 where await cloud.switches.answers.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(await cloud.switches.answers[code]?.snoozedUntil != nil)
+        rig.app.dismiss(alert.id)
+        for _ in 0..<100 where await cloud.switches.answers[code]?.snoozedUntil != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(await cloud.switches.answers[code]?.snoozedUntil == nil)
+    }
+
     @Test func aMacWithoutCalendarAccessDoesNotConfirm() async {
         let rig = Rig(permissions: MacPermissions(status: { .denied }), startsIn: 3600)
         rig.app.sharePauses(through: cloud)

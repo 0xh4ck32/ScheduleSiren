@@ -30,10 +30,30 @@ public struct MeetingSwitches: Sendable, Hashable, Codable {
     static let keeps: TimeInterval = 30 * 86400
 
     public private(set) var byCode: [String: MeetingSwitch] = [:]
+    /// Here too, because the published record types can't be changed. nil from
+    /// older versions.
+    private var alarmAnswers: [String: AlarmAnswer]?
+    /// How the person answered alarms, by `MeetingCode`.
+    public var answers: [String: AlarmAnswer] { alarmAnswers ?? [:] }
+    /// An alarm rings or is snoozed for a few hours at most.
+    static let keepsAnswers: TimeInterval = 86400
 
-    public init(_ byCode: [String: MeetingSwitch] = [:]) { self.byCode = byCode }
+    public init(_ byCode: [String: MeetingSwitch] = [:], answers: [String: AlarmAnswer] = [:]) {
+        self.byCode = byCode
+        alarmAnswers = answers.isEmpty ? nil : answers
+    }
 
-    public func received(at date: Date) -> MeetingSwitches { MeetingSwitches(byCode.mapValues { $0.received(at: date) }) }
+    public func received(at date: Date) -> MeetingSwitches {
+        MeetingSwitches(byCode.mapValues { $0.received(at: date) }, answers: answers.mapValues { $0.received(at: date) })
+    }
+
+    mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, now: Date) -> AlarmAnswer {
+        // Later than everything this device knows, even if its clock is behind.
+        let known = alarm.codes.compactMap { answers[$0]?.answeredAt.addingTimeInterval(0.001) }
+        let new = AlarmAnswer(alarmDate: alarm.alarmDate, answeredAt: known.reduce(now, max), snoozedUntil: snoozedUntil)
+        alarmAnswers = answers.merging(alarm.codes.map { ($0, new) }) { $1 }
+        return new
+    }
 
     mutating func set(_ code: String, isOn: Bool, now: Date) -> MeetingSwitch {
         // Later than everything this device knows, even if its clock is behind.
@@ -50,10 +70,17 @@ public struct MeetingSwitches: Sendable, Hashable, Codable {
             return theirs.isNewer(than: mine) ? theirs : mine
         }
         byCode = byCode.filter { $0.value.changedAt > now.addingTimeInterval(-Self.keeps) }
+        let merged = answers.merging(other.answers) { mine, theirs in
+            if mine.id == theirs.id { return mine.answeredAt < theirs.answeredAt ? mine : theirs }
+            return theirs.isNewer(than: mine) ? theirs : mine
+        }.filter { $0.value.answeredAt > now.addingTimeInterval(-Self.keepsAnswers) }
+        alarmAnswers = merged.isEmpty ? nil : merged
     }
 
-    /// Whether `other` lacks a choice that is in here.
-    func addsTo(_ other: MeetingSwitches) -> Bool { byCode.contains { other.byCode[$0.key]?.id != $0.value.id } }
+    /// Whether `other` lacks a choice or an answer that is in here.
+    func addsTo(_ other: MeetingSwitches) -> Bool {
+        byCode.contains { other.byCode[$0.key]?.id != $0.value.id } || answers.contains { other.answers[$0.key]?.id != $0.value.id }
+    }
 }
 
 extension [AgendaLine] {

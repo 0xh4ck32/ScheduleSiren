@@ -55,6 +55,9 @@ public final class PauseSharing {
         /// Checks the calendar and sets or cancels alarms. Has to report
         /// back through `checked`.
         public var check: @MainActor () async -> Void
+        /// Stops or snoozes the alarms that these answers, by `MeetingCode`,
+        /// are about. Returns how many, or nil to be asked again.
+        public var follow: @MainActor ([String: AlarmAnswer]) async -> Int? = { _ in 0 }
         /// The app is on screen, so it asks more often for missing answers.
         public var isVisible: @MainActor () -> Bool = { false }
         /// Something on screen may be different.
@@ -136,6 +139,16 @@ public final class PauseSharing {
         store()
     }
 
+    /// The person stopped an alarm here, or snoozed it until `snoozedUntil`.
+    /// Only for what the person did: an alarm that ends by itself has to go on
+    /// elsewhere.
+    public func answered(_ alarm: AnsweredAlarm, snoozedUntil: Date? = nil) {
+        guard app.isOn() else { return }
+        log(state.answer(alarm, snoozedUntil: snoozedUntil, now: clock()), .madeHere)
+        mustRunAgain = true
+        store()
+    }
+
     /// A check took over these choices for single meetings, and `alarms` are
     /// set after it.
     public func applied(_ switches: Set<UUID>, alarms: Int) {
@@ -176,6 +189,7 @@ public final class PauseSharing {
     }
 
     private func log(_ pause: SharedPause, _ step: SharedChange.Step) { app.log(.shared(SharedChange(pause, step))) }
+    private func log(_ answer: AlarmAnswer, _ step: SharedChange.Step) { app.log(.shared(SharedChange(answer, step))) }
     private func log(_ meeting: MeetingSwitch, _ step: SharedChange.Step) { app.log(.shared(SharedChange(meeting, step))) }
 
     private func note(contact problem: PauseCloudError?) {
@@ -243,6 +257,8 @@ public final class PauseSharing {
             // Before the pause, so that one check applies both.
             note(contact: nil)
             var mustCheck = receive(fetched.switches)
+            // First of all: something may be ringing.
+            await followAnswers()
             // Another device may save at the same moment, more than once.
             for _ in 0..<3 {
                 guard app.isOn() else { return }
@@ -261,6 +277,8 @@ public final class PauseSharing {
                         log(pause, .sent)
                     } catch PauseCloudError.conflict {
                         fetched = try await cloud.fetch()
+                        mustCheck = receive(fetched.switches) || mustCheck
+                        await followAnswers()
                         continue
                     }
                 }
@@ -296,11 +314,23 @@ public final class PauseSharing {
 
     /// Returns whether a check has something to take over.
     private func receive(_ switches: MeetingSwitches) -> Bool {
-        let known = Set(state.switches.byCode.values.map(\.id))
+        let known = Set(state.switches.byCode.values.map(\.id)), knownAnswers = Set(state.switches.answers.values.map(\.id))
         let isNew = state.receive(switches, now: clock())
         for new in state.switches.byCode.values where !known.contains(new.id) { log(new, .received(madeAt: new.changedAt)) }
+        for new in Set(state.switches.answers.values) where !knownAnswers.contains(new.id) { log(new, .received(madeAt: new.answeredAt)) }
         store()
         return isNew
+    }
+
+    private func followAnswers() async {
+        guard state.hasNewAnswers else { return }
+        let answers = state.switches.answers
+        guard let count = await app.follow(answers) else { return }
+        let new = Set(answers.values).filter { !state.hasFollowed($0) }
+        state.followed(Set(new.map(\.id)))
+        for answer in new { log(answer, .followed(alarms: count)) }
+        store()
+        if count > 0 { await check() }
     }
 
     private func checkSwitches() async {
@@ -317,11 +347,14 @@ public final class PauseSharing {
                 let date = try await cloud.save(mine)
                 guard app.isOn() else { return }
                 for new in mine.byCode where fetched.byCode[new.key]?.id != new.value.id { log(new.value, .sent) }
+                for new in Set(mine.answers.values) where !fetched.answers.values.contains(where: { $0.id == new.id }) { log(new, .sent) }
                 state.sentSwitches(mine, receivedAt: date)
                 return store()
             } catch PauseCloudError.conflict {
                 fetched = try await cloud.fetch().switches
-                if receive(fetched) { await checkSwitches() }
+                let mustCheck = receive(fetched)
+                await followAnswers()
+                if mustCheck { await checkSwitches() }
             }
         }
     }

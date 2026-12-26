@@ -48,6 +48,23 @@ final class FakeAlarms: AlarmScheduling, @unchecked Sendable {
     var activeIDs: Set<String> = []
     var snoozedUntil: [String: Date] = [:]
     func snoozeEnds() -> [String: Date] { snoozedUntil }
+    var snoozeFails = false
+    /// Like AlarmKit when the wanted time isn't the alarm's own Snooze.
+    var replacesOnSnooze = false
+    private(set) var snoozes = 0
+
+    func snooze(alarmID: String, until date: Date, replacement: AlarmRequest?) async throws -> String {
+        if snoozeFails { throw FakeError.schedule }
+        snoozes += 1
+        guard replacesOnSnooze, let replacement else {
+            snoozedUntil[alarmID] = date
+            return alarmID
+        }
+        let id = try await schedule(replacement).uuidString
+        activeIDs.insert(id)
+        snoozedUntil = [id: date]
+        return id
+    }
 
     func schedule(_ request: AlarmRequest) async throws -> UUID {
         await Task.yield() // a real suspension point, like AlarmKit's

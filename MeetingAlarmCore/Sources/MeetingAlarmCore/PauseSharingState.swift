@@ -123,6 +123,7 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     private var meetingSwitches: MeetingSwitches?
     private var appliedSwitches: Set<UUID>?
     private var switchesUnsent: Bool?
+    private var appliedAnswers: Set<UUID>?
 
     public init(deviceID: UUID = UUID(), installation: String? = nil) {
         self.deviceID = deviceID
@@ -216,6 +217,24 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
         switchesUnsent = true
     }
 
+    /// Answers from other devices that this one hasn't followed yet.
+    public var hasNewAnswers: Bool { switches.answers.contains { !(appliedAnswers ?? []).contains($0.value.id) } }
+
+    func hasFollowed(_ answer: AlarmAnswer) -> Bool { appliedAnswers?.contains(answer.id) ?? false }
+
+    /// The person stopped or snoozed an alarm here.
+    public mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, now: Date) -> AlarmAnswer {
+        var new = switches
+        let answer = new.answer(alarm, snoozedUntil: snoozedUntil, now: now)
+        meetingSwitches = new
+        switchesUnsent = true
+        followed([answer.id])
+        return answer
+    }
+
+    /// These answers need nothing more here.
+    public mutating func followed(_ ids: Set<UUID>) { appliedAnswers = (appliedAnswers ?? []).union(ids) }
+
     /// Returns whether another device's choice is new here.
     public mutating func receive(_ remote: MeetingSwitches, now: Date) -> Bool {
         let known = pendingSwitches
@@ -223,6 +242,7 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
         new.merge(remote, now: now)
         meetingSwitches = new
         appliedSwitches = appliedSwitches?.intersection(new.byCode.values.map(\.id))
+        appliedAnswers = appliedAnswers?.intersection(new.answers.values.map(\.id))
         switchesUnsent = new.addsTo(remote)
         return pendingSwitches.contains { known[$0.key]?.id != $0.value.id }
     }
