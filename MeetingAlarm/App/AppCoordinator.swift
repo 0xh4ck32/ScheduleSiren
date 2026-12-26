@@ -57,6 +57,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     private var observerTask: Task<Void, Never>?
     private var resumeTask: Task<Void, Never>?
     private var ringingTask: Task<Void, Never>?
+    private var calendarTask: Task<Void, Never>?
 
     private init() {
         // Anyone who already has alarms set up this app before it had a
@@ -109,6 +110,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         app.isListed = { [settings] in settings.ringsOnThisDevice }
         app.isVisible = { UIApplication.shared.applicationState == .active }
         app.changed = { [weak self] in self?.objectWillChange.send() }
+        app.refreshCalendars = { CalendarService.askAccountsForNews() }
         app.follow = { [weak self] answers in
             guard let self else { return nil }
             do {
@@ -126,6 +128,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     func report(_ result: ReconciliationOutcome, with pause: SharedPause?) {
         guard result.lastReconciliationAt != nil else { return }
         sharing?.found(result.lines)
+        sharing?.read(result.lines)
         if result.failures.isEmpty { sharing?.checked(with: pause, alarms: result.verifiedAlarmCount) }
     }
 
@@ -505,6 +508,21 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
                 let gone = previousIDs.subtracting(currentIDs)
                 previousIDs = currentIDs
                 if !gone.isEmpty { await alarmsStopped(gone) }
+            }
+        }
+    }
+
+    /// While the app runs, it doesn't wait for a tap on Refresh.
+    func startCalendarObserver() {
+        CalendarService.observeChanges { [weak self] in
+            self?.calendarTask?.cancel()
+            self?.calendarTask = Task {
+                // A sync reports many changes in a row.
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                self.refreshAuthorizationStates()
+                guard self.calendarAccessGranted, self.alarmAuthorized else { return }
+                await self.reconcile(.calendar)
             }
         }
     }

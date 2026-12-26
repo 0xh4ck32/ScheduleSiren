@@ -30,17 +30,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// iCloud says that another device paused or resumed,
-    /// or turned one meeting off or on.
+    /// iCloud says that another device paused or resumed, turned one meeting
+    /// off or on, answered an alarm or has a changed calendar.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
         History.shared.add(.wokenByICloud(
             inBackground: application.applicationState != .active, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
+        var finish: (() -> Void)? = { completionHandler(.newData) }
         Task {
             await AppCoordinator.shared.sharing?.sync()
-            completionHandler(.newData)
+            await AppCoordinator.shared.sharing?.looked()
+            finish?()
+            finish = nil
+        }
+        // iOS allows about 30 seconds and wakes an app less often that takes
+        // longer.
+        Task {
+            try? await Task.sleep(for: .seconds(25))
+            finish?()
+            finish = nil
         }
     }
 

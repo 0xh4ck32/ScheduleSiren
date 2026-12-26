@@ -222,6 +222,17 @@ final class ScreenTests {
         #expect(await screen.shows("Your Mac can then also tell which meetings have an alarm"))
     }
 
+    @Test func aNewMeetingIsAnnouncedToTheOtherDevices() async throws {
+        let cloud = PauseStandIn()
+        app.sharePauses(through: cloud)
+        defer { app.sharePauses(through: nil) }
+        let old = line("Old", 1), new = line("New", 2)
+        app.report(outcome([old]), with: nil)
+        app.report(outcome([old, new]), with: nil)
+        await app.sharing?.sync()
+        #expect(await cloud.switches.calendarChange?.new == [MeetingCode.code(title: "New", start: new.startDate)])
+    }
+
     @Test func aMeetingTurnedOffGoesToTheOtherDevices() async throws {
         let cloud = PauseStandIn()
         app.sharePauses(through: cloud)

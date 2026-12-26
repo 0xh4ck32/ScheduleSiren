@@ -28,6 +28,20 @@ enum CalendarService {
         }
     }
 
+    /// Reports changes for as long as it exists.
+    @MainActor private static let store = EKEventStore()
+
+    /// iOS decides whether and when the accounts are asked.
+    @MainActor static func askAccountsForNews() { store.refreshSourcesIfNecessary() }
+
+    /// `action` runs after each change to any calendar while the app runs.
+    @MainActor static func observeChanges(_ action: @escaping @MainActor () -> Void) {
+        _ = store
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated(action)
+        }
+    }
+
     static func availableCalendars() -> [EKCalendar] {
         let store = EKEventStore()
         return store.calendars(for: .event)

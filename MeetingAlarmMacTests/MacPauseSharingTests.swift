@@ -51,6 +51,32 @@ import Testing
         #expect(await cloud.switches.byCode[code]?.isOn == false)
     }
 
+    /// The Mac asks its calendar accounts, which answer a moment later.
+    @Test func aMeetingAddedOnTheIPhoneShowsUpHere() async {
+        let calendar = GrowingCalendar(), start = Date() + 3600
+        let rig = Rig(calendar: calendar)
+        rig.app.askAccountsForNews = { calendar.add("Planning", at: start) }
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        await rig.app.sharing?.sync()
+        #expect(rig.app.outcome?.lines.isEmpty == true)
+        await cloud.find("Planning", at: start)
+        await rig.app.sharing?.sync()
+        await rig.app.sharing?.looked()
+        #expect(rig.app.outcome?.lines.map(\.title) == ["Planning"] && rig.app.outcome?.verifiedAlarmCount == 1)
+    }
+
+    @Test func aMeetingAddedOnThisMacIsAnnounced() async {
+        let calendar = GrowingCalendar(), start = Date() + 3600
+        let rig = Rig(calendar: calendar)
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        calendar.add("Planning", at: start)
+        await rig.app.check()
+        await rig.app.sharing?.sync()
+        #expect(await cloud.switches.calendarChange?.new == [MeetingCode.code(title: "Planning", start: start)])
+    }
+
     /// Without a push: the Mac asks by itself while its alert is open.
     @Test(arguments: [nil, 600.0]) func anAnswerOnTheIPhoneClosesTheAlert(snooze: TimeInterval?) async throws {
         let rig = Rig()
@@ -230,4 +256,14 @@ import Testing
         for (code, expected) in cases { #expect(CloudKitPauseCloud.translate(CKError(code)) == expected) }
         #expect(CloudKitPauseCloud.translate(CocoaError(.fileNoSuchFile)) == .unavailable)
     }
+}
+
+private final class GrowingCalendar: CalendarReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var meetings: [MeetingOccurrence] = []
+
+    func add(_ title: String, at start: Date) {
+        lock.withLock { meetings = [MeetingOccurrence(id: title, title: title, startDate: start, endDate: start + 1800, isAllDay: false)] }
+    }
+    func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) throws -> [MeetingOccurrence] { lock.withLock { meetings } }
 }

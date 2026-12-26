@@ -74,6 +74,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
     func openNotificationSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
     }
+    var askAccountsForNews: @MainActor () -> Void = {}
     var openCalendarPrivacy: () -> Void = {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
             NSWorkspace.shared.open(url)
@@ -107,6 +108,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             presence: { .current }, presenter: AlertPresenter(), notifications: AlertNotifications(),
             snapshots: MacEnvironment.isDemo ? nil : MacSnapshots(),
             warnings: MacEnvironment.isDemo ? nil : UNUserNotificationCenter.current())
+        if !MacEnvironment.isDemo { askAccountsForNews = { [eventStore] in eventStore.refreshSourcesIfNecessary() } }
         if let cloud = PauseClouds.forThisApp() { sharePauses(through: cloud) }
     }
 
@@ -149,6 +151,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             return try? await self.core.follow(answers, config: self.settings.currentConfiguration())
         }
         app.log = { [weak self] in self?.history?.add($0) }
+        app.refreshCalendars = { [weak self] in self?.askAccountsForNews() }
         sharing = PauseSharing(cloud: cloud, app: app)
     }
 
@@ -295,6 +298,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         outcome = result
         sharing?.applied(result.appliedSwitches, alarms: result.verifiedAlarmCount)
         now = Date()
+        if result.lastReconciliationAt != nil { sharing?.read(result.lines) }
         if result.lastReconciliationAt != nil, result.failures.isEmpty { sharing?.checked(with: shared, alarms: result.verifiedAlarmCount) }
         startSharing()
         // No warning about missed checks: the Mac sleeps, and then the iPhone rings.

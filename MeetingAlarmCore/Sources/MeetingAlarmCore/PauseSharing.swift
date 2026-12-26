@@ -58,6 +58,8 @@ public final class PauseSharing {
         /// Stops or snoozes the alarms that these answers, by `MeetingCode`,
         /// are about. Returns how many, or nil to be asked again.
         public var follow: @MainActor ([String: AlarmAnswer]) async -> Int? = { _ in 0 }
+        /// Asks the calendar accounts for news. They answer later, if at all.
+        public var refreshCalendars: @MainActor () -> Void = {}
         /// The app is on screen, so it asks more often for missing answers.
         public var isVisible: @MainActor () -> Bool = { false }
         /// Something on screen may be different.
@@ -81,7 +83,7 @@ public final class PauseSharing {
     }
 
     /// How far ahead alarms are set.
-    static let alarmRange: TimeInterval = 7 * 86400
+    nonisolated static let alarmRange: TimeInterval = 7 * 86400
 
     public private(set) var state: PauseSharingState
     /// The switch can't work until the person signs in.
@@ -98,12 +100,18 @@ public final class PauseSharing {
     private var followUp: Task<Void, Never>?
     /// While devices may answer any moment, and later.
     private let pace: (soon: Duration, later: Duration)
+    private var lookingForChange: Task<Void, Never>?
+    /// Between looks at a calendar that lacks another device's change. Less
+    /// than the 30 seconds that a push gives the app.
+    private let looks: [Duration]
 
     public init(
         cloud: any PauseCloud, app: App, pace: (soon: Duration, later: Duration) = (.seconds(5), .seconds(30)),
+        looks: [Duration] = [.seconds(2), .seconds(3), .seconds(5), .seconds(10)],
         clock: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.pace = pace
+        self.looks = looks
         self.cloud = cloud
         self.app = app
         self.clock = clock
@@ -179,6 +187,16 @@ public final class PauseSharing {
         store()
     }
 
+    /// A check read these meetings from the calendar. All devices report this.
+    public func read(_ lines: [AgendaLine]) {
+        guard app.isOn() else { return }
+        if let change = state.update(calendarOf: lines, now: clock()) {
+            log(change, .madeHere)
+            mustRunAgain = true
+        }
+        store()
+    }
+
     /// The switch in Settings.
     public func turn(on isOn: Bool) {
         guard app.isOn() != isOn else { return }
@@ -190,6 +208,7 @@ public final class PauseSharing {
 
     private func log(_ pause: SharedPause, _ step: SharedChange.Step) { app.log(.shared(SharedChange(pause, step))) }
     private func log(_ answer: AlarmAnswer, _ step: SharedChange.Step) { app.log(.shared(SharedChange(answer, step))) }
+    private func log(_ change: CalendarChange, _ step: SharedChange.Step) { app.log(.shared(SharedChange(change, step))) }
     private func log(_ meeting: MeetingSwitch, _ step: SharedChange.Step) { app.log(.shared(SharedChange(meeting, step))) }
 
     private func note(contact problem: PauseCloudError?) {
@@ -213,11 +232,37 @@ public final class PauseSharing {
                 await run()
             } while mustRunAgain
             running = nil
+            followCalendarChange()
             scheduleFollowUp()
         }
         running = task
         await task.value
     }
+
+    /// Checks until this device's calendar has what another device found, or
+    /// for about 20 seconds. Outside `run`, so that a Stop doesn't wait for it.
+    private func followCalendarChange() {
+        guard app.isOn(), app.isReady(), let change = state.newCalendarChange else { return }
+        state.followed(change)
+        store()
+        lookingForChange?.cancel()
+        let isFresh = clock().timeIntervalSince(change.changedAt) < CalendarChange.isFresh
+        lookingForChange = Task { [looks] in
+            for wait in [.zero] + (isFresh ? looks : []) where state.lacks(change) {
+                if wait > .zero { try? await Task.sleep(for: wait) }
+                // A newer change took over, or a check found it meanwhile.
+                guard !Task.isCancelled, app.isOn() else { return }
+                guard state.lacks(change) else { break }
+                app.refreshCalendars()
+                await app.check()
+            }
+            if !Task.isCancelled { log(change, .looked(found: !state.lacks(change))) }
+        }
+    }
+
+    /// Returns when nothing more is done about another device's calendar
+    /// change, for a push that has to say when the app is finished.
+    public func looked() async { await lookingForChange?.value }
 
     private func scheduleFollowUp() {
         followUp?.cancel()
@@ -315,9 +360,11 @@ public final class PauseSharing {
     /// Returns whether a check has something to take over.
     private func receive(_ switches: MeetingSwitches) -> Bool {
         let known = Set(state.switches.byCode.values.map(\.id)), knownAnswers = Set(state.switches.answers.values.map(\.id))
+        let knownChange = state.switches.calendarChange?.id
         let isNew = state.receive(switches, now: clock())
         for new in state.switches.byCode.values where !known.contains(new.id) { log(new, .received(madeAt: new.changedAt)) }
         for new in Set(state.switches.answers.values) where !knownAnswers.contains(new.id) { log(new, .received(madeAt: new.answeredAt)) }
+        if let new = state.switches.calendarChange, new.id != knownChange { log(new, .received(madeAt: new.changedAt)) }
         store()
         return isNew
     }
@@ -348,6 +395,7 @@ public final class PauseSharing {
                 guard app.isOn() else { return }
                 for new in mine.byCode where fetched.byCode[new.key]?.id != new.value.id { log(new.value, .sent) }
                 for new in Set(mine.answers.values) where !fetched.answers.values.contains(where: { $0.id == new.id }) { log(new, .sent) }
+                if let new = mine.calendarChange, new.id != fetched.calendarChange?.id { log(new, .sent) }
                 state.sentSwitches(mine, receivedAt: date)
                 return store()
             } catch PauseCloudError.conflict {

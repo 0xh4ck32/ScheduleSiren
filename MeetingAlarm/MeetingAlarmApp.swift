@@ -23,6 +23,8 @@ struct MeetingAlarmApp: App {
         BGRefreshManager.register()
         AppCoordinator.shared.reviewAlarmsIfNeeded()
         AppCoordinator.shared.startAlarmObserver()
+        // Not in unit tests, whose meetings a check would replace.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { AppCoordinator.shared.startCalendarObserver() }
         WatchLink.shared.activate()
     }
 

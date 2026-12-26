@@ -37,14 +37,30 @@ public struct MeetingSwitches: Sendable, Hashable, Codable {
     public var answers: [String: AlarmAnswer] { alarmAnswers ?? [:] }
     /// An alarm rings or is snoozed for a few hours at most.
     static let keepsAnswers: TimeInterval = 86400
+    /// The latest one of any device. Here for the same reason.
+    public private(set) var calendarChange: CalendarChange?
 
-    public init(_ byCode: [String: MeetingSwitch] = [:], answers: [String: AlarmAnswer] = [:]) {
+    public init(_ byCode: [String: MeetingSwitch] = [:], answers: [String: AlarmAnswer] = [:], calendarChange: CalendarChange? = nil) {
         self.byCode = byCode
+        self.calendarChange = calendarChange
         alarmAnswers = answers.isEmpty ? nil : answers
     }
 
     public func received(at date: Date) -> MeetingSwitches {
-        MeetingSwitches(byCode.mapValues { $0.received(at: date) }, answers: answers.mapValues { $0.received(at: date) })
+        MeetingSwitches(
+            byCode.mapValues { $0.received(at: date) }, answers: answers.mapValues { $0.received(at: date) },
+            calendarChange: calendarChange?.received(at: date))
+    }
+
+    /// A check found these here. nil if there is nothing the others haven't
+    /// been told already.
+    mutating func announce(new: Set<String>, gone: Set<String>, now: Date) -> CalendarChange? {
+        let new = new.subtracting(calendarChange?.new ?? []), gone = gone.subtracting(calendarChange?.gone ?? [])
+        guard !new.isEmpty || !gone.isEmpty else { return nil }
+        // Later than everything this device knows, even if its clock is behind.
+        let date = max(now, calendarChange.map { $0.changedAt.addingTimeInterval(0.001) } ?? now)
+        calendarChange = CalendarChange(changedAt: date, new: new, gone: gone)
+        return calendarChange
     }
 
     mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, now: Date) -> AlarmAnswer {
@@ -75,11 +91,21 @@ public struct MeetingSwitches: Sendable, Hashable, Codable {
             return theirs.isNewer(than: mine) ? theirs : mine
         }.filter { $0.value.answeredAt > now.addingTimeInterval(-Self.keepsAnswers) }
         alarmAnswers = merged.isEmpty ? nil : merged
+        if let theirs = other.calendarChange {
+            if let mine = calendarChange, mine.id != theirs.id ? mine.isNewer(than: theirs) : mine.changedAt <= theirs.changedAt {
+                // Mine stays.
+            } else {
+                calendarChange = theirs
+            }
+        }
+        if let date = calendarChange?.changedAt, date <= now.addingTimeInterval(-CalendarChange.keeps) { calendarChange = nil }
     }
 
-    /// Whether `other` lacks a choice or an answer that is in here.
+    /// Whether `other` lacks a choice, an answer or a calendar change that is
+    /// in here.
     func addsTo(_ other: MeetingSwitches) -> Bool {
         byCode.contains { other.byCode[$0.key]?.id != $0.value.id } || answers.contains { other.answers[$0.key]?.id != $0.value.id }
+            || (calendarChange != nil && calendarChange?.id != other.calendarChange?.id)
     }
 }
 

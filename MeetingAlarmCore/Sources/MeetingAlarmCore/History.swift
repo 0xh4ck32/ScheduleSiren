@@ -7,6 +7,8 @@ public enum CheckTrigger: String, Sendable {
     case opened = "app opened"
     case widget, shortcut, watch
     case otherDevice = "change from another device"
+    /// iOS said so while the app was running.
+    case calendar = "calendar changed"
     /// A button, a changed setting or a stopped alarm.
     case app = "in the app"
 }
@@ -28,6 +30,8 @@ public struct SharedChange: Equatable, Sendable {
         case noMeeting
         /// It ended or snoozed this many alarms that rang here.
         case followed(alarms: Int)
+        /// Whether this device's calendar has the other device's change now.
+        case looked(found: Bool)
     }
 
     let id: String
@@ -46,6 +50,12 @@ public struct SharedChange: Equatable, Sendable {
         self.step = step
     }
 
+    init(_ change: CalendarChange, _ step: Step) {
+        id = String(change.id.uuidString.prefix(8))
+        what = "calendar, \(change.new.count) new, \(change.gone.count) gone"
+        self.step = step
+    }
+
     init(_ meeting: MeetingSwitch, _ step: Step) {
         id = String(meeting.id.uuidString.prefix(8))
         what = "one meeting \(meeting.isOn ? "on" : "off")"
@@ -60,6 +70,7 @@ public struct SharedChange: Equatable, Sendable {
         case .applied(let alarms): "applied, \(alarms) alarms set"
         case .followed(let alarms): "applied to \(alarms) ringing alarms"
         case .noMeeting: "no such meeting here yet"
+        case .looked(let found): found ? "in this calendar too" : "not in this calendar yet"
         }
         return "sharing \(id) (\(what)): \(happened)"
     }

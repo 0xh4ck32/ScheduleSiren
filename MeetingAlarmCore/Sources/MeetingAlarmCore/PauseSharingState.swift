@@ -124,6 +124,8 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     private var appliedSwitches: Set<UUID>?
     private var switchesUnsent: Bool?
     private var appliedAnswers: Set<UUID>?
+    private var calendarRecord: CalendarRecord?
+    private var followedCalendarChange: UUID?
 
     public init(deviceID: UUID = UUID(), installation: String? = nil) {
         self.deviceID = deviceID
@@ -256,6 +258,28 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
         switchesUnsent = new.addsTo(sent)
     }
     public mutating func applied(_ ids: Set<UUID>) { appliedSwitches = (appliedSwitches ?? []).union(ids) }
+
+    // MARK: The calendar
+
+    /// A check read these meetings. Returns what the other devices should
+    /// look for; the first check has nothing to compare with.
+    public mutating func update(calendarOf lines: [AgendaLine], now: Date) -> CalendarChange? {
+        let record = CalendarRecord(lines, now: now)
+        defer { calendarRecord = record }
+        guard let found = calendarRecord.map({ record.changes(since: $0, now: now) }) else { return nil }
+        var new = switches
+        guard let change = new.announce(new: found.new, gone: found.gone, now: now) else { return nil }
+        meetingSwitches = new
+        switchesUnsent = true
+        followedCalendarChange = change.id
+        return change
+    }
+
+    /// Another device's, until `followed`.
+    public var newCalendarChange: CalendarChange? { switches.calendarChange.flatMap { $0.id == followedCalendarChange ? nil : $0 } }
+    public mutating func followed(_ change: CalendarChange) { followedCalendarChange = change.id }
+    /// Whether this device's calendar, as last read, differs from it.
+    public func lacks(_ change: CalendarChange) -> Bool { calendarRecord?.lacks(change) ?? true }
 
     /// The pause of one account never goes to another. This device stays as
     /// it is until the new account says something.
