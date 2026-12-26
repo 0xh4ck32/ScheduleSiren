@@ -73,7 +73,9 @@ final class MeetingAlarmMacUITests: XCTestCase {
         see("iPad, may still ring", within: 5)
         see(containing: "Open Schedule Siren there to pause it", within: 5)
         control("iPad, may still ring").click()
-        see(containing: "Paused on your Mac", within: 5)
+        // It names only another device as the one that paused.
+        see(containing: "Open Schedule Siren there to pause it", within: 5)
+        XCTAssertFalse(shows(containing: "Paused on your"))
         control("Resume").click()
         waitUntil("Resumed") { !self.shows(startingWith: "Alerts are paused") }
         openSettings("General")
@@ -136,9 +138,51 @@ final class MeetingAlarmMacUITests: XCTestCase {
         launch()
         openMenu()
         see("Design Review", within: 10)
-        app.staticTexts["Design Review"].firstMatch.click()
-        see("Organizer", within: 10)
-        see("Alex Example", within: 5)
+        button("Design Review").click()
+        see(containing: "Alex Example, Organizer", within: 10)
+    }
+
+    func testDetailsOfTodaysMeetings() {
+        openWindow()
+        for (title, text) in [("Lunch", "There is no alert for this event."), ("Morning Sync", "This meeting has started, so there won't be an alert.")] {
+            openDetails(title)
+            see(startingWith: text, within: 5)
+            button("Done").click()
+            waitUntil("The details are closed") { !self.shows(startingWith: text) }
+        }
+    }
+
+    func testAMeetingGetsItsOwnAlertTime() {
+        openWindow()
+        openPage("Upcoming")
+        openDetails("Roadmap")
+        see("Show an alert", within: 5)
+        pick("10 minutes before", from: "Alert time")
+        waitUntil("The meeting has its own time") { self.choice(of: "Alert time") == "10 minutes before" }
+        see("Alerts you at", within: 5)
+        toggle("Show an alert")
+        waitUntil("A meeting without an alert has no time") { !self.shows("Alerts you at") }
+        toggle("Show an alert")
+        see("Alerts you at", within: 5)
+        // The strip above the list leads to a day.
+        let days = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', no meetings'"))
+        waitFor(days.firstMatch, 5)
+        days.firstMatch.click()
+        waitUntil("The day is chosen") { days.firstMatch.isSelected }
+    }
+
+    func testPausingInTheWindow() {
+        openWindow()
+        control("Pause alerts").click()
+        app.menuItems["Until I resume"].firstMatch.click()
+        see(startingWith: "Alerts are paused.", within: 5)
+        openPage("Upcoming")
+        openDetails("Roadmap")
+        see(startingWith: "Alerts are paused or off.", within: 5)
+        control("Resume").click()
+        see("Show an alert", within: 5)
+        control("Check calendar now").click()
+        see(startingWith: "Calendar last checked at", within: 5)
     }
 
     func testQuit() {
@@ -197,6 +241,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         openSettings("General")
         toggle("Show alerts on this Mac")
         toggle("Open at login")
+        toggle("Send problem reports")
         pick("Countdown only", from: "Show")
         pick("Icon only", from: "Show")
         pick("Meeting title and countdown", from: "Show")
@@ -245,6 +290,8 @@ final class MeetingAlarmMacUITests: XCTestCase {
         toggle("Alert for all calendars")
         toggle("Include events marked Free")
         toggle("Include tentative and unanswered")
+        toggle("Only meetings with other people")
+        toggle("Only meetings with other people")
         let field = app.textFields.firstMatch
         reveal(field).click()
         field.typeText("Design\r")
@@ -253,6 +300,35 @@ final class MeetingAlarmMacUITests: XCTestCase {
         openMenu()
         waitFor(control("Alert for Lunch"), 5)
         XCTAssertFalse(control("Alert for Design Review").exists)
+    }
+
+    func testACalendarGetsItsOwnTime() {
+        launch()
+        openSettings("Alerts")
+        pick("1 minute before", from: "Second alert")
+        pick("5 minutes before", from: "Third alert")
+        reveal(window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Times by calendar'")).firstMatch).click()
+        waitUntil("The calendars are listed") { self.shows("Work") && self.shows("Home") }
+        pick("10 minutes before", from: "Work")
+        waitUntil("The calendar has its own time") { self.choice(of: "Work") == "10 minutes before" }
+        XCTAssertEqual(choice(of: "Home"), "Default")
+    }
+
+    /// All demo meetings are in the calendar "Work".
+    func testWithoutMeetingsEveryPageSaysSo() {
+        launch()
+        openSettings("Meetings")
+        toggle("Alert for all calendars")
+        flip("Work")
+        see("No more meetings today", within: 10)
+        flip("Home")
+        see(startingWith: "No calendars", within: 5)
+        flip("Home")
+        waitUntil("The warning is gone") { !self.shows(startingWith: "No calendars") }
+        control("All meetings").click()
+        see("No meetings left today. See Upcoming for the days ahead.", within: 10)
+        openPage("Upcoming")
+        see("No meetings in the next 7 days.", within: 5)
     }
 
     func testAlertHours() {
@@ -302,7 +378,60 @@ final class MeetingAlarmMacUITests: XCTestCase {
         XCTAssertTrue(shows(startingWith: "Alert "), "\(texts().map(\.text))")
     }
 
+    func testSetupStartsFromTheMenuAndCanBeCorrected() {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAShowSetup", "-MAMenuWindow"]
+        app.launch()
+        see("Finish setting up Schedule Siren to get alerts.", within: 10)
+        button("Continue").click()
+        see("Never miss a meeting", within: 10)
+        button("Get started").click()
+        waitFor(button("Allow calendar access"), 5)
+        button("Allow calendar access").click()
+        see("Which calendars alert?", within: 10)
+        flip("Work")
+        waitFor(button("Use all calendars"), 5)
+        button("Use all calendars").click()
+        see("Your alerts", within: 10)
+        // The menu's notice has a "Continue" of its own.
+        let next = window.buttons.matching(named("Continue", [.button])).firstMatch
+        next.click()
+        see("Your next 7 days", within: 10)
+        XCTAssertTrue(shows(containing: "Design Review"), "All calendars are used")
+        button("Change the alert time").click()
+        see("Your alerts", within: 5)
+        next.click()
+        see("Your next 7 days", within: 10)
+    }
+
     // MARK: - Helpers
+
+    /// The window with Today and Upcoming, without the menu.
+    private func openWindow() {
+        app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAInUse"]
+        app.launch()
+        guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.0xh4ck32.schedulesiren").first?.bundleURL else {
+            return fail("The app isn't running")
+        }
+        NSWorkspace.shared.openApplication(at: running, configuration: NSWorkspace.OpenConfiguration())
+        see("Remaining today", within: 10)
+    }
+
+    private func openDetails(_ title: String) {
+        waitUntil("\(title) is listed") { self.lists(title) }
+        meeting(title).map(click)
+    }
+
+    /// A calendar's switch, whose name also says how many meetings it has.
+    private func flip(_ calendar: String) {
+        let found = window.descendants(matching: .any).matching(NSPredicate(
+            format: "elementType IN %@ AND label BEGINSWITH %@", [XCUIElement.ElementType.checkBox, .switch, .toggle].map(\.rawValue), calendar + " —")).firstMatch
+        waitFor(found, 5)
+        let before = isOn(found)
+        reveal(found).click()
+        waitUntil("\(calendar) changes") { self.isOn(found) != before }
+    }
+
+    private func choice(of title: String) -> String? { inRow(title, [.popUpButton, .menuButton]).value as? String }
 
     private func launch(_ extra: String...) {
         app.launchArguments = ["-MADemo", "-MAReset", "-MAMute", "-MAInUse", "-MAMenuWindow"] + extra
@@ -325,7 +454,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
 
     /// Today or Upcoming, in the window's sidebar.
     private func openPage(_ name: String) {
-        let row = app.windows.firstMatch.outlines.firstMatch.staticTexts.matching(
+        let row = app.outlines.staticTexts.matching(
             NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
         waitFor(row, 5)
         row.click()
@@ -381,8 +510,9 @@ final class MeetingAlarmMacUITests: XCTestCase {
             .matching(named(label, [.button, .menuButton, .popUpButton, .checkBox, .switch, .toggle])).firstMatch
     }
 
-    /// Every text on the app's windows with its place. Compared here, because
-    /// a query for `value` misses the texts that only have a label.
+    /// Every text on the app's windows with its place, also those that work as
+    /// buttons for VoiceOver, such as the title of a meeting. Compared here,
+    /// because a query for `value` misses the texts that only have a label.
     private func texts() -> [(text: String, frame: CGRect)] {
         var found: [(String, CGRect)] = []
         func visit(_ node: any XCUIElementSnapshot) {
@@ -390,6 +520,8 @@ final class MeetingAlarmMacUITests: XCTestCase {
             if node.elementType == .staticText {
                 let text = [node.value as? String, node.label, node.title].compactMap(\.self).first { !$0.isEmpty }
                 if let text { found.append((text, node.frame)) }
+            } else if node.elementType == .button, !node.label.isEmpty {
+                found.append((node.label, node.frame))
             }
             node.children.forEach(visit)
         }
