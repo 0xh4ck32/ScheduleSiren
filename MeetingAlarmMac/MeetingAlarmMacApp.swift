@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         MacCoordinator.shared.history?.add(.wokenByICloud(
             inBackground: !application.isActive, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
-        MacCoordinator.shared.startSharing()
+        MacCoordinator.shared.startSharing(afterPush: true)
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {

@@ -63,10 +63,10 @@ public struct MeetingSwitches: Sendable, Hashable, Codable {
         return calendarChange
     }
 
-    mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, now: Date) -> AlarmAnswer {
+    mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, source: DeviceKind, now: Date) -> AlarmAnswer {
         // Later than everything this device knows, even if its clock is behind.
         let known = alarm.codes.compactMap { answers[$0]?.answeredAt.addingTimeInterval(0.001) }
-        let new = AlarmAnswer(alarmDate: alarm.alarmDate, answeredAt: known.reduce(now, max), snoozedUntil: snoozedUntil)
+        let new = AlarmAnswer(alarmDate: alarm.alarmDate, answeredAt: known.reduce(now, max), snoozedUntil: snoozedUntil, source: source)
         alarmAnswers = answers.merging(alarm.codes.map { ($0, new) }) { $1 }
         return new
     }

@@ -326,11 +326,27 @@ grep sharing ~/Library/Containers/com.0xh4ck32.schedulesiren/Data/Library/Applic
 1. On the device where it was changed: `made here`, `applied, 18 alarms set`,
    `saved in iCloud`.
 2. On each other device: `a meeting changed in iCloud` if a push arrived, then
-   `received, made at …`, then `applied, 17 alarms set`.
+   `received from …, made at …`, then `applied, 17 alarms set`. The line ends with
+   `after a push` or `asked by itself`: while an alarm rings, an app that runs
+   asks iCloud every 5 seconds, because a push can be late or lost.
 
-For Stop and Snooze the lines say `alarm stopped` or `alarm snoozed`, without
-`applied` on the first device, and `applied to 1 ringing alarms` on the others.
-0 means that nothing rang there for this meeting.
+For Stop and Snooze the lines say `alarm stopped` or `alarm snoozed until …`,
+without `applied` on the first device. `received from iPhone` (or iPad, Mac)
+says where the person answered; a Stop on the Watch counts as its iPhone, and
+`another device` means an older version. Each other device then says what it did:
+
+| Line | Meaning |
+|---|---|
+| `silenced here`, `snoozed here` | It worked. |
+| `its alarm isn't ringing here` | The alarm is set for later, or already ended. |
+| `no alarm for this meeting here` | Never set, or already stopped by the person. |
+| `rings on, for another meeting or another time` | The answer didn't cover everything this alarm is for. |
+| `failed, rings on` | The system refused; the problem report has the error. |
+| `couldn't be applied, tries again` | The alarms couldn't be read. Written once per answer. |
+
+The latest lines are also part of a problem report (Sentry). They may hold
+times, counts, the kind of device and the random ID of a change, never a
+title, a person, a device's name or an ID that stays the same.
 
 - No `saved in iCloud`: the first device had no contact with iCloud, and says so.
 - `received` without the push line before it: the push was lost or late, and

@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             inBackground: application.applicationState != .active, aboutMeeting: CloudKitPauseCloud.isAboutMeeting(userInfo)))
         var finish: (() -> Void)? = { completionHandler(.newData) }
         Task {
-            await AppCoordinator.shared.sharing?.sync()
+            await AppCoordinator.shared.sharing?.sync(afterPush: true)
             await AppCoordinator.shared.sharing?.looked()
             finish?()
             finish = nil

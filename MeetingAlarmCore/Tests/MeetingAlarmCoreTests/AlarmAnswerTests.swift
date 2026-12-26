@@ -50,6 +50,16 @@ struct AnswerRecordTests {
         #expect(try JSONDecoder().decode(OwnershipRecord.self, from: JSONEncoder().encode(record())) == record())
     }
 
+    /// An older version leaves out who answered.
+    @Test func anAnswerWithoutADeviceIsStillRead() throws {
+        let old = #"{"id":"6F599BD5-3F7D-455A-BE9B-859B088AB8D2","alarmDate":0,"answeredAt":1}"#
+        let answer = try JSONDecoder().decode(AlarmAnswer.self, from: Data(old.utf8))
+        #expect(answer.source == nil)
+        #expect(SharedChange(answer, .received(madeAt: answer.answeredAt, from: answer.source, afterPush: false)).text.contains("received from another device, made at "))
+        let new = AlarmAnswer(alarmDate: start, answeredAt: start, source: .mac)
+        #expect(try JSONDecoder().decode(AlarmAnswer.self, from: JSONEncoder().encode(new)).received(at: start - 1).source == .mac)
+    }
+
     @Test func mergingKeepsTheLatestAnswerAndForgetsOldOnes() {
         let first = AlarmAnswer(alarmDate: start, answeredAt: start + 1), second = AlarmAnswer(alarmDate: start, answeredAt: start + 2)
         let a = MeetingSwitches(answers: ["A": first]), b = MeetingSwitches(answers: ["A": second])
@@ -72,7 +82,9 @@ private final class RingingDevice {
     let calendar = FakeCalendar(), alarms = FakeAlarms(), overrides = FakeOverrideStore(), ownership = FakeOwnershipStore()
     let time = TestClock(start - 60)
     var sharing: PauseSharing!
-    var saved: Data?, isOn = true, outcome: ReconciliationOutcome?, history: [String] = []
+    var saved: Data?, isOn = true, canFollow = true, outcome: ReconciliationOutcome?, history: [String] = []
+    /// What the history says last about an answer from elsewhere.
+    var response: String? { history.last { $0.contains("(alarm ") }?.components(separatedBy: "): ").last }
     private var core: ReconciliationCoordinator!
 
     init(_ cloud: FakePauseCloud, _ kind: DeviceKind, titles: [String] = ["Review"]) {
@@ -86,7 +98,7 @@ private final class RingingDevice {
         var app = PauseSharing.App(
             kind: kind, isOn: { self.isOn }, setOn: { self.isOn = $0 }, load: { self.saved }, save: { self.saved = $0 },
             apply: { _ in }, check: { await self.check() })
-        app.follow = { try? await self.core.follow($0, config: .default) }
+        app.follow = { self.canFollow ? try? await self.core.follow($0, config: .default) : nil }
         app.log = { self.history.append($0.text) }
         sharing = PauseSharing(cloud: link, app: app, clock: { self.time.now })
     }
@@ -154,7 +166,10 @@ struct SharedAnswerTests {
         #expect(cloud.saves == saves && pad.alarms.cancelled.count == stops)
         let id = try #require(cloud.switches.answers.values.first).id.uuidString.prefix(8)
         #expect(phone.history == ["sharing \(id) (alarm stopped): made here", "sharing \(id) (alarm stopped): saved in iCloud"])
-        #expect(pad.history.count == 2 && pad.history.last == "sharing \(id) (alarm stopped): applied to 1 ringing alarms")
+        let made = History.time(phone.time.now)
+        #expect(pad.history == [
+            "sharing \(id) (alarm stopped): received from iPhone, made at \(made), asked by itself",
+            "sharing \(id) (alarm stopped): silenced here"])
     }
 
     @Test func anAlarmStillToComeRings() async throws {
@@ -163,6 +178,7 @@ struct SharedAnswerTests {
         await phone.stop()
         await pad.sharing.sync()
         #expect(try pad.alarms.registeredAlarms().count == 1)
+        #expect(pad.response == "its alarm isn't ringing here")
     }
 
     @Test func snoozeAndThenStop() async throws {
@@ -173,6 +189,8 @@ struct SharedAnswerTests {
         await pad.sharing.sync()
         #expect(pad.alarms.snoozedUntil.values.map(\.self) == [start + 302])
         #expect(phone.alarms.snoozes == 0, "Its own answer means nothing to it")
+        #expect(pad.response == "snoozed here")
+        #expect(pad.history.allSatisfy { $0.contains("(alarm snoozed until \(History.time(start + 302)))") })
         // The other device ends the snooze for both.
         pad.time.now = start + 60
         await pad.stop()
@@ -206,6 +224,7 @@ struct SharedAnswerTests {
         await phone.snooze(until: start + 302)
         await pad.sharing.sync()
         #expect(try pad.alarms.registeredAlarms().count == 1 && pad.ownership.records.count == 1)
+        #expect(pad.response == "failed, rings on")
     }
 
     @Test func anotherMeetingInTheSameAlarmKeepsItRinging() async throws {
@@ -215,6 +234,62 @@ struct SharedAnswerTests {
         await phone.stop()
         await pad.sharing.sync()
         #expect(try pad.alarms.registeredAlarms().count == 1)
+        #expect(pad.response == "rings on, for another meeting or another time")
+    }
+
+    @Test func theHistorySaysThatADeviceHasNoAlarmForTheMeeting() async throws {
+        let (phone, pad) = await pair(["Review"], ["Planning"])
+        phone.ring()
+        pad.ring()
+        await phone.stop()
+        await pad.sharing.sync()
+        #expect(try pad.alarms.registeredAlarms().count == 1)
+        #expect(pad.response == "no alarm for this meeting here")
+    }
+
+    @Test func theHistorySaysWhetherAPushBroughtIt() async throws {
+        let (phone, pad) = await pair()
+        phone.ring()
+        pad.ring()
+        await phone.stop()
+        await pad.sharing.sync(afterPush: true)
+        #expect(pad.history.first?.hasSuffix(", after a push") == true)
+        // Only the contact that the push asked for.
+        pad.ring()
+        await pad.check()
+        phone.sharing.change(isPaused: true, until: nil)
+        await phone.sharing.sync()
+        pad.history = []
+        await pad.sharing.sync()
+        #expect(pad.history.first?.contains("(pause): received from iPhone, made at ") == true)
+        #expect(pad.history.first?.hasSuffix(", asked by itself") == true)
+    }
+
+    /// Asked again at each contact, but written once.
+    @Test func anAnswerThatCantBeAppliedYetIsInTheHistoryOnce() async throws {
+        let (phone, pad) = await pair()
+        phone.ring()
+        pad.ring()
+        pad.canFollow = false
+        await phone.stop()
+        await pad.sharing.sync()
+        await pad.sharing.sync()
+        #expect(pad.history.filter { $0.hasSuffix(": couldn't be applied, tries again") }.count == 1)
+        pad.canFollow = true
+        await pad.sharing.sync()
+        #expect(try pad.alarms.registeredAlarms().isEmpty && pad.response == "silenced here")
+    }
+
+    /// Titles stay on the device, and nothing tells which device or meeting
+    /// it was beyond the kind of device (PR-05).
+    @Test func theHistoryNamesNoMeetingAndNoDevice() async throws {
+        let (phone, pad) = await pair(["Dentist"])
+        phone.ring()
+        pad.ring()
+        await phone.stop()
+        await pad.sharing.sync()
+        let secrets = ["Dentist", MeetingCode.code(title: "Dentist", start: start), phone.sharing.state.deviceID.uuidString.prefix(8).description]
+        for line in phone.history + pad.history { #expect(!secrets.contains { line.contains($0) }, "\(line)") }
     }
 
     /// Nobody tapped anything, so the others have to go on.

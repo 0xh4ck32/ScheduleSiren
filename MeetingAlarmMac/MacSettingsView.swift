@@ -36,7 +36,7 @@ struct GeneralSettings: View {
                 Text(problem).foregroundStyle(Theme.warning)
             }
             if let sharing = coordinator.sharing {
-                Section { SharePausesToggle(sharing: sharing, needsAccount: sharing.needsAccount, isOn: coordinator.settings.sharesPauses, changed: coordinator.startSharing) }
+                Section { SharePausesToggle(sharing: sharing, needsAccount: sharing.needsAccount, isOn: coordinator.settings.sharesPauses, changed: { coordinator.startSharing() }) }
             }
             Section("Menu bar") {
                 Picker("Show", selection: coordinator.setting(\.menuBarStyle)) {

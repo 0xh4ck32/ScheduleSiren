@@ -11,17 +11,21 @@ public struct AlarmAnswer: Sendable, Hashable, Codable {
     public let answeredAt: Date
     /// When it rings again; nil for Stop and Join.
     public let snoozedUntil: Date?
+    /// Where, for the history. An iPhone's alarm can be answered on its Watch
+    /// too; iOS doesn't say which it was. nil from older versions.
+    public let source: DeviceKind?
 
-    public init(id: UUID = UUID(), alarmDate: Date, answeredAt: Date, snoozedUntil: Date? = nil) {
+    public init(id: UUID = UUID(), alarmDate: Date, answeredAt: Date, snoozedUntil: Date? = nil, source: DeviceKind? = nil) {
         self.id = id
         self.alarmDate = alarmDate
         self.answeredAt = answeredAt
         self.snoozedUntil = snoozedUntil
+        self.source = source
     }
 
     /// See `SharedPause.received(at:)`.
     func received(at date: Date) -> AlarmAnswer {
-        AlarmAnswer(id: id, alarmDate: alarmDate, answeredAt: min(answeredAt, date), snoozedUntil: snoozedUntil)
+        AlarmAnswer(id: id, alarmDate: alarmDate, answeredAt: min(answeredAt, date), snoozedUntil: snoozedUntil, source: source)
     }
 
     /// The same order on every device, also for two answers at one moment.
@@ -40,6 +44,14 @@ public struct AnsweredAlarm: Sendable, Hashable {
     /// `MeetingCode`s of the meetings it is for.
     public let codes: [String]
     public let alarmDate: Date
+}
+
+/// What another device's answer did on this one. From least to most telling:
+/// a meeting can have more than one alarm.
+public enum AnswerResponse: Int, Comparable, Sendable {
+    case noAlarm, notRinging, ringsOn, done, failed
+
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 /// What the answers from other devices mean for one alarm here.
