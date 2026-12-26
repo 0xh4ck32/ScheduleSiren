@@ -19,6 +19,8 @@ enum PauseClouds {
 /// For the end-to-end tests and pictures (`-MAPauseDevices`): a Mac or iPhone
 /// that answers at once, and an iPad that never does. With
 /// `-MAPauseDevicesStuck` the iPad answers a pause, but not a resume.
+/// `-MAAnswerElsewhere stop` or `snooze`: at every contact, the person has just
+/// answered the alarms of all this device's meetings on another one.
 actor DemoPauseCloud: PauseCloud {
     private var pause: SharedPause?
     private var own: [UUID: SharedDevice] = [:]
@@ -43,7 +45,17 @@ actor DemoPauseCloud: PauseCloud {
 
     func account() -> String { "demo" }
     func prepare() {}
-    func fetch() -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) { (pause, [answering, silent] + own.values, switches) }
+    func fetch() -> (pause: SharedPause?, devices: [SharedDevice], switches: MeetingSwitches) {
+        (pause, [answering, silent] + own.values, MeetingSwitches(switches.byCode, answers: answersElsewhere()))
+    }
+    private let answerElsewhere = UserDefaults.standard.string(forKey: "MAAnswerElsewhere")
+    /// Later than any Snooze of the app's own, so a new alarm has to take over.
+    private let snoozedUntil = Date().addingTimeInterval(1800)
+    private func answersElsewhere() -> [String: AlarmAnswer] {
+        guard let answerElsewhere else { return switches.answers }
+        let answer = AlarmAnswer(alarmDate: Date(), answeredAt: Date(), snoozedUntil: answerElsewhere == "snooze" ? snoozedUntil : nil)
+        return Dictionary(own.values.flatMap { $0.alarms?.codes ?? [] }.map { ($0, answer) }) { first, _ in first }
+    }
     func save(_ pause: SharedPause) -> Date {
         // 8 seconds are left of the minute a device has to answer.
         let made = Date().addingTimeInterval(8 - PauseOverview.grace)

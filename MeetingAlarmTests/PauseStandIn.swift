@@ -25,6 +25,12 @@ actor PauseStandIn: PauseCloud {
         switches = MeetingSwitches([MeetingCode.code(title: title, start: start): MeetingSwitch(isOn: isOn, changedAt: Date())])
     }
 
+    /// The person answered an alarm on another device.
+    func answer(_ title: String, at start: Date, snoozedUntil: Date?) {
+        switches = MeetingSwitches(switches.byCode, answers: [
+            MeetingCode.code(title: title, start: start): AlarmAnswer(alarmDate: start, answeredAt: Date(), snoozedUntil: snoozedUntil)])
+    }
+
     func receive(_ new: SharedPause) { pause = new }
 
     /// Another device, last seen a while ago.

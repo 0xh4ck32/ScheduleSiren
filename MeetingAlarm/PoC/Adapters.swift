@@ -89,6 +89,38 @@ final class AlarmKitAlarmScheduler: AlarmScheduling, @unchecked Sendable {
         storedSnoozeEnds().merging(AlarmService.countdownEnds()) { _, countdown in countdown }
     }
 
+    // MARK: Answers from the person's other devices
+
+    /// `cancel` is for alarms that are still to come.
+    func stop(alarmID: String) throws {
+        guard let id = UUID(uuidString: alarmID) else { return }
+        try AlarmService.stop(id)
+        AlarmLog.alarmkit.info("stopped alarm \(alarmID, privacy: .public) as on another device")
+    }
+
+    /// AlarmKit can only snooze for the time set with the alarm. If that ends
+    /// at another moment, a new alarm that counts down takes over.
+    func snooze(alarmID: String, until date: Date, replacement: AlarmRequest?) async throws -> String {
+        guard let id = UUID(uuidString: alarmID), let alarm = try AlarmService.registeredAlarms().first(where: { $0.id == id }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let own = alarm.state == .alerting ? alarm.countdownDuration?.postAlert.map { Date().addingTimeInterval($0) } : nil
+        if let replacement, own.map({ abs($0.timeIntervalSince(date)) > 30 }) ?? true {
+            do {
+                let new = try await AlarmService.schedule(replacement, countsDown: true).uuidString
+                recordSnooze(alarmID: new, until: date)
+                AlarmLog.alarmkit.info("snoozed alarm \(alarmID, privacy: .public) as \(new, privacy: .public)")
+                return new
+            } catch where own != nil {
+                AlarmLog.alarmkit.error("snooze of another length failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        guard let own else { throw CocoaError(.featureUnsupported) }
+        try AlarmService.snooze(id)
+        recordSnooze(alarmID: alarmID, until: own)
+        return alarmID
+    }
+
     func registeredAlarms() throws -> [String: RegisteredAlarmState] {
         Dictionary(try AlarmService.registeredAlarms().map {
             ($0.id.uuidString, $0.state == .scheduled ? .scheduled : .active)

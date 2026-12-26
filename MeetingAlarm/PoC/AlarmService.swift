@@ -41,8 +41,10 @@ enum AlarmService {
     /// Registers under EXACTLY `request.alarmID`, the identity core derived.
     /// AlarmKit offers one button beside Stop: Snooze (a system countdown
     /// that rings again) or Join (our intent), as core decided.
+    /// - Parameter countsDown: starts as a snoozed alarm does, with the
+    ///   countdown on the Lock Screen, and rings at `alarmDate`.
     @discardableResult
-    static func schedule(_ request: AlarmRequest) async throws -> UUID {
+    static func schedule(_ request: AlarmRequest, countsDown: Bool = false) async throws -> UUID {
         let presentation = request.presentation
         var countdown: Alarm.CountdownDuration?
         var button: AlarmButton?
@@ -73,6 +75,9 @@ enum AlarmService {
                 stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
                 secondaryButton: button, secondaryButtonBehavior: behavior)
         }
+        if countsDown {
+            countdown = .init(preAlert: max(1, request.alarmDate.timeIntervalSinceNow), postAlert: countdown?.postAlert)
+        }
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(
                 alert: alert,
@@ -83,8 +88,8 @@ enum AlarmService {
         let alarm = try await AlarmManager.shared.schedule(
             id: request.alarmID,
             configuration: .init(
-                countdownDuration: countdown, schedule: .fixed(request.alarmDate), attributes: attributes,
-                stopIntent: nil, secondaryIntent: intent, sound: presentation.map { AlarmSound.alertSound(id: $0.soundID) } ?? .default))
+                countdownDuration: countdown, schedule: countsDown ? nil : .fixed(request.alarmDate), attributes: attributes,
+                stopIntent: AlarmStoppedIntent(alarmID: request.alarmID), secondaryIntent: intent, sound: presentation.map { AlarmSound.alertSound(id: $0.soundID) } ?? .default))
         return alarm.id
     }
 
@@ -123,6 +128,8 @@ enum AlarmService {
     static func snooze(_ id: UUID) throws {
         try AlarmManager.shared.countdown(id: id)
     }
+
+    static func stop(_ id: UUID) throws { try AlarmManager.shared.stop(id: id) }
 
     /// Every change of the registered alarms. Alarm exposes no metadata, so
     /// meetings are found through ownership records.

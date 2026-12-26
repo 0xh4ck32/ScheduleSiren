@@ -28,6 +28,54 @@ final class RingingInAppUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textStarting("Snoozed until").appears(within: 15))
     }
 
+    /// The person answers on another device while this one rings.
+    func testStopElsewhereEndsIt() throws {
+        try ringWithAnswerElsewhere("stop")
+        tab("Today").tap()
+        XCTAssertFalse(textStarting("Snoozed until").exists)
+    }
+
+    /// Later than this device's own Snooze, so a new alarm has to take over.
+    func testSnoozeElsewhereSnoozesIt() throws {
+        try ringWithAnswerElsewhere("snooze")
+        tab("Today").tap()
+        XCTAssertTrue(textStarting("Snoozed until").appears(within: 15))
+    }
+
+    private func ringWithAnswerElsewhere(_ answer: String) throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RING_ALARM"] == "1", "Rings a real alarm")
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments += ["-MASeedRingingSoon", "-MAPauseDevices", "-MAAnswerElsewhere", answer]
+        app.launch()
+        let stop = app.buttons["Stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 85), "Nothing on screen while the alarm rings")
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 20), "The alarm still rings")
+    }
+
+    /// The system's own Stop. history.txt must then say "alarm stopped: made
+    /// here", or the other devices hear nothing of it.
+    func testStopOutsideTheApp() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RING_ALARM"] == "1", "Rings a real alarm")
+        try seedAndReconcile()
+        app.terminate()
+        app.launchArguments += ["-MASeedRingingSoon", "-MAPauseDevices"]
+        app.launch()
+        XCTAssertTrue(textStarting("Alarms last checked").appears(within: 15))
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let stop = springboard.buttons.matching(NSPredicate(format: "label ==[c] 'Stop'")).firstMatch
+        if !stop.waitForExistence(timeout: 70) {
+            let contents = XCTAttachment(string: springboard.debugDescription)
+            contents.lifetime = .keepAlways
+            add(contents)
+            return XCTFail("No Stop button on a ringing alarm")
+        }
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 3)
+    }
+
     func testStopEndsIt() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RING_ALARM"] == "1", "Rings a real alarm")
         try seedAndReconcile()

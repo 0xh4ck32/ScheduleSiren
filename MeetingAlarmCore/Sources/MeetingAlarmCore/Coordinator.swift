@@ -27,9 +27,19 @@ public protocol AlarmScheduling: Sendable {
     var observedCapacityLimit: Int? { get }
     /// When each snoozed alarm rings again, by alarm ID.
     func snoozeEnds() -> [String: Date]
+    /// Ends an alarm that rings or is snoozed.
+    func stop(alarmID: String) throws
+    /// Silences an alarm that rings or is snoozed until `date`. Returns the ID
+    /// of the alarm that rings then. Usually it is the same; if it is a new one
+    /// made from `replacement`, the old one still has to be stopped.
+    func snooze(alarmID: String, until date: Date, replacement: AlarmRequest?) async throws -> String
 }
 
 extension AlarmScheduling {
+    public func stop(alarmID: String) throws { try cancel(alarmID: alarmID) }
+    public func snooze(alarmID: String, until date: Date, replacement: AlarmRequest?) async throws -> String {
+        throw CocoaError(.featureUnsupported)
+    }
     public func snoozeEnds() -> [String: Date] { [:] }
     func registeredAlarmIDs() throws -> Set<String> { Set(try registeredAlarms().keys) }
 }
@@ -290,6 +300,9 @@ public actor ReconciliationCoordinator {
     /// Why the last change in this check failed. Most such failures are
     /// repaired at once, so it is reported only with an alarm that stays wrong.
     private var lastChangeError: (any Error)?
+    /// Stopped alarms have no record any more. iOS reports a stop in two ways,
+    /// and the second one still needs to know which meetings it was for.
+    private var lastStopped: [OwnershipRecord] = []
 
     private let overrideApplicator = OverrideApplicator()
     private let groupBuilder = AlarmGroupBuilder()
@@ -370,6 +383,7 @@ public actor ReconciliationCoordinator {
                 report(ProblemReport(.alarmsVanished, count: vanished.count - stopped.count))
             }
             guard !stopped.isEmpty else { return vanished.count }
+            lastStopped = owned.filter { stopped.contains($0.alarmID) }
             for id in stopped { try recordDismissals(forStoppedAlarm: id, kind: .stopped) }
             try ownership.saveOwnership(owned.filter { !stopped.contains($0.alarmID) })
             return vanished.count
@@ -378,6 +392,85 @@ public actor ReconciliationCoordinator {
             report(ProblemReport(.stopNotSaved, error: error))
             return 0
         }
+    }
+
+    // MARK: - Answers shared between devices
+
+    /// What the other devices need to know after the person answered this
+    /// alarm. nil for the test alarm and for alarms set by older builds.
+    public func answeredAlarm(_ alarmID: String) async -> AnsweredAlarm? {
+        await serialized { await self.findAnswered(alarmID) }
+    }
+
+    private func findAnswered(_ alarmID: String) -> AnsweredAlarm? {
+        let records = ((try? ownership.loadOwnership()) ?? []) + lastStopped
+        guard let record = records.first(where: { $0.alarmID == alarmID }), let codes = record.memberCodes, !codes.isEmpty else { return nil }
+        return AnsweredAlarm(codes: codes.values.sorted(), alarmDate: record.memberAlarmDates?.values.max() ?? record.alarmDate)
+    }
+
+    /// Applies answers from other devices to the alarms that ring or are
+    /// snoozed here. Alarms that are still to come stay as they are. Returns
+    /// how many it stopped or snoozed.
+    public func follow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async throws -> Int {
+        try await serialized { await self.followNow(answers, config: config) }.get()
+    }
+
+    private func followNow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async -> Result<Int, any Error> {
+        do {
+            let active = Set(try alarms.registeredAlarms().filter { $0.value == .active }.keys)
+            var owned = try ownership.loadOwnership()
+            let now = clock()
+            var count = 0
+            for alarm in owned where active.contains(alarm.alarmID) {
+                do {
+                    switch answers.effect(on: alarm, now: now) {
+                    case nil: continue
+                    case .stop:
+                        // Remembered first, as for a stop on this device.
+                        for stop in alarm.stops(at: now) { try overrides.saveDismissal(stop) }
+                        owned.removeAll { $0.alarmID == alarm.alarmID }
+                        try ownership.saveOwnership(owned)
+                        try alarms.stop(alarmID: alarm.alarmID)
+                    case .snooze(let until):
+                        if let end = alarms.snoozeEnds()[alarm.alarmID], abs(end.timeIntervalSince(until)) < 30 { continue }
+                        try await snooze(alarm, until: until, owned: &owned, config: config, now: now)
+                    }
+                    count += 1
+                } catch {
+                    // It rings on, as it would without the answer.
+                    AlarmLog.reconcile.error("another device's answer wasn't applied: \(error.localizedDescription, privacy: .public)")
+                    report(ProblemReport(.alarmsNotRemoved, count: 1, error: error))
+                }
+            }
+            return .success(count)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func snooze(
+        _ alarm: OwnershipRecord, until: Date, owned: inout [OwnershipRecord], config: ReconciliationConfiguration, now: Date
+    ) async throws {
+        let day: TimeInterval = 86400
+        let meetings = ((try? calendar.fetchOccurrences(from: now - day, to: now + 8 * day, calendarIDs: config.calendarIDs)) ?? [])
+            .filter { alarm.occurrenceIDs.contains($0.id) }
+        let replacement = groupBuilder.group(
+            desired: meetings.map { PlannedAlarm(occurrence: $0, alarmDate: alarm.alarmDate, isFallbackToStart: false) },
+            showsTitles: config.snapshotShowsTitles, options: config.alarmOptions
+        ).first.map {
+            AlarmRequest(
+                alarmID: UUID(), alarmDate: until, presentedTitle: $0.presentedTitle, memberIDs: $0.occurrenceIDs, presentation: $0.presentation)
+        }
+        let id = try await alarms.snooze(alarmID: alarm.alarmID, until: until, replacement: replacement)
+        guard id != alarm.alarmID else { return }
+        // The new alarm counts down before the old one ends, so a failure
+        // can't lose the meeting.
+        owned.removeAll { $0.alarmID == alarm.alarmID }
+        owned.append(OwnershipRecord(
+            alarmID: id, occurrenceIDs: alarm.occurrenceIDs, alarmDate: alarm.alarmDate, memberAlarmDates: alarm.memberAlarmDates,
+            memberCodes: alarm.memberCodes))
+        try ownership.saveOwnership(owned)
+        try alarms.stop(alarmID: alarm.alarmID)
     }
 
     /// Alarms waiting to ring that belong to no record, for diagnosis. The
@@ -753,6 +846,11 @@ public actor ReconciliationCoordinator {
             registered[$0.identity.uuidString] != nil && !ownedIDs.contains($0.identity.uuidString)
         }
         owned += adopted.map(OwnershipRecord.init(group:))
+        // A renamed meeting has a new code, but may keep its alarm.
+        let codes = Dictionary(groups.map { ($0.identity.uuidString, $0.memberCodes) }) { first, _ in first }
+        for index in owned.indices {
+            if let new = codes[owned[index].alarmID] { owned[index].memberCodes = new }
+        }
         let leftover = leftovers(in: registered, owned: owned)
         if !adopted.isEmpty || !leftover.isEmpty {
             AlarmLog.reconcile.warning(
