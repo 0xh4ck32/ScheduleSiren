@@ -338,6 +338,14 @@ For Stop and Snooze the lines say `alarm stopped` or `alarm snoozed`, without
 - `no such meeting here yet`: this device's calendars have no meeting with the
   same title and start. The next check that finds one applies it.
 
+A new, moved or deleted meeting travels as `calendar, 1 new, 0 gone`: `made here`
+and `saved in iCloud` where a check found it first, `received` and then `in this
+calendar too` on the others. `not in this calendar yet` means that the calendar
+account hadn't delivered it after about 20 seconds, or that this device doesn't
+have that calendar. No `received`, but `check (calendar changed)`: the calendar
+account was faster than iCloud. How fast an account delivers, and whether
+`refreshSourcesIfNecessary` helps, only real devices can show.
+
 The files name no meeting. A live log (`log stream`, Console) shows the same
 lines, marked `history:`.
 

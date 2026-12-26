@@ -33,6 +33,12 @@ actor PauseStandIn: PauseCloud {
 
     func receive(_ new: SharedPause) { pause = new }
 
+    /// Another device's calendar has a new meeting.
+    func find(_ title: String, at start: Date) {
+        switches = MeetingSwitches(calendarChange: CalendarChange(
+            changedAt: Date(), new: [MeetingCode.code(title: title, start: start)], gone: []))
+    }
+
     /// Another device, last seen a while ago.
     func add(_ kind: DeviceKind, confirmed: SharedPause? = nil, alarms: SharedAlarms? = nil) {
         let id = UUID(), now = Date()

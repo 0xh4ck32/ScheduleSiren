@@ -28,6 +28,23 @@ enum CalendarService {
         }
     }
 
+    /// iOS reports changes for as long as a store exists. Not made before
+    /// access is given: with one, a refusal looked like "never asked" later on.
+    @MainActor private static var store: EKEventStore?
+
+    @MainActor static func watchForChanges() { if store == nil { store = EKEventStore() } }
+
+    /// iOS decides whether and when the accounts are asked.
+    @MainActor static func askAccountsForNews() { store?.refreshSourcesIfNecessary() }
+
+    /// `action` runs after each change to any calendar while the app runs,
+    /// from `watchForChanges` on.
+    @MainActor static func observeChanges(_ action: @escaping @MainActor () -> Void) {
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated(action)
+        }
+    }
+
     static func availableCalendars() -> [EKCalendar] {
         let store = EKEventStore()
         return store.calendars(for: .event)
