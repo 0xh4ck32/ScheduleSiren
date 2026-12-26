@@ -54,6 +54,13 @@ end-to-end tests always run apart, because a combined run hides which of the
 two covers a line. The core package and the widgets have unit tests only. The
 Mac app's end-to-end tests run only when named: `tools/coverage.sh mac-e2e`.
 
+## Late in the evening
+
+Meetings an hour ahead are tomorrow's after 11 PM. To run the iPhone tests at
+such an hour, pick a time zone where it is late now:
+`TEST_RUNNER_TZ=Etc/GMT-5 tools/test.sh full` (`Etc/GMT-5` is five hours ahead
+of UTC).
+
 ## When a bug is found
 
 Ask why neither the unit tests nor the end-to-end tests caught it. Add a test

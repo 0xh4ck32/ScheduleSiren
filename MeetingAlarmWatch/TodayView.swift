@@ -21,6 +21,11 @@ struct TodayView: View {
                 case .upcoming: UpcomingView(model: model)
                 case .status: StatusView(model: model)
                 case .settings: WatchSettingsView(model: model)
+                case .calendars: CalendarChoices(model: model)
+                case .calendarTimes: CalendarTimes(model: model)
+                case .keywords: Keywords(model: model)
+                case .alarmHours:
+                    WorkingHoursPage(hours: model.setting(\.workingHours) { .workingHours($0) }).disabled(model.isChangingSettings)
                 }
             }
         }

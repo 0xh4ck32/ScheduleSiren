@@ -31,6 +31,13 @@ final class ScreenTests {
         app.alarmAuthorized = true
     }
 
+    /// Hours until a meeting that is still today: in an hour it may already be
+    /// tomorrow, which Today doesn't list.
+    private var soon: Double {
+        let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
+        return min(1, midnight.timeIntervalSince(now) / 3600 / 3)
+    }
+
     private func line(
         _ title: String, _ hours: Double, _ decision: EligibilityDecision = .eligible, planned: Bool = true, verified: Bool = true,
         off: Bool = false, lead: Double = 0, link: Bool = false, fallback: Bool = false, paused: Bool = false, snoozed: Bool = false, dates: Int = 0
@@ -47,7 +54,7 @@ final class ScreenTests {
     }
 
     private var everyKind: [AgendaLine] {
-        [line("Started", -0.2, link: true), line("Next", 0.4, link: true), line("Early", 0.8, lead: 10), line("Off", 0.9, planned: false, verified: false, off: true),
+        [line("Started", -0.2, link: true), line("Next", 0.4 * soon, link: true), line("Early", 0.8, lead: 10), line("Off", 0.9, planned: false, verified: false, off: true),
          line("Gap", 1, planned: false, verified: false), line("Planned", 1.1, verified: false), line("Declined", 1.2, .excluded(.declinedInvitation), planned: false, verified: false),
          line("All day", 1.3, .excluded(.allDay), planned: false, verified: false), line("Late", 1.4, fallback: true), line("Later", 50, dates: 2)]
     }
@@ -311,7 +318,7 @@ final class ScreenTests {
     }
 
     @Test func detailsShowPlacePeopleAndNotes() async throws {
-        let start = now.addingTimeInterval(3600)
+        let start = now.addingTimeInterval(soon * 3600)
         func meeting(_ location: String?) -> AgendaLine {
             AgendaLine(
                 id: "Next", title: "Next", startDate: start, decision: .eligible, plannedAlarmDate: start, isFallbackToStart: false, isVerified: true,
@@ -615,7 +622,7 @@ final class ScreenTests {
     }
 
     @Test func alarmsCanBeTurnedOffOnThisDevice() async throws {
-        app.outcome = outcome([line("Next", 1)])
+        app.outcome = outcome([line("Next", soon)])
         let settings = try ScreenHost(SettingsView(coordinator: app), size: CGSize(width: 402, height: 4000))
         #expect(await settings.shows(deviceName == "iPhone" ? "Your Apple Watch rings with this iPhone" : "leave alarms to your other devices"))
         await settings.tap("Ring alarms on this \(deviceName)")
@@ -629,7 +636,7 @@ final class ScreenTests {
         #expect(await today.shows("Alarms are off on this \(deviceName)"))
         #expect(!today.labels.contains("Pause alarms"))
         // The meetings say the same: a pause would need "Resume".
-        app.outcome = outcome([line("Next", 1, paused: true), line("Later", 2, paused: true)])
+        app.outcome = outcome([line("Next", soon, paused: true), line("Later", 2 * soon, paused: true)])
         #expect(await today.shows("Alarm off"))
         #expect(!today.labels.contains { $0.contains("Paused") }, "\(today.labels)")
         await today.tap("Turn on")
