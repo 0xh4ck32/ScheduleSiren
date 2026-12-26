@@ -118,8 +118,9 @@ public enum MapsApp: String, Sendable, CaseIterable, Identifiable {
         case .google:
             return Self.url("https://www.google.com/maps/search/", ["api": "1", "query": search])
         case .waze:
-            guard let coordinate = place.coordinate else { return Self.url("https://waze.com/ul", ["q": search]) }
-            return Self.url("https://waze.com/ul", ["ll": coordinate.text, "navigate": "yes"])
+            // The address first: Waze shows no address for a coordinate. It
+            // doesn't start to navigate; that is for the user to tap.
+            return Self.url("https://waze.com/ul", [place.address == nil ? "ll" : "q": search])
         }
     }
 
