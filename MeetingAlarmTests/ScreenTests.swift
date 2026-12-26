@@ -374,6 +374,17 @@ final class ScreenTests {
         #expect(Set(MapsApp.allCases.compactMap { $0.installedCheck?.scheme }) == Set(listed))
     }
 
+    @Test(arguments: [
+        ([], [.apple]), (["comgooglemaps"], [.apple, .google]), (["waze"], [.apple, .waze]),
+        (["comgooglemaps", "waze"], [.apple, .google, .waze]),
+    ] as [([String], [MapsApp])]) func eachInstalledMapsAppIsOffered(installed: [String], offered: [MapsApp]) {
+        let before = app.canOpenLink
+        defer { app.canOpenLink = before }
+        app.canOpenLink = { installed.contains($0.scheme ?? "") }
+        #expect(app.mapsApps == offered)
+        #expect(app.mapsApps.map(\.name) == offered.map { [.apple: "Apple Maps", .google: "Google Maps", .waze: "Waze"][$0] })
+    }
+
     @Test func theWatchGetsDetailsWhenItAsks() async throws {
         let info = EventInfo(place: EventPlace(location: "Room 4B"))
         app.outcome = outcome([AgendaLine(

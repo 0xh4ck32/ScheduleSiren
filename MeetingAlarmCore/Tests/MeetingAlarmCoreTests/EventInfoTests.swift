@@ -56,6 +56,63 @@ func aLocationWithoutAPlaceIsLeftOut(location: String?) {
     #expect(MapsApp.waze.url(for: place)?.absoluteString == "https://waze.com/ul?q=\(query)")
 }
 
+/// What each app finds in its link, decoded the way the app reads it.
+private func sent(_ app: MapsApp, _ place: EventPlace) throws -> [String: String] {
+    let link = try #require(app.url(for: place))
+    let items = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems)
+    return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+}
+
+@Test func withAnAddressAndCoordinatesEveryAppFindsThePlace() throws {
+    let spot = EventPlace.Coordinate(latitude: 30.25, longitude: -97.75)
+    let place = try #require(EventPlace(location: office, coordinate: spot))
+    let address = "200 Example Street, Springfield, IL 62701"
+    #expect(try sent(.apple, place) == ["q": "Example Office", "ll": "30.25,-97.75"])
+    #expect(try sent(.google, place) == ["api": "1", "query": address])
+    #expect(try sent(.waze, place) == ["q": address])
+}
+
+@Test(arguments: [
+    "200 Example Street #12, Springfield, IL 62701", "200 Example Street & 5th Avenue, Springfield, IL 62701",
+    "12 Rue de l'Église, 75015 Paris", "Hauptstraße 5, 10115 Berlin",
+]) func specialCharactersInAnAddressArrive(location: String) throws {
+    let place = try #require(EventPlace(location: location))
+    let address = try #require(place.address)
+    #expect(location.contains(address))
+    #expect(try sent(.apple, place) == ["q": address])
+    #expect(try sent(.google, place) == ["api": "1", "query": address])
+    #expect(try sent(.waze, place) == ["q": address])
+}
+
+@Test func onlyTheAddressOfALongLocationIsSent() throws {
+    let directions = String(repeating: "Take the stairs to the left. ", count: 100)
+    let place = try #require(EventPlace(location: "200 Example Street, Springfield, IL 62701\n\(directions)"))
+    for app in [MapsApp.google, .waze] {
+        let text = try #require(sent(app, place)[app == .google ? "query" : "q"])
+        #expect(text.hasPrefix("200 Example Street, Springfield, IL 62701"))
+        #expect(!text.contains("stairs"))
+    }
+}
+
+/// Near Greenwich and the equator a number like 0.00005 is printed as 5e-05.
+@Test(arguments: [
+    (51.4779, 0.00005, "51.4779,0.00005"), (-0.00002, 36.8, "-0.00002,36.8"), (0, 9.45, "0,9.45"),
+    (-33.8568, 151.2153, "-33.8568,151.2153"), (37.42200000123, -122.08410000456, "37.422,-122.0841"),
+] as [(Double, Double, String)]) func coordinatesArePlainNumbers(latitude: Double, longitude: Double, text: String) throws {
+    let place = try #require(EventPlace(location: "Lab", coordinate: .init(latitude: latitude, longitude: longitude)))
+    #expect(try sent(.apple, place) == ["q": "Lab", "ll": text])
+    #expect(try sent(.google, place) == ["api": "1", "query": text])
+    #expect(try sent(.waze, place) == ["ll": text])
+}
+
+@Test(arguments: [(0, 0), (90.1, 0), (-91, 10), (10, 180.5), (10, -181), (.nan, 10), (10, .infinity)] as [(Double, Double)])
+func impossibleCoordinatesAreIgnored(latitude: Double, longitude: Double) throws {
+    let spot = EventPlace.Coordinate(latitude: latitude, longitude: longitude)
+    #expect(spot == nil)
+    let place = try #require(EventPlace(location: "Room 4B", coordinate: spot))
+    #expect(!place.isOnMap)
+}
+
 @Test func theOrganizerComesFirstAndRoomsLast() {
     let info = EventInfo(people: [
         .init(name: "Room 4", reply: .accepted, isRoom: true), .init(name: "Dana", reply: .declined), .init(name: "Unknown reply"),

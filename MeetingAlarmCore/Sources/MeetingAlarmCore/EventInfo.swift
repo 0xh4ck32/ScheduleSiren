@@ -41,7 +41,12 @@ public struct EventPlace: Sendable, Hashable, Codable {
             self.longitude = longitude
         }
 
-        var text: String { "\(latitude),\(longitude)" }
+        /// Plain decimals: Swift prints 0.00005 as 5e-05. Six are 10 cm.
+        var text: String {
+            let plain = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US_POSIX"))
+                .precision(.fractionLength(0...6)).grouping(.never)
+            return "\(latitude.formatted(plain)),\(longitude.formatted(plain))"
+        }
     }
 
     /// The name, or the whole location when it has one line.
