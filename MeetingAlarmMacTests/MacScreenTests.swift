@@ -183,7 +183,7 @@ struct MacScreenTests {
         }
         try details.save("details")
         try details.save("details-dark", dark: true)
-        #expect(rig.app.mapsApps == MapsApp.allCases)
+        #expect(rig.app.mapsApps == [.apple, .google], "Waze's link shows no address on a computer")
         let place = try #require(line.info.place)
         rig.app.open(try #require(MapsApp.google.url(for: place)))
         #expect(opened.map { $0.host() } == ["www.google.com"])
