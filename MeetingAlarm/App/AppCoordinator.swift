@@ -154,6 +154,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
 
     func refreshAuthorizationStates() {
         calendarAccessGranted = CalendarService.authorizationStatus == .fullAccess
+        if calendarAccessGranted { CalendarService.watchForChanges() }
         alarmAuthorized = AlarmService.authorizationState == .authorized
         calendarAccessDenied = [.denied, .restricted].contains(CalendarService.authorizationStatus)
         alarmsDenied = AlarmService.authorizationState == .denied
