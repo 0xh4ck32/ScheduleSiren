@@ -93,7 +93,7 @@ extension SyncSnapshot {
                 SnapshotMeeting(
                     id: $0.id, title: $0.title, meetingStart: $0.meetingStart, alarmDate: $0.alarmDate, alarmVerified: false,
                     isFallbackToStart: $0.isFallbackToStart, alarmGroupKey: $0.alarmGroupKey,
-                    alarmState: $0.alarmState == .off ? .off : .missing)
+                    alarmState: $0.alarmState == .off ? .off : .missing, isPaused: $0.isPaused)
             },
             verifiedAlarmCount: 0, unscheduledCount: unscheduledCount, coverageEnd: coverageEnd,
             lastCalendarReadAt: lastCalendarReadAt, lastReconciliationAt: lastReconciliationAt,

@@ -25,6 +25,7 @@ struct PauseOverviewTests {
         let result = overview(pause, others: [device(.mac, confirmed: pause), device(.iPad)], now: 2)
         #expect(result.devices.map(\.label) == ["iPhone, paused", "Apple Watch, paused", "iPad, may still ring", "Mac, paused"])
         #expect(result.explanation == "iPad may still ring. Open Schedule Siren there to pause it.")
+        #expect(result.ringingWarning == result.explanation)
         #expect(result.stuckTitle == nil && !result.waits)
     }
 

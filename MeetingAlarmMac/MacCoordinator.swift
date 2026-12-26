@@ -272,7 +272,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         isChecking = true
         defer { isChecking = false }
         var config = settings.currentConfiguration()
-        if !settings.alertsOnMac { config.paused = true }
+        if !settings.alertsOnMac { (config.paused, config.isTurnedOff) = (true, true) }
         let shared = sharing?.state.current
         config.sharedSwitches = sharing?.pendingSwitches ?? [:]
         let result = await core.reconcile(config: config)

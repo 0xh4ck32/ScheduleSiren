@@ -28,6 +28,9 @@ public struct SnapshotMeeting: Sendable, Hashable, Codable, Identifiable {
     /// When its snoozed alarm rings again. Such a meeting stays listed after
     /// its start. Optional, so older v4 data still decodes.
     public let snoozedUntil: Date?
+    /// Only a pause keeps it from ringing. `alarmState` stays `off`, which
+    /// older versions can read. nil in older data.
+    public let isPaused: Bool?
 
     public init(
         id: String,
@@ -39,8 +42,10 @@ public struct SnapshotMeeting: Sendable, Hashable, Codable, Identifiable {
         alarmGroupKey: String? = nil,
         laterAlarmDates: [Date] = [],
         alarmState: SnapshotAlarmState? = nil,
-        snoozedUntil: Date? = nil
+        snoozedUntil: Date? = nil,
+        isPaused: Bool? = nil
     ) {
+        self.isPaused = isPaused
         self.snoozedUntil = snoozedUntil
         self.id = id
         self.title = title
@@ -66,7 +71,8 @@ public struct SnapshotMeeting: Sendable, Hashable, Codable, Identifiable {
             alarmGroupKey: try c.decodeIfPresent(String.self, forKey: .alarmGroupKey),
             laterAlarmDates: try c.decodeIfPresent([Date].self, forKey: .laterAlarmDates) ?? [],
             alarmState: try c.decodeIfPresent(SnapshotAlarmState.self, forKey: .alarmState),
-            snoozedUntil: try c.decodeIfPresent(Date.self, forKey: .snoozedUntil)
+            snoozedUntil: try c.decodeIfPresent(Date.self, forKey: .snoozedUntil),
+            isPaused: try c.decodeIfPresent(Bool.self, forKey: .isPaused)
         )
     }
 }

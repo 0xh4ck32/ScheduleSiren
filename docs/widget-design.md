@@ -240,7 +240,7 @@ Rules, in order of importance:
 
 1. **Never render text that depends on the current time as a fixed string.** iOS redraws a widget only at timeline entries and may be late. Until 2026-12-18 the countdown was a string with entries every 5 minutes, so it said "in 5 min" right up to the start.
 2. The countdown is **live system text with units** ("Starts in 2 hr, 20 min", "Starts in 24 minutes", "Starts now"), never "24:59", which reads as a time of day. It is rounded up to the minute and measures to the meeting's start. At the start, an entry moves the widget on to the next meeting.
-   **The start time appears once.** An alarm at the start is only a bell. Words are added only when they say more: "Alarm 5 min before", "Alarm off", "No alarm set".
+   **The start time appears once.** An alarm at the start is only a bell. Words are added only when they say more: "Alarm 5 min before", "Alarm off", "Paused" (only a pause keeps it silent), "No alarm set".
 3. **The age line is mandatory in every state** ("Checked 2 hours ago", from `generatedAt`), and also updates by itself. A widget that shows a countdown without its sync age violates §5.
 4. **Never imply fresh verification from the countdown.** No "live", no pulsing/animating treatment, no "updating…" affordances. The verified badge refers to AlarmKit-verified alarm state at last reconciliation — the widget says what it knows and when it knew it.
 5. This mirrors the in-app convention (`NextMeetingCard` labels its countdown "decorative (FR-16)"); the widget applies the same standard with less space: estimate + age + verified-at-reconciliation, nothing more.

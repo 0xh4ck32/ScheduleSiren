@@ -62,7 +62,7 @@ struct NextMeetingView: View {
     /// Set by tests; widgets read their real family.
     var isWide: Bool?
 
-    private var secondary: Color { entry.isArmed ? Theme.armedSecondary : .secondary }
+    private var secondary: Color { entry.isArmed ? Theme.armedSecondary : Theme.widgetSecondary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -73,7 +73,7 @@ struct NextMeetingView: View {
                         if next.alarmNote == nil {
                             Spacer(minLength: 0)
                             Image(systemName: next.alarm.symbol)
-                                .foregroundStyle(entry.isArmed ? Theme.amber : .secondary)
+                                .foregroundStyle(entry.isArmed ? Theme.amber : Theme.widgetSecondary)
                                 .accessibilityLabel(next.alarmLabel)
                         }
                     }
@@ -89,10 +89,11 @@ struct NextMeetingView: View {
                         .lineLimit(2)
                         .privacySensitive()
                     Spacer(minLength: 0)
-                    if let note = next.alarmNote {
+                    // The footer already says that alarms are paused.
+                    if let note = next.alarmNote, next.alarm != .paused {
                         StatusLine(symbol: next.alarm.symbol, text: note)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(entry.isArmed ? Theme.amber : next.alarm == .missing ? Theme.warning : .secondary)
+                            .foregroundStyle(entry.isArmed ? Theme.amber : next.alarm == .missing ? Theme.warning : Theme.widgetSecondary)
                     }
                 } else {
                     NothingLeftToday(content: content, isWide: isWide ?? (family != .systemSmall))
@@ -125,11 +126,11 @@ struct UpcomingMeetingsView: View {
                     LaterDaysList(content: content, limit: limit)
                 } else if isRoomy {
                     QuietWeek(content: content)
-                    Footer(content: content, secondary: .secondary, warning: Theme.warning)
+                    Footer(content: content, secondary: Theme.widgetSecondary, warning: Theme.warning)
                 } else {
                     NothingLeftToday(content: content, isWide: true)
                     Spacer(minLength: 0)
-                    Footer(content: content, secondary: .secondary, warning: Theme.warning)
+                    Footer(content: content, secondary: Theme.widgetSecondary, warning: Theme.warning)
                 }
             } else if let content = entry.content {
                 if isRoomy {
@@ -177,7 +178,7 @@ private struct NothingLeftToday: View {
                 if isWide, later.count > 1 {
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Then").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Then").font(.caption.weight(.semibold)).foregroundStyle(Theme.widgetSecondary)
                         ForEach(later.dropFirst().prefix(2), id: \.row.id) { item in
                             following(item.row, day: item.day == next.day ? nil : item.day)
                         }
@@ -191,7 +192,7 @@ private struct NothingLeftToday: View {
                 Image(systemName: "calendar").font(.title2).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 Text("No more meetings today").font(.headline)
                 if content.knowsComingDays {
-                    Text("Nothing in the next 7 days").font(.caption).foregroundStyle(.secondary)
+                    Text("Nothing in the next 7 days").font(.caption).foregroundStyle(Theme.widgetSecondary)
                 }
             }
         }
@@ -221,7 +222,7 @@ private struct NothingLeftToday: View {
             if let note = row.alarmNote {
                 StatusLine(symbol: row.alarm.symbol, text: note)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(row.alarm == .missing ? Theme.warning : .secondary)
+                    .foregroundStyle(row.alarm == .missing ? Theme.warning : Theme.widgetSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,7 +241,7 @@ private struct NothingLeftToday: View {
             }
             .font(.system(.caption, design: .rounded, weight: .semibold))
             .lineLimit(1)
-            Text(row.title).font(.caption).foregroundStyle(.secondary).lineLimit(1).privacySensitive()
+            Text(row.title).font(.caption).foregroundStyle(Theme.widgetSecondary).lineLimit(1).privacySensitive()
         }
         .accessibilityElement(children: .combine)
     }
@@ -267,9 +268,9 @@ private struct QuietWeek: View {
                 Text(row.title).font(.subheadline).lineLimit(2).privacySensitive()
                 StatusLine(symbol: row.alarm.symbol, text: row.alarmLabel)
                     .font(.caption)
-                    .foregroundStyle(row.alarm == .missing ? Theme.warning : .secondary)
+                    .foregroundStyle(row.alarm == .missing ? Theme.warning : Theme.widgetSecondary)
             } else if content.knowsComingDays {
-                Text("Nothing in the next 7 days").font(.subheadline).foregroundStyle(.secondary)
+                Text("Nothing in the next 7 days").font(.subheadline).foregroundStyle(Theme.widgetSecondary)
             }
         }
         .multilineTextAlignment(.center)
@@ -294,7 +295,7 @@ private struct LaterDaysList: View {
         return VStack(alignment: .leading, spacing: 12) {
             StatusLine(symbol: "checkmark.circle.fill", text: "No more meetings today")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.widgetSecondary)
             ForEach(days) { day in
                 if day.id != days.first?.id { Divider() }
                 Text(day.name).font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
@@ -321,10 +322,10 @@ private struct ListFooter: View {
 
     var body: some View {
         HStack {
-            Footer(content: content, secondary: .secondary, warning: Theme.warning)
+            Footer(content: content, secondary: Theme.widgetSecondary, warning: Theme.warning)
             Spacer(minLength: 4)
             if hidden > 0 {
-                Text("+\(hidden) more").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text("+\(hidden) more").font(.caption2.weight(.semibold)).foregroundStyle(Theme.widgetSecondary)
             }
         }
     }
@@ -354,7 +355,7 @@ private struct MeetingRow: View {
                     Text(note)
                         .font(.caption)
                         .lineLimit(1)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.widgetSecondary)
                         .accessibilityHidden(true) // the symbol says it
                 }
             }
@@ -370,7 +371,7 @@ private struct MeetingRow: View {
 
 private extension WidgetContent.Alarm {
     /// On a plain card.
-    var color: Color { isVerified ? Theme.accent : self == .missing ? Theme.warning : .secondary }
+    var color: Color { isVerified ? Theme.accent : self == .missing ? Theme.warning : Theme.widgetSecondary }
 }
 
 private struct StatusLine: View {

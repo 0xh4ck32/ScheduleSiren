@@ -166,6 +166,8 @@ final class ScreenTests {
         let screen = try ScreenHost(TodayView(coordinator: app))
         defer { screen.close() }
         #expect(await screen.shows("Mac, paused"))
+        #expect(await screen.shows("iPad may still ring. Open Schedule Siren there to pause it."), "Without a tap")
+        #expect(!screen.labels.contains { $0.contains("Paused on your Mac.") })
         await screen.tap("iPad, may still ring")
         #expect(await screen.shows("Paused on your Mac. iPad may still ring. Open Schedule Siren there to pause it."))
         await cloud.receive(SharedPause(isPaused: false, until: nil, changedAt: now.addingTimeInterval(-90), source: .mac))
@@ -483,7 +485,9 @@ final class ScreenTests {
         await screen.tap("Get started")
         await screen.tap("Continue")
         #expect(await screen.shows("Which calendars ring?"))
-        await screen.tap("Use all calendars")
+        #expect(!screen.labels.contains("Use all calendars"), "All are on, so Continue does the same")
+        await screen.tap("Continue")
+        #expect(app.settings.selectedCalendarIDs == nil, "Calendars added later ring too")
         app.alarmAuthorized = true
         await screen.tap("Continue")
         #expect(await screen.shows("How should it ring?"))
@@ -491,6 +495,46 @@ final class ScreenTests {
         await screen.tap("Continue")
         #expect(await screen.shows("Your next 7 days"))
         #expect(await screen.shows("Fictional Standup"))
+    }
+
+    @Test func setupStartsWithEveryCalendarButKeepsEarlierChoices() {
+        let choices = ["work", "home"].map { CalendarService.CalendarChoice(id: $0, title: $0, sourceName: "Fictional") }
+        var new = SetupCalendars(choices: choices)
+        #expect(new.selected == ["work", "home"] && new.usesAll && !new.isEmpty && new.result == nil)
+        new.selected = ["work"]
+        #expect(new.result == ["work"] && !new.usesAll)
+        new.selected = []
+        #expect(new.isEmpty)
+        // Chosen before, also a calendar that is missing right now.
+        for saved in [["home"], ["home", "gone"], ["work", "home"]] {
+            let earlier = SetupCalendars(choices: choices, saved: saved)
+            #expect(earlier.selected == Set(saved) && earlier.result == saved)
+        }
+        #expect(SetupCalendars(choices: choices, saved: []).isEmpty)
+    }
+
+    @Test func setupPreviewGivesAllDayEventsNoTime() async throws {
+        let allDay = line("Offsite", 30, .excluded(.allDay), planned: false, verified: false)
+        let declined = line("Declined", 30, .excluded(.declinedInvitation), planned: false, verified: false)
+        let screen = try ScreenHost(List { PlanPreview(plan: [allDay, declined], hasFailed: false, willRing: true) })
+        defer { screen.close() }
+        let day = allDay.startDate.formatted(.dateTime.weekday())
+        #expect(await screen.shows("\(day) · All-day"), "\(screen.labels)")
+        #expect(await screen.shows("\(declined.startDate.formatted(.dateTime.weekday().hour().minute())) · Declined"))
+    }
+
+    @Test func alarmHoursNameTheirDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        func summary(_ days: Set<Int>) -> String {
+            WorkingHoursPage.summary(WorkingHours(startMinute: 540, endMinute: 1020, weekdays: days), calendar: calendar)
+        }
+        #expect(WorkingHoursPage.summary(nil) == "Any time")
+        #expect(summary([2, 3, 4, 5, 6]).hasPrefix("Mon–Fri, "))
+        #expect(summary([2, 4]).hasPrefix("Mon, Wed, "))
+        #expect(summary([1, 3, 4, 5, 7]).hasPrefix("Sun, Tue–Thu, Sat, "))
+        #expect(summary(Set(1...7)).hasPrefix("Every day, "))
+        #expect(summary([]).hasPrefix("No days, "))
     }
 
     // MARK: Shortcuts, Watch and alarm buttons

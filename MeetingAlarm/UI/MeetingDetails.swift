@@ -86,8 +86,10 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                 if !isAllDay { Text(EventTime.text(start: line.startDate, end: line.endDate)) }
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.secondaryText)
         }
+        // A list header cuts long lines short otherwise.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The alarm's controls keep their place; what can be long comes last.
@@ -134,13 +136,14 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             } else {
                 Text("\(wording("No alarm will ring", mac: "There is no alert")) for this event. Reason: \(explanation).")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
             }
         } header: {
             Text("\(alarmNoun.capitalized) for this meeting")
         } footer: {
             if line.decision == .eligible, status != .paused, status != .alreadyStarted {
                 Text("Your choices for this meeting stay in place, even after calendar changes or app restarts. Choose Default to follow your settings again.")
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
@@ -162,7 +165,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             if let ring {
                 Text(status.isSnoozed ? wording("Snoozed, rings again at", mac: "Snoozed, alerts again at") : isArmed ? wording("Alarm rings at", mac: "Alerts you at") : "Planned for")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isArmed ? Theme.armedSecondary : .secondary)
+                    .foregroundStyle(isArmed ? Theme.armedSecondary : Theme.secondaryText)
                 Text(ring, format: .dateTime.hour().minute())
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .monospacedDigit()
@@ -171,7 +174,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                 Text("Then at " + line.verifiedAlarmDates.dropFirst()
                     .map { $0.formatted(.dateTime.hour().minute()) }.formatted(.list(type: .and)))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isArmed ? Theme.armedSecondary : .secondary)
+                    .foregroundStyle(isArmed ? Theme.armedSecondary : Theme.secondaryText)
             }
             // "Alarm rings at" already says that it is set.
             if !isArmed {

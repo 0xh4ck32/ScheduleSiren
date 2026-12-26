@@ -321,7 +321,8 @@ struct MacScreenTests {
         await screen.press("Get started")
         await screen.press("Allow calendar access")
         #expect(await screen.shows("Which calendars alert?"))
-        await screen.press("Use all calendars")
+        await screen.press("Continue")
+        #expect(rig.app.settings.selectedCalendarIDs == nil)
         #expect(await screen.shows("Your alerts"))
         #expect(await screen.shows("Sound"))
         await screen.press("Continue")
@@ -413,7 +414,7 @@ struct MacScreenTests {
             let picker = LeadTimePicker(
                 title: "Alert time", minutes: Binding(get: { minutes }, set: { minutes = $0 }), isCustom: true, customText: text)
             let screen = MacScreen(Form { picker }.formStyle(.grouped))
-            await screen.press("Apply custom lead")
+            await screen.press("Set time")
             #expect(minutes == expected)
             if let message { #expect(await screen.shows(message)) }
         }

@@ -88,6 +88,7 @@ extension WidgetContent.Alarm {
         case .snoozed: "zzz"
         case .passed: "bell"
         case .off: "bell.slash"
+        case .paused: "pause.circle"
         case .missing: "exclamationmark.triangle.fill"
         case .unknown: "questionmark.circle"
         }
@@ -161,6 +162,7 @@ extension WidgetContent.Row {
         case .snoozed: "\(start.formatted(.dateTime.hour().minute())) meeting, snoozed"
         case .passed: "\(alarmNoun.capitalized) time passed"
         case .off: "\(alarmNoun.capitalized) off"
+        case .paused: "Paused"
         case .missing: "No \(alarmNoun) set"
         case .unknown: "\(alarmNoun.capitalized) not confirmed"
         }

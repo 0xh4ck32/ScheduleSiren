@@ -161,7 +161,7 @@ struct CalendarChoiceLabel: View {
                 Text(choice.title)
                 Text(choice.detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }

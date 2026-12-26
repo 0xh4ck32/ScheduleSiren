@@ -77,7 +77,7 @@ struct WeekStrip: View {
     private func label(_ day: AgendaDay) -> some View {
         let count = agenda.ringingCount(day)
         let isCurrent = day.date == (pickedDay ?? topDay.date ?? agenda.days.first?.date)
-        let detail = day.lines.isEmpty ? "Clear" : "\(count) " + wording("ring", mac: count == 1 ? "alert" : "alerts")
+        let detail = day.lines.isEmpty ? "Clear" : count == 0 ? "None" : "\(count) " + wording("ring", mac: count == 1 ? "alert" : "alerts")
         return VStack(spacing: 1) {
             Text(day.date, format: .dateTime.weekday(.abbreviated))
                 .font(.caption)
@@ -96,7 +96,7 @@ struct WeekStrip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(day.date.formatted(.dateTime.weekday(.wide).month(.wide).day())), "
-                + (day.lines.isEmpty ? "no meetings" : count == 1 ? wording("1 meeting will ring", mac: "1 alert") : "\(count) " + wording("meetings will ring", mac: "alerts")))
+                + (day.lines.isEmpty ? "no meetings" : count == 0 ? wording("no meeting will ring", mac: "no alerts") : count == 1 ? wording("1 meeting will ring", mac: "1 alert") : "\(count) " + wording("meetings will ring", mac: "alerts")))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }

@@ -221,6 +221,11 @@ struct MeetingAlarmWatchTests {
         model.problem = nil
     }
 
+    @Test func aPauseNeverPromisesSilenceWhileADeviceMayRing() {
+        #expect(NoticeRow(notice: .paused(until: nil)).detail == "No meeting will ring until you resume.")
+        #expect(NoticeRow(notice: .paused(until: nil), ringingWarning: "iPad may still ring.").detail == "iPad may still ring.")
+    }
+
     @Test func theAgeOfTheDataIsSaid() {
         let now = Date()
         func age(_ seconds: TimeInterval) -> String? {

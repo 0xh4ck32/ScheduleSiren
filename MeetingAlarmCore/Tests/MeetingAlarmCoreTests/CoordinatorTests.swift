@@ -572,7 +572,13 @@ private final class FailingReadAlarms: AlarmScheduling, @unchecked Sendable {
     #expect(outcome.health == .paused)
     #expect(snapshots.written.last?.health == .paused)
     #expect(snapshots.written.last?.meetings.map(\.alarmState) == [.off, .off])
+    #expect(snapshots.written.last?.meetings.map(\.isPaused) == [true, true])
     #expect(refresh.requestCount == 1, "Paused app must not keep the refresh loop busy")
+
+    var turnedOff = pausedConfig
+    turnedOff.isTurnedOff = true
+    _ = await c.reconcile(config: turnedOff)
+    #expect(snapshots.written.last?.meetings.map(\.isPaused) == [nil, nil], "Off on this device isn't a pause")
 
     pausedConfig.refreshesWhilePaused = true
     _ = await c.reconcile(config: pausedConfig)

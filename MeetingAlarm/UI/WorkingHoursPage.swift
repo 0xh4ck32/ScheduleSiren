@@ -16,6 +16,7 @@ struct WorkingHoursPage: View {
                     .tint(Theme.switchOn)
             } footer: {
                 Text("Meetings that start outside these days and hours won't ring.")
+                    .foregroundStyle(Theme.secondaryText)
             }
             if let current = hours.wrappedValue {
                 Section("Hours") {
@@ -54,10 +55,21 @@ struct WorkingHoursPage: View {
         (0..<7).map { (Calendar.current.firstWeekday - 1 + $0) % 7 + 1 }
     }
 
-    static func summary(_ hours: WorkingHours?) -> String {
+    static func summary(_ hours: WorkingHours?, calendar: Calendar = .current) -> String {
         guard let hours else { return "Any time" }
         func text(_ minute: Int) -> String { date(minute).formatted(.dateTime.hour().minute()) }
-        return "\(text(hours.startMinute)) – \(text(hours.endMinute))"
+        return "\(days(hours.weekdays, calendar)), \(text(hours.startMinute)) – \(text(hours.endMinute))"
+    }
+
+    /// "Mon–Fri", or "Mon, Wed" for single days.
+    private static func days(_ days: Set<Int>, _ calendar: Calendar) -> String {
+        if days.isEmpty { return "No days" }
+        if days.count == 7 { return "Every day" }
+        let week = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
+        func name(_ day: Int) -> String { calendar.shortWeekdaySymbols[day - 1] }
+        return week.split { !days.contains($0) }.flatMap { run in
+            run.count > 2 ? ["\(name(run.first!))–\(name(run.last!))"] : run.map(name)
+        }.joined(separator: ", ")
     }
 
     private static func date(_ minute: Int) -> Date {

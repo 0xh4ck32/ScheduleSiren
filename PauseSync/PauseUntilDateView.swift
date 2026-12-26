@@ -36,7 +36,7 @@ struct PauseUntilDateView: View {
             }
             .headerProminence(.increased)
             .tint(Theme.accent)
-            .navigationTitle("Pause until a date")
+            .navigationTitle("Pause alarms")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

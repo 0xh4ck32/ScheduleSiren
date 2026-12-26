@@ -3,6 +3,30 @@ import SwiftUI
 
 // Parts of the first setup that the iPhone and Mac apps share.
 
+/// Setup starts with every calendar on, so nothing is missed by accident.
+/// Calendars somebody already chose stay as they are.
+struct SetupCalendars: Equatable {
+    let all: Set<String>
+    /// nil means all calendars, also ones added later.
+    let saved: [String]?
+    var selected: Set<String>
+
+    init(choices: [CalendarService.CalendarChoice] = [], saved: [String]? = nil) {
+        all = Set(choices.map(\.id))
+        self.saved = saved
+        selected = saved.map { Set($0) } ?? all
+    }
+
+    var usesAll: Bool { all.isSubset(of: selected) }
+    var isEmpty: Bool { all.isDisjoint(with: selected) }
+
+    /// What to save on Continue.
+    var result: [String]? {
+        if let saved, Set(saved) == selected { return saved }
+        return usesAll ? nil : Array(selected)
+    }
+}
+
 /// One switch for each calendar, by account.
 struct CalendarSwitches: View {
     let choices: [CalendarService.CalendarChoice]
@@ -59,11 +83,14 @@ struct PlanPreview: View {
     }
 
     private func row(_ line: AgendaLine, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // An all-day event has no time; its start only says midnight.
+        let day = Date.FormatStyle.dateTime.weekday()
+        let when = line.startDate.formatted(line.decision == .excluded(.allDay) ? day : day.hour().minute())
+        return VStack(alignment: .leading, spacing: 2) {
             Text(line.title)
-            Text("\(line.startDate.formatted(.dateTime.weekday().hour().minute())) · \(detail)")
+            Text("\(when) · \(detail)")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryText)
         }
         .accessibilityElement(children: .combine)
     }

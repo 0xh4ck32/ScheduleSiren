@@ -26,6 +26,8 @@ public struct WidgetContent: Sendable, Hashable {
         /// Its last alarm moment is behind us.
         case passed
         case off
+        /// Silent only until the pause ends.
+        case paused
         case missing
         /// Was confirmed once, but the data is too old or the last check
         /// failed (WR-07). Apple Watch only.
@@ -87,10 +89,11 @@ public struct WidgetContent: Sendable, Hashable {
     ) {
         let isStale = snapshot.isStale(referenceNow: now, maxAge: Self.staleAfter)
         let trusted = alarmsConfirmed && (trustsStaleAlarms || !isStale)
+        let isPaused = !isOffOnPhone && snapshot.health == .paused && snapshot.pausedUntil.map { $0 > now } ?? true
         func rows(_ meetings: [SnapshotMeeting]) -> [Row] {
             let sorted = meetings.sorted { ($0.meetingStart, $0.id) < ($1.meetingStart, $1.id) }
             return Dictionary(grouping: sorted) { groupsSharedAlarms ? $0.alarmGroupKey ?? $0.id : $0.id }.values
-                .map { Self.row($0, now: now, trusted: trusted) }
+                .map { Self.row($0, now: now, trusted: trusted, isPaused: isPaused) }
                 .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         }
         let today = calendar.startOfDay(for: now)
@@ -106,7 +109,7 @@ public struct WidgetContent: Sendable, Hashable {
 
         if isOffOnPhone {
             notice = .offOnPhone
-        } else if snapshot.health == .paused, snapshot.pausedUntil.map({ $0 > now }) ?? true {
+        } else if isPaused {
             notice = .paused(until: snapshot.pausedUntil)
         } else if !alarmsConfirmed || snapshot.health == .needsAttention || snapshot.unscheduledCount > 0 {
             notice = .needsAttention
@@ -121,12 +124,12 @@ public struct WidgetContent: Sendable, Hashable {
         meeting.snoozedUntil.map { $0 > now } ?? false
     }
 
-    private static func row(_ meetings: [SnapshotMeeting], now: Date, trusted: Bool) -> Row {
+    private static func row(_ meetings: [SnapshotMeeting], now: Date, trusted: Bool, isPaused: Bool) -> Row {
         let first = meetings[0]
         let titles = meetings.compactMap(\.title)
         let alarm: Alarm
         switch first.alarmState {
-        case .off: alarm = .off
+        case .off: alarm = isPaused && first.isPaused == true ? .paused : .off
         case .missing: alarm = .missing
         case .verified where trusted && isSnoozed(first, at: now):
             alarm = first.snoozedUntil.map(Alarm.snoozed) ?? .passed

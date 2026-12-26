@@ -159,3 +159,25 @@ private func content(_ s: SyncSnapshot, now: Date = at(9, 5)) -> WidgetContent {
     #expect(!content(snapshot([], health: .needsAttention)).knowsComingDays)
     #expect(!content(snapshot([], health: .paused), now: at(15)).knowsComingDays, "The pause notice hides the age notice")
 }
+
+@Test func onlyAPauseThatStillRunsReadsAsPaused() throws {
+    func alarms(_ until: Date?, now: Date = at(9, 5), isOffOnPhone: Bool = false) -> [WidgetContent.Alarm] {
+        let meetings = [("paused", true), ("off", nil)].map {
+            SnapshotMeeting(id: $0.0, title: nil, meetingStart: at(12), alarmDate: at(12), alarmVerified: false,
+                            isFallbackToStart: false, alarmState: .off, isPaused: $0.1)
+        }
+        return WidgetContent(snapshot: snapshot(meetings, health: .paused, until: until), now: now, calendar: utc, isOffOnPhone: isOffOnPhone)
+            .rows.sorted { $0.id > $1.id }.map(\.alarm)
+    }
+    #expect(alarms(nil) == [.paused, .off])
+    #expect(alarms(at(11)) == [.paused, .off])
+    #expect(alarms(at(11), now: at(11)) == [.off, .off], "The pause is over")
+    #expect(alarms(nil, isOffOnPhone: true) == [.off, .off])
+    // Survives being saved, and data from before the field still reads.
+    let meeting = SnapshotMeeting(id: "a", title: nil, meetingStart: at(12), alarmDate: at(12), alarmVerified: false,
+                                  isFallbackToStart: false, alarmState: .off, isPaused: true)
+    let data = try JSONEncoder().encode(meeting)
+    #expect(try JSONDecoder().decode(SnapshotMeeting.self, from: data).isPaused == true)
+    let old = try #require(String(data: data, encoding: .utf8)).replacingOccurrences(of: "\"isPaused\"", with: "\"unknown\"")
+    #expect(try JSONDecoder().decode(SnapshotMeeting.self, from: Data(old.utf8)).isPaused == nil)
+}

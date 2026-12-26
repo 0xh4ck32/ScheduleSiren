@@ -18,7 +18,7 @@ struct MacWidgetTests {
             meetings: starts.enumerated().map { index, start in
                 SnapshotMeeting(
                     id: "\(index)", title: title, meetingStart: Self.noon + start, alarmDate: Self.noon + start - lead,
-                    alarmVerified: state == .verified, isFallbackToStart: false, alarmState: state)
+                    alarmVerified: state == .verified, isFallbackToStart: false, alarmState: state, isPaused: health == .paused)
             },
             verifiedAlarmCount: state == .verified ? starts.count : 0, unscheduledCount: 0, coverageEnd: nil,
             lastCalendarReadAt: date, lastReconciliationAt: date, health: health)
@@ -90,6 +90,7 @@ struct MacWidgetTests {
         #expect(last.meetings.allSatisfy { $0.alarmState == .missing && !$0.alarmVerified } && last.verifiedAlarmCount == 0)
         #expect(last.health == .needsAttention && files.updates.count == 2)
         #expect(snapshot([3600], state: .off, health: .paused).withoutAlerts.meetings.first?.alarmState == .off)
+        #expect(snapshot([3600], state: .off, health: .paused).withoutAlerts.meetings.first?.isPaused == true)
     }
 
     @Test func withoutASharedFolderSavingFails() {

@@ -61,20 +61,25 @@ private struct PlaceLabel: View {
     let detail: String?
     let isOnMap: Bool
     @ScaledMetric private var iconWidth: CGFloat = 24
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Between two icons, the largest text would break inside words.
+    private var showsIcons: Bool { !typeSize.isAccessibilitySize }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: isOnMap ? "mappin.and.ellipse" : "door.left.hand.open")
-                .foregroundStyle(isOnMap ? Theme.accent : Theme.secondaryText)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
+            if showsIcons {
+                Image(systemName: isOnMap ? "mappin.and.ellipse" : "door.left.hand.open")
+                    .foregroundStyle(isOnMap ? Theme.accent : Theme.secondaryText)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).foregroundStyle(isOnMap ? Theme.accent : Color.primary)
                 if let detail { Text(detail).font(.subheadline).foregroundStyle(Theme.secondaryText) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            if isOnMap {
+            if isOnMap, showsIcons {
                 Image(systemName: "arrow.triangle.turn.up.right.circle.fill")
                     .font(.title2)
                     .foregroundStyle(Theme.accent)

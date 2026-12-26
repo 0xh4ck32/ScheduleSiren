@@ -366,6 +366,7 @@ private let early = start.addingTimeInterval(-600)
     #expect(outcome.health == .paused)
     #expect(outcome.lines.map(\.isAlarmOffByUser) == [true, false])
     #expect(outcome.lines.map(\.isSilencedByPause) == [true, false])
+    #expect(rig.snapshots.written.last?.meetings.map(\.isPaused) == [true, nil])
     #expect(rig.snapshots.written.last?.pausedUntil == until)
     #expect(rig.refresh.requestCount == 2, "A timed pause ends, so refreshes continue")
 

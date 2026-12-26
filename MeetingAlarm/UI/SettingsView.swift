@@ -7,10 +7,10 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var coordinator: AppCoordinator
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var keywords: [String] = []
     @State private var newKeyword: String = ""
-    @State private var includesTentative = true
-    @State private var showsTitles = true
+    @State private var isWide = false
     @State private var paused = false
     @State private var showingPauseConfirmation = false
     @State private var isPickingPauseEnd = false
@@ -34,7 +34,11 @@ struct SettingsView: View {
                 #endif
             }
             .headerProminence(.increased)
+            .readableWidth()
+            .onGeometryChange(for: Bool.self) { $0.size.width > ReadableWidth.limit + 40 } action: { isWide = $0 }
             .navigationTitle("Settings")
+            // Above the centred rows, not alone in the far corner.
+            .navigationBarTitleDisplayMode(isWide ? .inline : .automatic)
             .onAppear { paused = coordinator.isPaused }
             // Also when the Watch changed them.
             .onReceive(coordinator.$outcome) { _ in loadFromSettings() }
@@ -47,8 +51,6 @@ struct SettingsView: View {
     private func loadFromSettings() {
         let settings = coordinator.settings
         keywords = settings.excludedKeywords
-        includesTentative = settings.includesTentativeAndUnanswered
-        showsTitles = settings.snapshotShowsTitles
         calendarChoices = CalendarService.calendarChoices()
         allCalendars = settings.selectedCalendarIDs == nil
         selectedCalendarIDs = Set(settings.selectedCalendarIDs ?? [])
@@ -62,7 +64,10 @@ struct SettingsView: View {
             Button {
                 showingSyncHealth = true
             } label: {
-                HStack(spacing: 12) {
+                // Beside the largest text, the badge would leave no room.
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     Image(systemName: coverage.symbol)
                         .font(.system(size: 20)) // fixed: sits in a fixed badge
                         .foregroundStyle(coverage.isGood ? Theme.amber : Color.white)
@@ -74,12 +79,14 @@ struct SettingsView: View {
                             .foregroundStyle(Color.primary)
                         Text(coverage.detail)
                             .font(.footnote)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(Theme.secondaryText)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color(.tertiaryLabel))
+                    if !typeSize.isAccessibilitySize {
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                    }
                 }
             }
             .accessibilityLabel("View alarm status")
@@ -161,25 +168,21 @@ struct SettingsView: View {
                 LabeledContent("Excluded keywords", value: keywords.isEmpty ? "None" : "\(keywords.count)")
             }
             NavigationLink {
-                WorkingHoursPage(hours: coordinator.setting(\.workingHours))
+                WorkingHoursPage(hours: coordinator.setting(\.workingHours)).readableWidth()
             } label: {
                 LabeledContent("Alarm hours", value: WorkingHoursPage.summary(coordinator.settings.workingHours))
             }
             Toggle("Only meetings with other people", isOn: coordinator.setting(\.requiresOtherAttendees))
                 .tint(Theme.switchOn)
-            Toggle("Include tentative and unanswered", isOn: $includesTentative)
+            Toggle("Include tentative and unanswered", isOn: coordinator.setting(\.includesTentativeAndUnanswered))
                 .tint(Theme.switchOn)
-                .onChange(of: includesTentative) { _, newValue in
-                    guard newValue != coordinator.settings.includesTentativeAndUnanswered else { return }
-                    coordinator.settings.includesTentativeAndUnanswered = newValue
-                    Task { await coordinator.reconcile() }
-                }
             Toggle("Include events marked Free", isOn: coordinator.setting(\.includesFreeEvents))
                 .tint(Theme.switchOn)
         } header: {
             Text("Which meetings ring")
         } footer: {
             Text(FilterText.events)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -212,6 +215,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.warning)
                 } else if allCalendars {
                     Text("Turn this off to choose which calendars ring.")
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             if !allCalendars {
@@ -225,6 +229,7 @@ struct SettingsView: View {
             }
         }
         .headerProminence(.increased)
+        .readableWidth()
         .navigationTitle("Calendars")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -276,8 +281,10 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text(FilterText.keywords)
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
+        .readableWidth()
         .navigationTitle("Excluded keywords")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -296,7 +303,7 @@ struct SettingsView: View {
             Toggle("Use each event's own alert times", isOn: coordinator.setting(\.usesEventAlerts))
                 .tint(Theme.switchOn)
             NavigationLink {
-                CalendarLeadPage(coordinator: coordinator, choices: calendarChoices)
+                CalendarLeadPage(coordinator: coordinator, choices: calendarChoices).readableWidth()
             } label: {
                 LabeledContent("Times by calendar", value: customCalendarCount == 0 ? "None" : "\(customCalendarCount)")
             }
@@ -304,6 +311,7 @@ struct SettingsView: View {
             Text("Timing")
         } footer: {
             Text("If every alarm time for a meeting has passed, it rings at the start instead. Meetings without alert times of their own use the times above.")
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -316,7 +324,7 @@ struct SettingsView: View {
     private var alarmSection: some View {
         Section {
             NavigationLink {
-                SoundSettingsPage(coordinator: coordinator)
+                SoundSettingsPage(coordinator: coordinator).readableWidth()
             } label: {
                 LabeledContent("Sound", value: coordinator.settings.sound.name)
             }
@@ -333,6 +341,7 @@ struct SettingsView: View {
             Text("When an alarm rings")
         } footer: {
             Text("An alarm has room for one button beside Stop. Join opens the meeting's Zoom, Google Meet, Teams or Webex link. You can always join from the app.")
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -347,16 +356,13 @@ struct SettingsView: View {
 
     @ViewBuilder private var privacySection: some View {
         Section {
-            Toggle("Show meeting titles in alarms and widgets", isOn: $showsTitles)
+            Toggle("Show meeting titles in alarms and widgets", isOn: coordinator.setting(\.snapshotShowsTitles))
                 .tint(Theme.switchOn)
-                .onChange(of: showsTitles) { _, newValue in
-                    coordinator.settings.snapshotShowsTitles = newValue
-                    Task { await coordinator.reconcile() }
-                }
         } header: {
             Text("Privacy")
         } footer: {
             Text("When off, alarms and widgets say “Meeting” instead. Inside the app, your agenda is always visible.")
+                .foregroundStyle(Theme.secondaryText)
         }
         Section {
             Toggle("Send problem reports", isOn: Binding(
@@ -370,6 +376,7 @@ struct SettingsView: View {
             Link("Privacy policy", destination: privacyPolicyURL)
         } footer: {
             Text(problemReportsNote)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -416,7 +423,7 @@ struct SettingsView: View {
             if !coordinator.calendarAccessGranted {
                 Text("Reading your events requires calendar access. The app only reads — it never modifies your calendar.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
@@ -439,6 +446,7 @@ struct SettingsView: View {
             Text("Test alarm")
         } footer: {
             Text("Rings in 2 minutes with your sound and volume. Lock your \(deviceName) to see it full screen.")
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -459,10 +467,28 @@ struct SettingsView: View {
             }
             Text("Seeds fictional events into the simulator calendar for UI testing (docs/TESTING.md). Release builds contain no calendar write path.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
     #endif
+}
+
+extension View {
+    /// Keeps a form's rows short enough to read across a wide iPad: the
+    /// switch stays near its name.
+    func readableWidth() -> some View { modifier(ReadableWidth()) }
+}
+
+private struct ReadableWidth: ViewModifier {
+    static let limit: CGFloat = 700
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            // nil keeps the system's own margins.
+            .contentMargins(.horizontal, width > Self.limit + 40 ? (width - Self.limit) / 2 : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
 }
 
 /// One-line summary of the last reconciliation for the Settings status row.

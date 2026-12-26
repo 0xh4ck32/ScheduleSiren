@@ -695,7 +695,7 @@ final class SettingsUITests: MeetingAlarmUITestCase {
 
     /// The keyboard can cover the button, on an iPad in landscape for one.
     private func applyCustomLead() {
-        let apply = button("Apply custom lead")
+        let apply = button("Set time")
         let window = app.windows.firstMatch
         for _ in 0..<4 where !apply.isHittable {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
@@ -856,8 +856,8 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         XCTAssertEqual(toggle(label).value as? String, "0", "The unchecked calendar must stay unchecked")
     }
 
-    /// PRD §3.1: first launch walks through setup once; nothing is selected
-    /// for the user, and relaunching goes straight to the app.
+    /// PRD §3.1: first launch walks through setup once, with every calendar
+    /// on, and relaunching goes straight to the app.
     func testOnboardingRunsOnce() throws {
         app.terminate()
         app.launchArguments = ["-MAUITestReset", "-MAShowOnboarding"]
@@ -870,9 +870,9 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         captureScreen("11-setup-calendar-access")
         advancePermission(allow: "Allow calendar access", until: text("Which calendars ring?"))
         XCTAssertTrue(text("Which calendars ring?").appears(within: 10))
-        XCTAssertFalse(button("Continue").isEnabled, "No calendar may be preselected")
+        XCTAssertTrue(button("Continue").isEnabled, "Every calendar starts on")
         captureScreen("12-setup-calendars")
-        button("Use all calendars").tap()
+        button("Continue").tap()
 
         XCTAssertTrue(text("Real alarms").appears(within: 5))
         captureScreen("13-setup-alarms")
@@ -1003,8 +1003,8 @@ final class PauseUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(button("Mac, paused").appears(within: 15))
         let silent = buttonStarting(isWide ? "iPad 2, may still ring" : "iPad, may still ring")
         XCTAssertTrue(silent.appears(within: 5))
+        XCTAssertTrue(textContaining("Schedule Siren there to pause it").appears(within: 5) || textContaining("on each of them to pause it").exists)
         silent.tap()
-        XCTAssertTrue(textContaining("may still ring").appears(within: 5))
         Thread.sleep(forTimeInterval: 1) // the card grows
         captureScreen("28-shared-pause")
         button("Resume").tap()
