@@ -39,9 +39,21 @@ func aLocationWithoutAPlaceIsLeftOut(location: String?) {
     #expect(place.isOnMap)
     #expect(MapsApp.apple.url(for: place)?.absoluteString == "maps://?q=R%26D%20%2B%20Caf%C3%A9&ll=30.25,-97.75")
     #expect(MapsApp.google.url(for: place)?.absoluteString == "https://www.google.com/maps/search/?api=1&query=30.25,-97.75")
-    #expect(MapsApp.waze.url(for: place)?.absoluteString == "https://waze.com/ul?ll=30.25,-97.75&navigate=yes")
+    #expect(MapsApp.waze.url(for: place)?.absoluteString == "https://waze.com/ul?ll=30.25,-97.75")
     #expect(EventPlace.Coordinate(latitude: 0, longitude: 0) == nil)
     #expect(EventPlace.Coordinate(latitude: 91, longitude: 0) == nil)
+}
+
+/// Calendar saves coordinates with a picked address. Waze got only those, with
+/// `navigate=yes`, and didn't load the address.
+@Test(arguments: [
+    ("Example Office\n200 Example Street\nSpringfield, IL 62701", "200%20Example%20Street,%20Springfield,%20IL%2062701"),
+    ("R&D + Lab\n200 Example Street, Springfield, IL 62701", "200%20Example%20Street,%20Springfield,%20IL%2062701"),
+    ("Hauptstraße 5, 10115 Berlin", "Hauptstra%C3%9Fe%205,%2010115%20Berlin"),
+]) func wazeSearchesForTheAddressAlsoWithCoordinates(location: String, query: String) throws {
+    let spot = EventPlace.Coordinate(latitude: 30.25, longitude: -97.75)
+    let place = try #require(EventPlace(location: location, coordinate: spot))
+    #expect(MapsApp.waze.url(for: place)?.absoluteString == "https://waze.com/ul?q=\(query)")
 }
 
 @Test func theOrganizerComesFirstAndRoomsLast() {
