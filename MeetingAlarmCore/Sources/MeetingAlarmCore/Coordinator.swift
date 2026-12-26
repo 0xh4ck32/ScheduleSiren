@@ -410,21 +410,32 @@ public actor ReconciliationCoordinator {
 
     /// Applies answers from other devices to the alarms that ring or are
     /// snoozed here. Alarms that are still to come stay as they are. Returns
-    /// how many it stopped or snoozed.
-    public func follow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async throws -> Int {
+    /// what each answer did here.
+    public func follow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async throws -> [String: AnswerResponse] {
         try await serialized { await self.followNow(answers, config: config) }.get()
     }
 
-    private func followNow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async -> Result<Int, any Error> {
+    private func followNow(_ answers: [String: AlarmAnswer], config: ReconciliationConfiguration) async -> Result<[String: AnswerResponse], any Error> {
         do {
             let active = Set(try alarms.registeredAlarms().filter { $0.value == .active }.keys)
             var owned = try ownership.loadOwnership()
             let now = clock()
-            var count = 0
-            for alarm in owned where active.contains(alarm.alarmID) {
+            var responses: [String: AnswerResponse] = [:]
+            func note(_ response: AnswerResponse, _ alarm: OwnershipRecord) {
+                for code in (alarm.memberCodes ?? [:]).values where answers[code] != nil {
+                    responses[code] = max(responses[code] ?? .noAlarm, response)
+                }
+            }
+            for alarm in owned {
+                guard active.contains(alarm.alarmID) else {
+                    note(.notRinging, alarm)
+                    continue
+                }
                 do {
                     switch answers.effect(on: alarm, now: now) {
-                    case nil: continue
+                    case nil:
+                        note(.ringsOn, alarm)
+                        continue
                     case .stop:
                         // Remembered first, as for a stop on this device.
                         for stop in alarm.stops(at: now) { try overrides.saveDismissal(stop) }
@@ -432,17 +443,18 @@ public actor ReconciliationCoordinator {
                         try ownership.saveOwnership(owned)
                         try alarms.stop(alarmID: alarm.alarmID)
                     case .snooze(let until):
-                        if let end = alarms.snoozeEnds()[alarm.alarmID], abs(end.timeIntervalSince(until)) < 30 { continue }
+                        if let end = alarms.snoozeEnds()[alarm.alarmID], abs(end.timeIntervalSince(until)) < 30 { break }
                         try await snooze(alarm, until: until, owned: &owned, config: config, now: now)
                     }
-                    count += 1
+                    note(.done, alarm)
                 } catch {
+                    note(.failed, alarm)
                     // It rings on, as it would without the answer.
                     AlarmLog.reconcile.error("another device's answer wasn't applied: \(error.localizedDescription, privacy: .public)")
                     report(ProblemReport(.alarmsNotRemoved, count: 1, error: error))
                 }
             }
-            return .success(count)
+            return .success(responses)
         } catch {
             return .failure(error)
         }

@@ -23,13 +23,17 @@ public struct SharedChange: Equatable, Sendable {
         /// iCloud has it, so the other devices can get it.
         case sent
         /// Fetched for the first time.
-        case received(madeAt: Date)
+        /// `from` is only the kind of device, and nil if nobody said.
+        /// `afterPush`: iCloud woke this device; otherwise it asked by itself.
+        case received(madeAt: Date, from: DeviceKind? = nil, afterPush: Bool)
         /// A check took it over; this many alarms are set now.
         case applied(alarms: Int)
         /// No meeting in this device's calendars matches it so far.
         case noMeeting
-        /// It ended or snoozed this many alarms that rang here.
-        case followed(alarms: Int)
+        /// What it did to the alarm here.
+        case followed(AnswerResponse)
+        /// The alarms couldn't be read; the next contact tries again.
+        case notFollowed
         /// Whether this device's calendar has the other device's change now.
         case looked(found: Bool)
     }
@@ -37,6 +41,7 @@ public struct SharedChange: Equatable, Sendable {
     let id: String
     let what: String
     let step: Step
+    private var isSnooze = false
 
     init(_ pause: SharedPause, _ step: Step) {
         id = String(pause.id.uuidString.prefix(8))
@@ -46,7 +51,8 @@ public struct SharedChange: Equatable, Sendable {
 
     init(_ answer: AlarmAnswer, _ step: Step) {
         id = String(answer.id.uuidString.prefix(8))
-        what = answer.snoozedUntil == nil ? "alarm stopped" : "alarm snoozed"
+        what = answer.snoozedUntil.map { "alarm snoozed until \(History.time($0))" } ?? "alarm stopped"
+        isSnooze = answer.snoozedUntil != nil
         self.step = step
     }
 
@@ -66,9 +72,15 @@ public struct SharedChange: Equatable, Sendable {
         let happened = switch step {
         case .madeHere: "made here"
         case .sent: "saved in iCloud"
-        case .received(let date): "received, made at \(History.time(date))"
+        case .received(let date, let source, let afterPush):
+            "received from \(source?.name ?? "another device"), made at \(History.time(date)), \(afterPush ? "after a push" : "asked by itself")"
         case .applied(let alarms): "applied, \(alarms) alarms set"
-        case .followed(let alarms): "applied to \(alarms) ringing alarms"
+        case .followed(.noAlarm): "no alarm for this meeting here"
+        case .followed(.notRinging): "its alarm isn't ringing here"
+        case .followed(.ringsOn): "rings on, for another meeting or another time"
+        case .followed(.done): isSnooze ? "snoozed here" : "silenced here"
+        case .followed(.failed): "failed, rings on"
+        case .notFollowed: "couldn't be applied, tries again"
         case .noMeeting: "no such meeting here yet"
         case .looked(let found): found ? "in this calendar too" : "not in this calendar yet"
         }

@@ -225,9 +225,9 @@ public struct PauseSharingState: Sendable, Hashable, Codable {
     func hasFollowed(_ answer: AlarmAnswer) -> Bool { appliedAnswers?.contains(answer.id) ?? false }
 
     /// The person stopped or snoozed an alarm here.
-    public mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, now: Date) -> AlarmAnswer {
+    public mutating func answer(_ alarm: AnsweredAlarm, snoozedUntil: Date?, source: DeviceKind, now: Date) -> AlarmAnswer {
         var new = switches
-        let answer = new.answer(alarm, snoozedUntil: snoozedUntil, now: now)
+        let answer = new.answer(alarm, snoozedUntil: snoozedUntil, source: source, now: now)
         meetingSwitches = new
         switchesUnsent = true
         followed([answer.id])

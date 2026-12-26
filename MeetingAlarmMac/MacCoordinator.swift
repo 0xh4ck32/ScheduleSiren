@@ -186,11 +186,11 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         return date.timeIntervalSince(last) < 120 ? 5 : 30
     }
 
-    func startSharing() {
+    func startSharing(afterPush: Bool = false) {
         guard let sharing else { return }
         lastSharing = Date()
         Task {
-            await sharing.sync()
+            await sharing.sync(afterPush: afterPush)
             isWaitingForICloud = false
         }
     }

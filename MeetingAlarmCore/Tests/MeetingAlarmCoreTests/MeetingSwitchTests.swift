@@ -214,7 +214,7 @@ struct SharedSwitchTests {
         let made = try #require(cloud.switches.byCode[code])
         let id = "sharing \(made.id.uuidString.prefix(8)) (one meeting off): "
         #expect(pad.history == [id + "made here", id + "applied, 0 alarms set", id + "saved in iCloud"])
-        #expect(phone.history == [id + "received, made at \(History.time(made.changedAt))", id + "applied, 0 alarms set"])
+        #expect(phone.history == [id + "received from another device, made at \(History.time(made.changedAt)), asked by itself", id + "applied, 0 alarms set"])
         await phone.sharing.sync()
         #expect(phone.history.count == 2, "nothing new, nothing written")
         phone.link.problem = .unavailable
@@ -226,7 +226,7 @@ struct SharedSwitchTests {
         await phone.sharing.sync()
         #expect(phone.history.dropFirst(2).map { $0.components(separatedBy: ": ").last } == [
             "no contact with iCloud (unavailable)", "contact with iCloud again",
-            "received, made at \(History.time(try #require(cloud.switches.byCode[code]).changedAt))", "no such meeting here yet"])
+            "received from another device, made at \(History.time(try #require(cloud.switches.byCode[code]).changedAt)), asked by itself", "no such meeting here yet"])
         #expect((phone.history + pad.history).allSatisfy { !$0.contains(code) && !$0.contains("Review") })
         pad.history = []
         pad.sharing.change(isPaused: true, until: nil)

@@ -56,8 +56,8 @@ public final class PauseSharing {
         /// back through `checked`.
         public var check: @MainActor () async -> Void
         /// Stops or snoozes the alarms that these answers, by `MeetingCode`,
-        /// are about. Returns how many, or nil to be asked again.
-        public var follow: @MainActor ([String: AlarmAnswer]) async -> Int? = { _ in 0 }
+        /// are about. Returns what each did, or nil to be asked again.
+        public var follow: @MainActor ([String: AlarmAnswer]) async -> [String: AnswerResponse]? = { _ in [:] }
         /// Asks the calendar accounts for news. They answer later, if at all.
         public var refreshCalendars: @MainActor () -> Void = {}
         /// The app is on screen, so it asks more often for missing answers.
@@ -96,6 +96,10 @@ public final class PauseSharing {
     private var running: Task<Void, Never>?
     private var mustRunAgain = false
     private var isApplying = false
+    /// For the history: a push asked for the next contact, or for this one.
+    private var hasNewPush = false, isAfterPush = false
+    /// Answers that couldn't be applied, so that the history says it once.
+    private var notFollowed: Set<UUID> = []
     private var contactProblem: PauseCloudError?
     private var followUp: Task<Void, Never>?
     /// While devices may answer any moment, and later.
@@ -152,7 +156,7 @@ public final class PauseSharing {
     /// elsewhere.
     public func answered(_ alarm: AnsweredAlarm, snoozedUntil: Date? = nil) {
         guard app.isOn() else { return }
-        log(state.answer(alarm, snoozedUntil: snoozedUntil, now: clock()), .madeHere)
+        log(state.answer(alarm, snoozedUntil: snoozedUntil, source: app.kind, now: clock()), .madeHere)
         mustRunAgain = true
         store()
     }
@@ -219,7 +223,9 @@ public final class PauseSharing {
     // MARK: Contact with iCloud
 
     /// Fetches, applies, sends and confirms. Returns when all of it is done.
-    public func sync() async {
+    /// `afterPush`: iCloud said that something changed.
+    public func sync(afterPush: Bool = false) async {
+        if afterPush { hasNewPush = true }
         // `app.check` below may lead here again; the run goes on after it.
         guard !isApplying else { return }
         if let running {
@@ -229,6 +235,8 @@ public final class PauseSharing {
         let task = Task {
             repeat {
                 mustRunAgain = false
+                isAfterPush = hasNewPush
+                hasNewPush = false
                 await run()
             } while mustRunAgain
             running = nil
@@ -311,7 +319,7 @@ public final class PauseSharing {
                 switch state.receive(fetched.pause, now: clock()) {
                 case .nothing: break
                 case .apply(let pause):
-                    if pause.id != known?.id { log(pause, .received(madeAt: pause.changedAt)) }
+                    if pause.id != known?.id { log(pause, .received(madeAt: pause.changedAt, from: pause.source, afterPush: isAfterPush)) }
                     app.apply(pause)
                     store()
                     mustCheck = false
@@ -362,9 +370,9 @@ public final class PauseSharing {
         let known = Set(state.switches.byCode.values.map(\.id)), knownAnswers = Set(state.switches.answers.values.map(\.id))
         let knownChange = state.switches.calendarChange?.id
         let isNew = state.receive(switches, now: clock())
-        for new in state.switches.byCode.values where !known.contains(new.id) { log(new, .received(madeAt: new.changedAt)) }
-        for new in Set(state.switches.answers.values) where !knownAnswers.contains(new.id) { log(new, .received(madeAt: new.answeredAt)) }
-        if let new = state.switches.calendarChange, new.id != knownChange { log(new, .received(madeAt: new.changedAt)) }
+        for new in state.switches.byCode.values where !known.contains(new.id) { log(new, .received(madeAt: new.changedAt, afterPush: isAfterPush)) }
+        for new in Set(state.switches.answers.values) where !knownAnswers.contains(new.id) { log(new, .received(madeAt: new.answeredAt, from: new.source, afterPush: isAfterPush)) }
+        if let new = state.switches.calendarChange, new.id != knownChange { log(new, .received(madeAt: new.changedAt, afterPush: isAfterPush)) }
         store()
         return isNew
     }
@@ -372,12 +380,17 @@ public final class PauseSharing {
     private func followAnswers() async {
         guard state.hasNewAnswers else { return }
         let answers = state.switches.answers
-        guard let count = await app.follow(answers) else { return }
-        let new = Set(answers.values).filter { !state.hasFollowed($0) }
-        state.followed(Set(new.map(\.id)))
-        for answer in new { log(answer, .followed(alarms: count)) }
+        let responses = await app.follow(answers)
+        // One answer can be for several meetings that share an alarm.
+        let new = Dictionary(grouping: answers.filter { !state.hasFollowed($0.value) }, by: \.value)
+        guard let responses else {
+            for answer in new.keys where notFollowed.insert(answer.id).inserted { log(answer, .notFollowed) }
+            return
+        }
+        state.followed(Set(new.keys.map(\.id)))
+        for (answer, meetings) in new { log(answer, .followed(meetings.compactMap { responses[$0.key] }.max() ?? .noAlarm)) }
         store()
-        if count > 0 { await check() }
+        if responses.values.contains(.done) { await check() }
     }
 
     private func checkSwitches() async {
