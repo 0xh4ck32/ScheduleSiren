@@ -16,6 +16,9 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
 
     /// Replaced in tests, which must not leave the app.
     var openLink: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
+    /// Whether an app for this link is installed. Replaced in tests: the
+    /// simulator has neither Google Maps nor Waze.
+    var canOpenLink: @MainActor (URL) -> Bool = { UIApplication.shared.canOpenURL($0) }
     @Published var outcome: ReconciliationOutcome?
     @Published var isReconciling = false
     @Published var calendarAccessGranted = false
@@ -284,7 +287,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     func open(_ url: URL) { openLink(url) }
 
     var mapsApps: [MapsApp] {
-        MapsApp.allCases.filter { $0.installedCheck.map(UIApplication.shared.canOpenURL) ?? true }
+        MapsApp.allCases.filter { $0.installedCheck.map(canOpenLink) ?? true }
     }
 
     /// Join tapped on an alarm. The link is read from the calendar now; a
