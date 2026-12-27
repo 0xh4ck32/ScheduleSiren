@@ -1,0 +1,1 @@
+menu bar,reminder,agenda,appointment,event,alert,widget,snooze,planner,video call,join,countdown

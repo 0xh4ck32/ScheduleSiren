@@ -44,6 +44,8 @@ profiles in the Apple developer account.
 | `bundle exec fastlane check` | Builds the iPhone, Watch and Mac release versions and checks their numbers. Uploads nothing, signs nothing and needs no key |
 | `bundle exec fastlane bump` | Raises the shared build number |
 | `bundle exec fastlane screenshots` | Takes the App Store screenshots, see [SCREENSHOTS.md](SCREENSHOTS.md). Uploads nothing |
+| `bundle exec fastlane upload_screenshots` | Replaces the screenshots in the listing by the ones taken last. Submits nothing |
+| `bundle exec fastlane upload_listing_texts build:40` | Puts the texts from `fastlane/listing` into the listing and chooses that TestFlight build. Submits nothing |
 | `bundle exec fastlane beta` | Builds the iPhone app with its Watch app and the Mac app, then uploads both to TestFlight |
 | `bundle exec fastlane symbols` | Sends the symbols of the current build to Sentry again. `beta` does this itself |
 | `bundle exec fastlane ios beta` | Only the iPhone app with its Watch app |
@@ -55,4 +57,8 @@ profiles in the Apple developer account.
 
 `release` builds nothing again: it submits the build that testers had. After
 approval, the app waits until a person presses Release in App Store Connect.
-The listing text is edited and the screenshots are added in App Store Connect.
+The description, keywords, promotional text, support and marketing links and the
+reviewer notes are in `fastlane/listing`: edit them there, because
+`upload_listing_texts` overwrites them in App Store Connect. Everything else,
+such as the name, privacy policy link, App Privacy answers, age rating, price and
+review contact, is edited in App Store Connect.

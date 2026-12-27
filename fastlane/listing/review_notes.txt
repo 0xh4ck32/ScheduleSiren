@@ -1,0 +1,24 @@
+Schedule Siren reads the calendars on the device and sets an alarm for each meeting. There is no account and no sign-in. The app itself uses the network only for iCloud sharing, Apple Maps and problem reports.
+
+iPhone and iPad
+1. Go through setup and allow calendar access and alarms.
+2. In the Calendar app, add an event that starts in about 5 minutes. It must not be all-day or marked Free.
+3. Open Schedule Siren and tap Refresh on Today. The event appears with its alarm time.
+4. Lock the device. The alarm rings when the event starts, with Stop and Snooze.
+To test without an event: Settings > Try a test alarm. It rings after 2 minutes.
+
+Why the app uses AlarmKit: users ask for an alarm at the start of their own meetings. Alarms are set only after setup is finished, and all can be paused in Settings.
+
+Background refresh is used only to read the calendar again and update these alarms.
+
+iCloud
+Devices signed in to the same iCloud account share pauses, Stop and Snooze, and the on/off switch of single meetings, through the user's private CloudKit database. Remote notifications only tell the other devices to read that change. No meeting titles are shared. It can be turned off with "Share pauses with my devices" in Settings. The app works fully without iCloud.
+
+Problem reports
+Crashes, hangs and alarm problems are reported to Sentry, without calendar data. This can be turned off with "Send problem reports" in Settings.
+
+Apple Watch
+The Watch app shows the meetings and alarms of the paired iPhone, so finish setup on the iPhone first.
+
+Mac
+The app lives in the menu bar. If the menu bar is full, open the app again to see its window. For a test, choose Settings > Alerts > Try a test alert. Alerts appear only while the Mac is unlocked and in use.

@@ -1,0 +1,42 @@
+Schedule Siren sets real alarms for the meetings in your calendar. They ring like your morning alarm, even in Silent mode or a Focus, instead of arriving as one more notification.
+
+SET FROM YOUR CALENDAR
+• Uses the calendars already on your iPhone or iPad, including Google and Outlook accounts you added in Settings
+• Sets alarms for the next 7 days, and updates them when it finds that a meeting was moved or canceled
+• Rings at the start or up to 12 hours before, with up to three alarms for each meeting
+• Lets you turn off the alarm for one meeting, or give it its own time
+
+ONLY THE MEETINGS YOU CHOOSE
+• Pick which calendars ring
+• Skip meetings by keyword, such as "Lunch" or "Focus time"
+• Limit alarms to your working days and hours
+• Ring only for meetings with other people
+• All-day, canceled and declined events never ring
+
+WHEN AN ALARM RINGS
+• Stop it, or snooze it for 1 to 15 minutes
+• Show a Join button instead of Snooze for meetings with a Zoom, Google Meet, Microsoft Teams or Webex link
+• Choose from five alarm sounds, four of them in three volumes
+
+AT A GLANCE
+• Today and Upcoming show your meetings and when each alarm rings
+• Open a meeting to see its place, people and notes
+• Widgets for the Home Screen and Lock Screen
+• Siri and Shortcuts actions for your next meeting, and to pause or resume alarms
+• Pause all alarms for an hour, for the rest of the day or until you resume
+
+ON ALL YOUR DEVICES
+• Pause, stop or snooze on your iPhone, iPad or Mac, and the others follow through your own iCloud account
+• See today's meetings and their alarms on your Apple Watch, and turn them off, pause them or change settings there
+• Add your next meeting to your watch face or Smart Stack
+The Apple Watch app works together with your iPhone. The Mac app has its own alerts.
+
+PRIVATE
+• No account, no ads and no tracking
+• Reads your calendar and never changes it
+• Your meetings are never sent to us. Problem reports leave them out, and you can turn reports off
+• What your devices share through iCloud contains no meeting titles
+• Hide meeting titles in alarms and widgets if you like
+
+GOOD TO KNOW
+Schedule Siren needs access to your calendar and permission to set alarms. iOS decides when apps may check for changes in the background, so open Schedule Siren after a last-minute change. If you swipe the app away in the App Switcher, background checks stop until you open it again. Alarms that are already set stay set.
