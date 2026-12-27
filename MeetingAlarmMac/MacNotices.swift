@@ -45,7 +45,7 @@ struct MacNotices: View {
     @ViewBuilder private var reportQuestion: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(ProblemReportText.title).font(.headline)
-            Text("\(ProblemReportText.purpose) \(problemReportsNote)").fixedSize(horizontal: false, vertical: true)
+            Text(ProblemReportText.summary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Link("Privacy policy", destination: privacyPolicyURL)
                 Spacer()

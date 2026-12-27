@@ -518,7 +518,7 @@ final class ScreenTests {
         defer { screen.close() }
         for button in ["Get started", "Not now", "Not now", "Continue"] { await screen.tap(button) }
         #expect(await screen.shows("Send problem reports?"))
-        #expect(await screen.shows("never includes your meetings"))
+        #expect(await screen.shows("meetings and calendars are never included"))
         #expect(await screen.shows("Privacy policy"))
         #expect(app.settings.problemReportChoice == nil)
         try await screen.save("setup-reports")

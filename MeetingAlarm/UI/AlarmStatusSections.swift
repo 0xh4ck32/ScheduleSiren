@@ -155,7 +155,7 @@ struct ProblemReportOffer: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ProblemReportText.title).font(.headline)
-                    Text("\(ProblemReportText.purpose) \(problemReportsNote)")
+                    Text(ProblemReportText.summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                 }
