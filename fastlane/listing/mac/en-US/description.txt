@@ -1,0 +1,36 @@
+Schedule Siren keeps your next meeting in the menu bar. When a meeting is due while you're using your Mac, an alert with sound covers the screen, even over full-screen apps.
+
+HARD TO OVERLOOK
+• A full-screen alert on all displays, or only the one you're using
+• Join, snooze or stop it with one click
+• Alerts at the start or up to 12 hours before, with up to three alerts for each meeting
+• Four alert sounds in three volumes
+
+YOUR DAY IN THE MENU BAR
+• The next meeting with a countdown, the countdown only, or just an icon
+• Today's meetings, with alerts you can turn on or off one by one
+• A window with today's and upcoming meetings, their places, people and notes
+• Desktop widgets
+• Pause alerts for an hour, for the rest of the day or until you resume
+
+JOIN FASTER
+• Opens Zoom, Google Meet, Microsoft Teams and Webex links found in your events
+• Set a keyboard shortcut that joins the nearest meeting from any app
+• Shortcuts actions for your next meeting, joining it, and pausing or resuming alerts
+
+ONLY THE MEETINGS YOU CHOOSE
+• Pick calendars, skip meetings by keyword, and set the days and hours for alerts
+• All-day, canceled and declined events never alert
+
+TOGETHER WITH YOUR IPHONE AND IPAD
+• Pause, stop or snooze on one device, and the others follow through your own iCloud account
+
+PRIVATE
+• No account, no ads and no tracking
+• Reads the calendars on your Mac and never changes them
+• Your meetings are never sent to us. Problem reports leave them out, and you can turn reports off
+• What your devices share through iCloud contains no meeting titles
+• Hide meeting titles in alerts and widgets, for example when you share your screen
+
+GOOD TO KNOW
+Schedule Siren alerts you only while it is open and you are using your Mac. It stays silent when the Mac is asleep or locked, or after five minutes without input. For alarms when you're away from your desk, use Schedule Siren on your iPhone as well.

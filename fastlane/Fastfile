@@ -164,7 +164,7 @@ def submit(platform, number)
     app_version: version,
     build_number: number.to_s,
     skip_binary_upload: true,
-    # The listing is edited in App Store Connect.
+    # The listing is uploaded before, see docs/RELEASING.md.
     skip_metadata: true,
     skip_screenshots: true,
     submit_for_review: true,

@@ -190,3 +190,41 @@ lane :upload_screenshots do
     )
   end
 end
+
+# The texts of the listing, from fastlane/listing. Not in fastlane/metadata:
+# fastlane always checks that folder and refuses one folder per platform.
+# Fields without a file, such as the name, the privacy policy link and the
+# review contact, stay as they are in App Store Connect.
+def upload_listing(folder, platform, number)
+  listing = File.join(ROOT, "fastlane", "listing")
+  store_platform = platform == "osx" ? "MAC_OS" : "IOS"
+  app = Spaceship::ConnectAPI::App.find(APP_ID)
+  # Apple takes changed notes only when there is a review contact.
+  review = app.get_edit_app_store_version(platform: store_platform, includes: "appStoreReviewDetail").app_store_review_detail
+  notes = { notes: File.read(File.join(listing, "review_notes.txt")) }
+  if review && review.contact_first_name.to_s.empty?
+    UI.important("#{folder}: reviewer notes not updated, add the review contact in App Store Connect first")
+    notes = nil
+  end
+  upload_to_app_store(
+    app_identifier: APP_ID, platform: platform, app_version: version,
+    metadata_path: File.join(listing, folder),
+    # There is no sign-in, so this also turns off "Sign-in required".
+    app_review_information: notes,
+    # Once approved, it waits for a person to press Release.
+    automatic_release: false,
+    skip_binary_upload: true, skip_screenshots: true, submit_for_review: false,
+    run_precheck_before_submit: false, force: true
+  )
+  return if number.empty?
+  build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: number, platform: store_platform).first
+  UI.user_error!("#{folder}: Apple has no build #{number}") unless build
+  app.get_edit_app_store_version(platform: store_platform).select_build(build_id: build.id)
+  UI.success("#{folder}: build #{number} is chosen for version #{version}")
+end
+
+desc "Put the texts in fastlane/listing into the App Store listing, and choose a build, for example build:40; submits nothing"
+lane :upload_listing_texts do |options|
+  connect
+  { "ios" => "ios", "mac" => "osx" }.each { |folder, platform| upload_listing(folder, platform, options[:build].to_s) }
+end
