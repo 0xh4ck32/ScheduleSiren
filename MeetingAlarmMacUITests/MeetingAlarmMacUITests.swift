@@ -260,7 +260,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         waitUntil("Alerts are on") { !self.shows("Alerts are off on this Mac.") }
     }
 
-    func testAlertSettingsAndTheTestAlert() {
+    func testAlertSettings() {
         launch()
         openSettings("Alerts")
         pick("5 minutes before", from: "Alert time")
@@ -276,10 +276,6 @@ final class MeetingAlarmMacUITests: XCTestCase {
         pick("The display I'm using", from: "Cover")
         toggle("Use each event's own alert times")
         toggle("Show meeting titles in alerts and widgets")
-        reveal(button("Try a test alert")).click()
-        waitFor(button("Snooze 10 minutes"), 15)
-        XCTAssertTrue(shows("Test alert"))
-        answer("Stop")
     }
 
     func testMeetingSettings() {

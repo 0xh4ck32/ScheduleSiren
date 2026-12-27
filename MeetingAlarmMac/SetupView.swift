@@ -178,8 +178,6 @@ struct SetupView: View {
                         .foregroundStyle(Theme.warning)
                 }
                 point("bell.badge", "Notifications", "macOS asks next if it may also show notifications, in case something covers an alert or an alert can't be set.")
-                point("play.circle", "See it once", "A test alert covers your screen after 3 seconds.")
-                Button("Try a test alert", action: coordinator.sendTestAlert)
             }
         } actions: {
             primary("Turn on alerts") {

@@ -194,8 +194,8 @@ public struct ReconciliationPlanner: Sendable {
     ) -> ReconciliationPlan {
         let desiredIDs = Set(desired.map(\.identity.uuidString))
         let ownedIDs = Set(owned.map(\.alarmID))
-        // Groups beyond the slots we can use; another feature's alarms (the
-        // test alarm) and active ones occupy slots too.
+        // Groups beyond the slots we can use; alarms without a record and
+        // active ones occupy slots too.
         var fitting = desired
         var overflow: [PlannedAlarmGroup] = []
         if let capacityLimit {

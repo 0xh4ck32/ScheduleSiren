@@ -1,8 +1,7 @@
 Testing on the Mac
 1. Go through setup and allow calendar access. The app lives in the menu bar. If the menu bar is full, open the app again to see its window.
-2. For a quick test, choose Settings > Alerts > Try a test alert. A full-screen alert with sound appears after about 3 seconds.
-3. To test with an event, add one in the Calendar app that starts in about 5 minutes. It must not be all-day or marked Free. The menu bar shows it with a countdown.
-4. Keep using the Mac until the event starts. The alert appears with Snooze and Stop. It also has a Join button if the event contains a Zoom, Google Meet, Microsoft Teams or Webex link.
+2. In the Calendar app, add an event that starts in about 5 minutes. It must not be all-day or marked Free. The menu bar shows it with a countdown.
+3. Keep using the Mac until the event starts. The alert appears with Snooze and Stop. It also has a Join button if the event contains a Zoom, Google Meet, Microsoft Teams or Webex link.
 
 Alerts appear only while the Mac is unlocked and in use. After five minutes without keyboard or mouse input, the Mac stays silent on purpose.
 

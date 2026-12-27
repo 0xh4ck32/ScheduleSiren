@@ -19,7 +19,6 @@ private final class SentReports: @unchecked Sendable {
 }
 
 private struct Rig {
-    static let testAlarm = UUID()
     let clock = Clock()
     let calendar = FakeCalendar()
     let alarms = FakeAlarms()
@@ -34,7 +33,7 @@ private struct Rig {
         coordinator = ReconciliationCoordinator(
             calendar: calendar, alarms: alarms, permissions: FakePermissions(), ownership: ownership,
             overrides: overrides, snapshots: snapshots, refresh: FakeRefreshScheduler(),
-            otherAlarmIDs: { [Self.testAlarm.uuidString] }, clock: { [clock] in clock.now },
+            clock: { [clock] in clock.now },
             report: { [reports] in reports.add($0) })
     }
 
@@ -75,15 +74,14 @@ private func meeting(_ id: String = "a", at date: Date = start) -> MeetingOccurr
     #expect(rig.held.isEmpty)
 }
 
-@Test func testRingingAndSnoozedAlarmsAreNeverLeftovers() async {
+@Test func ringingAndSnoozedAlarmsAreNeverLeftovers() async {
     let rig = Rig([])
     let snoozed = UUID()
-    rig.alarms.seedRegistered(id: Rig.testAlarm, date: start)
     rig.alarms.seedRegistered(id: snoozed, date: start)
     rig.alarms.activeIDs = [snoozed.uuidString]
     for paused in [false, true] {
         _ = await rig.run(paused: paused)
-        #expect(rig.held == [Rig.testAlarm.uuidString, snoozed.uuidString])
+        #expect(rig.held == [snoozed.uuidString])
     }
 }
 
