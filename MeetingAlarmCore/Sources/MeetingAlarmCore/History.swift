@@ -42,10 +42,13 @@ public struct SharedChange: Equatable, Sendable {
     let what: String
     let step: Step
     private var isSnooze = false
+    /// `what` without a time or a count.
+    private let kind: String
 
     init(_ pause: SharedPause, _ step: Step) {
         id = String(pause.id.uuidString.prefix(8))
         what = pause.isPaused ? "pause" : "resume"
+        kind = what
         self.step = step
     }
 
@@ -53,27 +56,38 @@ public struct SharedChange: Equatable, Sendable {
         id = String(answer.id.uuidString.prefix(8))
         what = answer.snoozedUntil.map { "alarm snoozed until \(History.time($0))" } ?? "alarm stopped"
         isSnooze = answer.snoozedUntil != nil
+        kind = answer.snoozedUntil == nil ? "alarm stopped" : "alarm snoozed"
         self.step = step
     }
 
     init(_ change: CalendarChange, _ step: Step) {
         id = String(change.id.uuidString.prefix(8))
         what = "calendar, \(change.new.count) new, \(change.gone.count) gone"
+        kind = "calendar"
         self.step = step
     }
 
     init(_ meeting: MeetingSwitch, _ step: Step) {
         id = String(meeting.id.uuidString.prefix(8))
         what = "one meeting \(meeting.isOn ? "on" : "off")"
+        kind = what
         self.step = step
     }
 
     var text: String {
-        let happened = switch step {
+        "sharing \(id) (\(what)): \(happened(withTimes: true))"
+    }
+
+    /// For a problem report: without the times, which follow the meetings, and
+    /// without the ID, which is the same in the reports of all the person's devices.
+    var reportText: String { "sharing (\(kind)): \(happened(withTimes: false))" }
+
+    private func happened(withTimes: Bool) -> String {
+        switch step {
         case .madeHere: "made here"
         case .sent: "saved in iCloud"
         case .received(let date, let source, let afterPush):
-            "received from \(source?.name ?? "another device"), made at \(History.time(date)), \(afterPush ? "after a push" : "asked by itself")"
+            "received from \(source?.name ?? "another device")\(withTimes ? ", made at \(History.time(date))" : ""), \(afterPush ? "after a push" : "asked by itself")"
         case .applied(let alarms): "applied, \(alarms) alarms set"
         case .followed(.noAlarm): "no alarm for this meeting here"
         case .followed(.notRinging): "its alarm isn't ringing here"
@@ -84,7 +98,6 @@ public struct SharedChange: Equatable, Sendable {
         case .noMeeting: "no such meeting here yet"
         case .looked(let found): found ? "in this calendar too" : "not in this calendar yet"
         }
-        return "sharing \(id) (\(what)): \(happened)"
     }
 }
 
@@ -121,6 +134,11 @@ public enum HistoryEvent: Equatable, Sendable {
         }
     }
 
+    /// What a problem report may say about it (`ReportStep`).
+    var reportText: String {
+        if case .shared(let change) = self { change.reportText } else { text }
+    }
+
     static let swipe = "swiped away"
 
     /// iOS reports a swipe that ended the last run a moment after this launch,
@@ -134,7 +152,7 @@ public enum HistoryEvent: Equatable, Sendable {
 
 /// A short text file of checks, launches, swipes and shared changes, so that a
 /// late check or a change that didn't arrive can be explained afterwards. The file stays on the device and holds no calendar
-/// content (PR-05); a problem report carries the latest events (`FieldReports`). docs/TESTING.md says how to read it from a phone.
+/// content (PR-05); a problem report carries the latest events without their times and IDs (`FieldReports`). docs/TESTING.md says how to read it from a phone.
 public final class History: @unchecked Sendable {
     public static let fileName = "history.txt"
 
@@ -148,7 +166,7 @@ public final class History: @unchecked Sendable {
     }
 
     public func add(_ event: HistoryEvent, at date: Date = Date()) {
-        FieldReports.addStep(event.text)
+        FieldReports.addStep(event.reportText)
         // Notice: the system keeps it, so a live or collected log has it too.
         AlarmLog.app.notice("history: \(event.text, privacy: .public)")
         lock.lock()

@@ -56,6 +56,37 @@ public enum FieldReports {
 
     public static func send(_ report: ProblemReport) { receiver.withLock { $0 }?.problem(report) }
 
-    /// Sent only together with a later problem or crash. No calendar content.
-    static func addStep(_ text: String) { receiver.withLock { $0 }?.step(text) }
+    /// Sent only together with a later problem or crash. Text that isn't one
+    /// of ours is left out (`ReportStep`).
+    static func addStep(_ text: String) {
+        guard ReportStep.isKnown(text) else { return }
+        receiver.withLock { $0 }?.step(text)
+    }
+}
+
+/// The only texts about earlier steps that a problem report may hold: fixed
+/// words with whole numbers. Anything else could quote a meeting (PR-09).
+public enum ReportStep {
+    private static let patterns = [
+        #"launched, build [0-9?]{1,9}(, background refresh (on|off|restricted|unknown))?"#,
+        "left the screen", "background check cut short by iOS", "swiped away( before this launch)?",
+        "check \\((\(triggers))\\)( failed)?(, [0-9]{1,5} alarms set)?",
+        "check: verified=[0-9]{1,5} gaps=[0-9]{1,5} failures=[0-9]{1,5} health=(healthy|paused|stale|needsAttention) elapsedMs=-?[0-9]{1,9}",
+        "(a meeting|pause) changed in iCloud(, app not on screen)?",
+        "sharing: (contact with iCloud again|no contact with iCloud \\((noAccount|deletedByPerson|conflict|unavailable)\\))",
+        "sharing \\((pause|resume|alarm stopped|alarm snoozed|calendar|one meeting on|one meeting off)\\): (\(outcomes))",
+    ].map { "^(?:\($0))$" }
+
+    private static let triggers = "by iOS in the background|app opened|widget|shortcut|watch|change from another device|calendar changed|in the app"
+    private static let outcomes = [
+        "made here", "saved in iCloud", "received from (iPhone|iPad|Apple Watch|Mac|another device), (after a push|asked by itself)",
+        "applied, [0-9]{1,5} alarms set", "no alarm for this meeting here", "its alarm isn't ringing here",
+        "rings on, for another meeting or another time", "snoozed here", "silenced here", "failed, rings on",
+        "couldn't be applied, tries again", "no such meeting here yet", "in this calendar too", "not in this calendar yet",
+    ].joined(separator: "|")
+
+    public static func isKnown(_ text: String) -> Bool {
+        // `$` alone would allow a line break at the end.
+        !text.contains(where: \.isNewline) && patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
 }

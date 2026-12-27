@@ -50,7 +50,7 @@ You need iOS 26, iPadOS 26, watchOS 26 or macOS 26, or later.
 
 ## Privacy
 
-Your calendar is read on your own devices and is never sent to me or anyone else. What your devices share through iCloud contains no meeting titles. If something goes wrong, the app can send a problem report, without your meetings, and you can turn that off.
+Your calendar is read on your own devices and is never sent to me or anyone else. What your devices share through iCloud contains no meeting titles. If something goes wrong, the app can send a problem report without your meetings, but only if you agree, and you can change your mind.
 
 Read the full [privacy policy](https://softwaredevelopment.io/schedule-siren/privacy/).
 

@@ -21,6 +21,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Whether an app for this link is installed. Replaced in tests: the
     /// simulator has neither Google Maps nor Waze.
     var canOpenLink: @MainActor (URL) -> Bool = { UIApplication.shared.canOpenURL($0) }
+    var alarmPermission: @MainActor () -> AlarmManager.AuthorizationState = { AlarmService.authorizationState }
     @Published var outcome: ReconciliationOutcome?
     @Published var isReconciling = false
     @Published var calendarAccessGranted = false
@@ -45,6 +46,8 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Delivery/observer issues (BG submit failures, observer errors) —
     /// bounded and sanitized (PR-05); shown alongside reconcile failures.
     @Published var deliveryIssues: [String] = []
+    /// Why the test alarm wasn't set, shown beside its button.
+    @Published var testAlarmIssue: String?
 
     /// Alarms ringing right now, shown by the app itself while it is open.
     @Published var ringing: [RingingAlarm] = []
@@ -173,6 +176,11 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         status == .denied || status == .restricted || (status == .writeOnly && wasAsked)
     }
 
+    func grantCalendarAccess() async {
+        let granted = await CalendarService.requestFullAccess()
+        askedForCalendar = true
+        refreshAuthorizationStates()
+        AlarmLog.app.info("calendar access request: granted=\(granted, privacy: .public) status=\(String(describing: CalendarService.authorizationStatus), privacy: .public)")
     }
 
     func grantAlarmAccess() async {
@@ -409,6 +417,14 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     // Production lifecycle treatment is a Phase 4 decision.
 
     func scheduleTestAlarm() async {
+        testAlarmIssue = nil
+        // Someone can get here without having been asked. AlarmKit's refusal
+        // says nothing useful, and a missing permission is no problem to report.
+        if alarmPermission() == .notDetermined, UIApplication.shared.applicationState == .active { await grantAlarmAccess() }
+        guard alarmPermission() == .authorized else {
+            testAlarmIssue = "Schedule Siren isn't allowed to set alarms yet. Allow alarms for it in the Settings app, then try again."
+            return
+        }
         let fireDate = Date().addingTimeInterval(120)
         AlarmLog.app.info("test alarm: arming for \(fireDate.ISO8601Format(), privacy: .public)")
         do {
@@ -524,16 +540,22 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
 
     /// While the app runs, it doesn't wait for a tap on Refresh.
     func startCalendarObserver() {
-        CalendarService.observeChanges { [weak self] in
-            self?.calendarTask?.cancel()
-            self?.calendarTask = Task {
-                // A sync reports many changes in a row.
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, let self else { return }
-                self.refreshAuthorizationStates()
-                guard self.calendarAccessGranted, self.alarmAuthorized else { return }
-                await self.reconcile(.calendar)
-            }
+        CalendarService.observeChanges { [weak self] in self?.calendarChanged() }
+        // Events without a time zone and alarm hours move with the clock.
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.calendarChanged() }
+        }
+    }
+
+    private func calendarChanged() {
+        calendarTask?.cancel()
+        calendarTask = Task { [weak self] in
+            // A sync reports many changes in a row.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            self.refreshAuthorizationStates()
+            guard self.canCheck else { return }
+            await self.reconcile(.calendar)
         }
     }
 
@@ -645,6 +667,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         }
         // Most tests start past the first-run flow.
         SettingsStore().onboardingCompleted = !CommandLine.arguments.contains("-MAShowOnboarding")
+        if SettingsStore().onboardingCompleted { SettingsStore().sendsProblemReports = false }
         if let group = UserDefaults(suiteName: MeetingAlarmShared.appGroupID) {
             for key in ["poc.ownershipRecords.v1", "overrides.v1", "dismissals.v1", "snoozes.v1"] {
                 group.removeObject(forKey: key)

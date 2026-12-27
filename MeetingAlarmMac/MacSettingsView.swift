@@ -60,8 +60,7 @@ struct GeneralSettings: View {
                     get: { coordinator.settings.sendsProblemReports },
                     set: {
                         coordinator.objectWillChange.send()
-                        coordinator.settings.sendsProblemReports = $0
-                        ProblemReporter.update(isOn: $0)
+                        ProblemReporter.choose($0, in: coordinator.settings)
                     }))
                 Link("Privacy policy", destination: privacyPolicyURL)
             } footer: {

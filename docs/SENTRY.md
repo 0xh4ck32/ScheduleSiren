@@ -3,7 +3,9 @@
 The iPhone, iPad and Mac apps send crashes, hangs and alarm problems to the
 Sentry project
 [schedule-siren](https://softwaredevelopmentio.sentry.io/projects/schedule-siren/).
-The code is `Reporting/ProblemReporter.swift`.
+Nothing is sent, and Sentry isn't started, until the person agrees. The code is
+`Reporting/ProblemReporter.swift`, and `Reporting/ReportSanitizer.swift` decides
+what a report may hold.
 
 ## What is sent
 
@@ -12,21 +14,42 @@ The code is `Reporting/ProblemReporter.swift`.
   known phrases of Swift, such as "Index out of range", stay.
 - **Alarm problems**: the fixed list `AlarmProblem`, with a count and the kind
   and number of the system error. Each one is sent once per run of the app.
-- With each of these: the latest steps (`history.txt` events and the counts of
-  each check), app version, where this copy came from, device model, free memory, system version, language,
-  region and time zone, and a random number for the installation.
+- With each of these: the latest steps (`history.txt` events without clock times
+  and IDs, and the counts of each check), app version, where this copy came
+  from, device model, free memory and system version.
+
+The sanitizer is a list of what may stay, so anything Sentry adds in a later
+version is removed until someone allows it. It also removes what builds up to
+41 still sent: the number of the installation, language, region, time zone,
+names of views, battery and connection. Without that number, Sentry can't count
+how many devices have a problem.
 
 Sentry is set to store no IP address and no place derived from it (Project
 settings, Security & Privacy: "Prevent Storing of IP Addresses", and the rule
-that removes `$user.geo.**`). Keep both on.
+that removes `$user.geo.**`). Keep both on. It keeps reports for 30 days, the
+limit of its free plan (docs.sentry.io, checked December 26, 2026). To delete one
+sooner, open its issue and choose Delete. A bigger plan keeps them longer and
+changes the privacy policy.
 
 Never sent: meetings, calendar names, links, settings, screenshots, taps, or how
 often someone uses the app. When adding a problem, keep to fixed words and
 numbers. Changing what is sent also changes the privacy policy and the App
 Privacy answers in App Store Connect.
 
-The switch is "Send problem reports" in Settings, on unless turned off, and
-separate on each device.
+## Asking first
+
+Setup asks "Send problem reports?" with two equal buttons. People who set the
+app up with an older build see the question on Today, or in the Mac's menu. The
+switch "Send problem reports" in Settings changes the answer. Each device has
+its own, and no answer means no. App Review Guideline 5.1.1(ii) asks for consent
+also when the data is anonymous.
+
+Someone who had turned reports off stays off. Someone who had never touched the
+switch, which was on in builds up to 41, is asked.
+
+Turning reports off removes the waiting ones before Sentry closes, because
+closing sends them. A later yes covers only what happens after it. Sentry's
+files are in `Caches/ProblemReports`, so that one removal gets all of them.
 
 ## What Sentry can't see
 
@@ -70,7 +93,9 @@ sentry debug-file upload softwaredevelopmentio/schedule-siren build/device/Build
 
 ## Trying it
 
-Debug builds, and so all tests, send nothing. To send a test report from a
+Debug builds, and so all tests, send nothing. `ProblemReporterTests` puts a
+stand-in in place of the network, fills every field of an event with made-up
+meeting details and reads what would have been sent. To send a test report from a
 Debug build, start it with `-MAReportTest problem`, or `-MAReportTest crash`
 followed by another start without a crash. A debugger must not be attached.
 These reports have the environment `development`.

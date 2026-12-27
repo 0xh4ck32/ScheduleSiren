@@ -137,6 +137,7 @@ enum MacEnvironment {
         guard isDemo, CommandLine.arguments.contains("-MAReset") else { return }
         UserDefaults.alarmRecords.removePersistentDomain(forName: UserDefaults.demoSuite)
         SettingsStore(defaults: .alarmRecords).onboardingCompleted = !showsSetup
+        if !showsSetup { SettingsStore(defaults: .alarmRecords).sendsProblemReports = false }
     }
 
     /// Never the user's own calendars in a demo.

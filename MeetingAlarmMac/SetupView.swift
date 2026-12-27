@@ -7,7 +7,7 @@ struct SetupView: View {
     @ObservedObject var coordinator: MacCoordinator
     @Environment(\.dismissWindow) private var dismissWindow
 
-    enum Step { case welcome, calendar, calendars, alerts, preview, finish }
+    enum Step { case welcome, calendar, calendars, alerts, preview, reports, finish }
 
     @State var step = Step.welcome
     @State private var wasAsked = false
@@ -29,6 +29,7 @@ struct SetupView: View {
             case .calendars: calendars
             case .alerts: alerts
             case .preview: planPreview
+            case .reports: reports
             case .finish: finish
             }
         }
@@ -128,7 +129,7 @@ struct SetupView: View {
             primary("Continue") {
                 preview.stop()
                 coordinator.settings.leadMinutes = lead ?? 0
-                guard coordinator.calendarAccess else { step = .finish; return }
+                guard coordinator.calendarAccess else { askOrFinish(); return }
                 Task {
                     do { plan = try await coordinator.previewPlan() } catch { planFailed = true }
                     step = .preview
@@ -142,9 +143,32 @@ struct SetupView: View {
             Form { PlanPreview(plan: plan, hasFailed: planFailed, willRing: true) }.modifier(SetupForm())
         } actions: {
             Button("Change the alert time") { step = .alerts }
-            primary("Continue") { step = .finish }
+            primary("Continue", askOrFinish)
         }
     }
+
+    /// PR-09: nothing is sent before a yes, and both answers look the same.
+    private var reports: some View {
+        page(ProblemReportText.title) {
+            card {
+                point("wrench.and.screwdriver", "What it's for", ProblemReportText.purpose)
+                point("doc.text", "What is sent", ProblemReportText.sent)
+                point("lock.fill", "What stays private", ProblemReportText.neverSent)
+                point("hand.raised", "Your choice", ProblemReportText.choice)
+                Link("Privacy policy", destination: privacyPolicyURL)
+            }
+        } actions: {
+            Button(ProblemReportText.decline) { answer(false) }
+            Button(ProblemReportText.agree) { answer(true) }
+        }
+    }
+
+    private func answer(_ agrees: Bool) {
+        ProblemReporter.choose(agrees, in: coordinator.settings)
+        step = .finish
+    }
+
+    private func askOrFinish() { step = coordinator.settings.problemReportChoice == nil ? .reports : .finish }
 
     private var finish: some View {
         page(coordinator.calendarAccess ? "You're all set" : "Setup isn't finished") {

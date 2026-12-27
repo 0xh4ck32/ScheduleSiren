@@ -344,9 +344,10 @@ says where the person answered; a Stop on the Watch counts as its iPhone, and
 | `failed, rings on` | The system refused; the problem report has the error. |
 | `couldn't be applied, tries again` | The alarms couldn't be read. Written once per answer. |
 
-The latest lines are also part of a problem report (Sentry). They may hold
-times, counts, the kind of device and the random ID of a change, never a
-title, a person, a device's name or an ID that stays the same.
+The latest lines are also part of a problem report (Sentry), without the times
+and IDs. The file may hold times, counts, the kind of device and the random ID
+of a change, never a title, a person, a device's name or an ID that stays the
+same. A new kind of line must be added to `ReportStep`, or reports leave it out.
 
 - No `saved in iCloud`: the first device had no contact with iCloud, and says so.
 - `received` without the push line before it: the push was lost or late, and

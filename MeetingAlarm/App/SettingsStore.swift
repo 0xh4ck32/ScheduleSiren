@@ -16,16 +16,26 @@ final class SettingsStore {
         "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID", "volume",
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
-        "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports",
+        "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports", "problemReportsSince",
         "sharesPauses", "pauseSharing", "ringsOnThisDevice",
     ].map { "settings.\($0).v1" }
 
-    /// Crashes and alarm problems go to the developer (PR-09). Each device
-    /// has its own switch.
+    /// The answer to "Send problem reports?" (PR-09), separate on each device.
+    /// nil = not answered yet, so nothing is collected or sent. Builds up to 41
+    /// sent reports without asking; only a choice made there counts here.
+    var problemReportChoice: Bool? { defaults.object(forKey: "settings.sendsProblemReports.v1") as? Bool }
+
     var sendsProblemReports: Bool {
-        get { defaults.object(forKey: "settings.sendsProblemReports.v1") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "settings.sendsProblemReports.v1") }
+        get { problemReportChoice ?? false }
+        set {
+            defaults.set(newValue, forKey: "settings.sendsProblemReports.v1")
+            defaults.set(newValue ? Date() : nil, forKey: "settings.problemReportsSince.v1")
+        }
     }
+
+    /// Nothing from before the person agreed is sent. nil = agreed in a build
+    /// that didn't note when.
+    var problemReportsSince: Date? { defaults.object(forKey: "settings.problemReportsSince.v1") as? Date }
 
     /// Off leaves the ringing to the person's other devices. The Mac has a
     /// switch of its own (`alertsOnMac`).

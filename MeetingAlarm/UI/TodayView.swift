@@ -55,6 +55,7 @@ struct TodayView: View {
             nextMeetingSection(agenda)
             remainingTodaySection(agenda)
             WarningOffer(coordinator: coordinator)
+            ProblemReportOffer(coordinator: coordinator)
         }
     }
 
@@ -79,6 +80,7 @@ struct TodayView: View {
             List {
                 remainingTodaySection(agenda)
                 WarningOffer(coordinator: coordinator)
+                ProblemReportOffer(coordinator: coordinator)
             }
             .listStyle(.insetGrouped)
             .padding(.leading, 16)

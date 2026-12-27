@@ -23,6 +23,7 @@ final class Rig {
         let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
         let settings = SettingsStore(defaults: defaults)
         settings.onboardingCompleted = true
+        settings.sendsProblemReports = false
         configure(settings)
         let start = Date() + delay
         let link = MeetingLinkDetector.link(eventURL: "https://zoom.us/j/5550100123", location: nil, notes: nil)
@@ -133,7 +134,6 @@ final class Rig {
             #expect(opened == 1 && !rig.app.calendarAccess)
         }
     }
-}
 
     /// The alert still comes, but the widgets stop showing meetings.
     @Test func takingBackCalendarAccessClearsTheWidgetsAndKeepsTheAlert() async throws {
@@ -163,3 +163,4 @@ final class Rig {
         await rig.app.check()
         #expect(rig.app.settings.skippedAlerts.map(\.code) == ["Recent"] && rig.app.settings.skippedAlerts.first?.title == nil)
     }
+}

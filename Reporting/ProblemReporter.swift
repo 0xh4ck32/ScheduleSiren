@@ -4,7 +4,8 @@ import Sentry
 
 /// Sends crashes, hangs and alarm problems to Sentry (PR-09, docs/SENTRY.md).
 /// Nothing from the calendar may leave the device, so everything Sentry would
-/// collect by watching the app is off, and texts of unknown origin are removed.
+/// collect by watching the app is off, nothing starts before the person agrees, and
+/// `ReportSanitizer` keeps only what it knows.
 @MainActor
 enum ProblemReporter {
     /// Not a secret: it only allows sending.
@@ -21,28 +22,63 @@ enum ProblemReporter {
         #endif
     }
 
+    #if DEBUG
+    /// Takes the place of the network and of the folder in a test.
+    static var standIn: (session: URLSession, folder: URL)?
+    #endif
+
     private static var isAllowed: Bool {
         #if DEBUG
-        testReport != nil
+        testReport != nil || standIn != nil
         #else
         true
         #endif
     }
 
+    /// Everything Sentry keeps on this device, apart from other files, so that
+    /// all of it can be removed.
+    private static var folder: URL {
+        #if DEBUG
+        if let standIn { return standIn.folder }
+        #endif
+        return .cachesDirectory.appending(path: "ProblemReports")
+    }
+
+    /// At launch. Without a yes, Sentry isn't even started.
     static func start(settings: SettingsStore = SettingsStore()) {
-        update(isOn: settings.sendsProblemReports)
+        removeFilesOfOlderBuilds()
+        update(isOn: settings.sendsProblemReports, since: settings.problemReportsSince)
         sendTestReport()
     }
 
-    /// Also called when the user changes the setting.
-    static func update(isOn: Bool) {
-        guard isAllowed, isOn != SentrySDK.isEnabled else { return }
+    /// The person's answer, in setup or in Settings.
+    static func choose(_ isOn: Bool, in settings: SettingsStore) {
+        settings.sendsProblemReports = isOn
+        // What an earlier yes left behind doesn't belong to this one.
+        if isOn, isAllowed, !SentrySDK.isEnabled { removeFiles() }
+        update(isOn: isOn, since: settings.problemReportsSince)
+    }
+
+    static func update(isOn: Bool, since: Date? = nil) {
+        guard isAllowed else { return }
         guard isOn else {
             FieldReports.connect(nil)
-            SentrySDK.close()
+            // First, because closing sends what is still waiting.
+            removeFiles()
+            if SentrySDK.isEnabled { SentrySDK.close() }
+            // Again, for what was written meanwhile.
+            removeFiles()
             return
         }
-        SentrySDK.start(configureOptions: configure)
+        guard !SentrySDK.isEnabled else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        SentrySDK.start { options in
+            configure(options, since: since)
+            options.cacheDirectoryPath = folder.path(percentEncoded: false)
+            #if DEBUG
+            if let standIn { options.urlSession = standIn.session }
+            #endif
+        }
         let alreadySent = AlreadySent()
         FieldReports.connect(.init(
             problem: { report in
@@ -57,7 +93,23 @@ enum ProblemReporter {
             }))
     }
 
-    nonisolated static func configure(_ options: Options) {
+    private static func removeFiles() { try? FileManager.default.removeItem(at: folder) }
+
+    /// Builds up to 41 kept Sentry's files, with waiting reports and a lasting
+    /// number for the installation, directly in the caches folder.
+    private static func removeFilesOfOlderBuilds() {
+        #if !DEBUG
+        #if os(macOS)
+        // Without the sandbox, that folder is shared with other apps.
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return }
+        #endif
+        for name in ["io.sentry", "SentryCrash", "INSTALLATION"] {
+            try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: name))
+        }
+        #endif
+    }
+
+    nonisolated static func configure(_ options: Options, since: Date? = nil) {
         options.dsn = address
         label(options, source: .current)
         #if DEBUG
@@ -79,7 +131,20 @@ enum ProblemReporter {
         // after background checks; Sentry has deprecated it for that.
         options.enableMetricKit = true
         options.enableAppHangTracking = false
-        options.beforeSend = removingUnknownTexts
+        // Neither counts of what was left out nor measurements.
+        options.sendClientReports = false
+        options.enableMetrics = false
+        #if os(iOS)
+        options.attachScreenshot = false
+        options.attachViewHierarchy = false
+        #endif
+        // No file may come along, whoever adds it.
+        options.maxAttachmentSize = 0
+        options.beforeSend = { ReportSanitizer.clean($0, since: since) }
+        // Also keeps other texts out of the files on the device.
+        options.beforeBreadcrumb = { step in
+            step.category == "app" && step.message.map(ReportStep.isKnown) == true ? step : nil
+        }
     }
 
     nonisolated static func label(_ options: Options, source: InstallSource) {
@@ -98,27 +163,6 @@ enum ProblemReporter {
         tags["error_code"] = report.errorCode.map(String.init)
         event.tags = tags
         if let count = report.count { event.extra = ["count": count] }
-        return event
-    }
-
-    /// Swift's own words for common mistakes. They quote nothing.
-    nonisolated static let knownReasons = [
-        "Index out of range", "Unexpectedly found nil", "Arithmetic overflow", "Division by zero", "Negative count",
-        "Range requires lowerBound", "Duplicate values for key", "Duplicate keys of type", "Not enough bits",
-    ]
-
-    /// A crash's reason can quote whatever the app was handling, also with
-    /// memory introspection off. Only Swift's own words stay, beside the type
-    /// and the stack trace. Reports of hangs have fixed texts.
-    nonisolated static func removingUnknownTexts(_ event: Event) -> Event? {
-        for exception in event.exceptions ?? [] {
-            let kind = exception.mechanism?.type ?? ""
-            if kind == "AppHang" || kind == "watchdog_termination" || kind.hasPrefix("mx_") { continue }
-            exception.value = knownReasons.first { exception.value?.contains($0) == true }
-        }
-        // Made from the device's identifier. The random user number is enough
-        // to count the devices with a problem.
-        event.context?["app"]?["device_app_hash"] = nil
         return event
     }
 

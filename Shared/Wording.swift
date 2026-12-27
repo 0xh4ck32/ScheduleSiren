@@ -20,7 +20,18 @@ let deviceName = "Mac"
 let deviceName = Bundle.main.object(forInfoDictionaryKey: "MADeviceName") as? String ?? "iPhone"
 #endif
 
-let problemReportsNote = "Reports help us fix crashes and \(alarmNoun)s that don't go off. They never include your meetings or calendars."
+let problemReportsNote = "\(ProblemReportText.sent) \(ProblemReportText.neverSent)"
+
+/// The question about problem reports, in setup and once after an update.
+enum ProblemReportText {
+    static let title = "Send problem reports?"
+    static let purpose = "If Schedule Siren crashes, stops responding or can't set an \(alarmNoun), a report helps us fix it. It goes to Sentry, the service that stores reports for us."
+    static let sent = "A report says what went wrong, the app's latest steps, your device model and the system version."
+    static let neverSent = "It never includes your meetings, calendars, places, people or links."
+    static let choice = "Nothing is sent unless you agree. You can change this in Settings at any time."
+    static let agree = "Send reports"
+    static let decline = "Don't send"
+}
 
 /// Also the address in the App Store listing, which App Review requires in the app too.
 let privacyPolicyURL = URL(string: "https://softwaredevelopment.io/schedule-siren/privacy/")!

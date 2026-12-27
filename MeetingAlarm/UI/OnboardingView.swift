@@ -10,7 +10,7 @@ struct OnboardingView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Step { case welcome, calendarAccess, calendars, alarms, timing, preview, finish }
+    private enum Step { case welcome, calendarAccess, calendars, alarms, timing, preview, reports, finish }
 
     @State private var step = Step.welcome
     @State private var wasAsked = false
@@ -31,6 +31,7 @@ struct OnboardingView: View {
             case .alarms: alarms
             case .timing: timing
             case .preview: planPreview
+            case .reports: reports
             case .finish: finish
             }
         }
@@ -165,7 +166,7 @@ struct OnboardingView: View {
             primary("Continue") {
                 preview.stop()
                 coordinator.settings.leadMinutes = lead ?? 0
-                guard coordinator.calendarAccessGranted else { go(.finish); return }
+                guard coordinator.calendarAccessGranted else { askOrFinish(); return }
                 run {
                     do {
                         plan = try await coordinator.previewPlan()
@@ -183,10 +184,38 @@ struct OnboardingView: View {
         page("Your next 7 days") {
             PlanPreview(plan: plan, hasFailed: planFailed, willRing: coordinator.alarmAuthorized)
         } actions: {
-            primary(coordinator.alarmAuthorized ? "Turn on alarms" : "Continue") { go(.finish) }
+            primary(coordinator.alarmAuthorized ? "Turn on alarms" : "Continue", askOrFinish)
             secondary("Change the alarm time") { go(.timing) }
         }
     }
+
+    /// PR-09: nothing is sent before a yes, and both answers look the same.
+    private var reports: some View {
+        page(ProblemReportText.title) {
+            Section {
+                point("wrench.and.screwdriver.fill", "What it's for", ProblemReportText.purpose)
+                point("doc.text.fill", "What is sent", ProblemReportText.sent)
+                point("lock.fill", "What stays private", ProblemReportText.neverSent)
+                point("hand.raised.fill", "Your choice", ProblemReportText.choice)
+            }
+            Section { Link("Privacy policy", destination: privacyPolicyURL) }
+        } actions: {
+            answer(ProblemReportText.agree, true)
+            answer(ProblemReportText.decline, false)
+        }
+    }
+
+    private func answer(_ title: String, _ agrees: Bool) -> some View {
+        Button {
+            ProblemReporter.choose(agrees, in: coordinator.settings)
+            go(.finish)
+        } label: {
+            Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func askOrFinish() { go(coordinator.settings.problemReportChoice == nil ? .reports : .finish) }
 
     private var finish: some View {
         page(isReady ? "You're all set" : "Setup isn't finished") {
@@ -205,6 +234,7 @@ struct OnboardingView: View {
                         Button("Cancel test alarm", role: .destructive) { coordinator.cancelTestAlarm() }
                     } else {
                         Button("Try a test alarm") { run { await coordinator.scheduleTestAlarm() } }
+                        if let issue = coordinator.testAlarmIssue { Text(issue).foregroundStyle(Theme.warning) }
                     }
                 } footer: {
                     Text("Rings in 2 minutes. Lock your \(deviceName) to see it full screen.")

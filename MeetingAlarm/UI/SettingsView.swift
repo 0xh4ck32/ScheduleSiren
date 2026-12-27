@@ -369,8 +369,7 @@ struct SettingsView: View {
                 get: { coordinator.settings.sendsProblemReports },
                 set: {
                     coordinator.objectWillChange.send()
-                    coordinator.settings.sendsProblemReports = $0
-                    ProblemReporter.update(isOn: $0)
+                    ProblemReporter.choose($0, in: coordinator.settings)
                 }))
                 .tint(Theme.switchOn)
             Link("Privacy policy", destination: privacyPolicyURL)
@@ -388,9 +387,9 @@ struct SettingsView: View {
                 Label("Calendars (read-only)", systemImage: "calendar")
                 Spacer()
                 if coordinator.calendarAccessGranted {
+                    Text("Allowed").foregroundStyle(Theme.verified)
                 } else if coordinator.calendarAccessDenied {
                     openSettingsButton
-                    Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
                     Button("Allow") {
                         Task { await coordinator.grantCalendarAccess() }
@@ -401,9 +400,9 @@ struct SettingsView: View {
                 Label("Alarms", systemImage: "alarm")
                 Spacer()
                 if coordinator.alarmAuthorized {
+                    Text("Allowed").foregroundStyle(Theme.verified)
                 } else if coordinator.alarmsDenied {
                     openSettingsButton
-                    Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
                     Button("Allow") {
                         Task { await coordinator.grantAlarmAccess() }
@@ -431,13 +430,13 @@ struct SettingsView: View {
             }
         }
     }
+
     /// iOS doesn't ask again after a refusal.
     private var openSettingsButton: some View {
         Button("Open Settings") {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         }
     }
-
 
     // MARK: - Test alarm (PRD §3.1.7)
 
@@ -452,6 +451,7 @@ struct SettingsView: View {
                 Button("Try a test alarm") {
                     Task { await coordinator.scheduleTestAlarm() }
                 }
+                if let issue = coordinator.testAlarmIssue { Text(issue).foregroundStyle(Theme.warning) }
             }
         } header: {
             Text("Test alarm")

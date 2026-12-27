@@ -250,6 +250,19 @@ struct MacScreenTests {
         #expect(await MacScreen(MenuView(coordinator: away.app)).shows("No alert on this Mac for “Team sync”"))
     }
 
+    /// Whoever set up an older build is asked in the menu, once.
+    @Test(arguments: [("Send reports", true), ("Don't send", false)])
+    func theMenuAsksWhoWasNeverAsked(answer: String, sends: Bool) async {
+        let rig = Rig(startsIn: 900) { $0.defaults.removeObject(forKey: "settings.sendsProblemReports.v1") }
+        await rig.app.check()
+        let menu = MacScreen(MenuView(coordinator: rig.app))
+        #expect(await menu.shows("Send problem reports?"))
+        try? menu.save("menu-reports")
+        await menu.press(answer)
+        #expect(rig.app.settings.problemReportChoice == sends)
+        #expect(await rig.waits { !menu.texts.contains("Send problem reports?") })
+    }
+
     @Test func theMenuBarLabelShowsTheState() async {
         for (configure, calendar) in [({ _ in }, true), ({ $0.alarmsPaused = true }, true), ({ _ in }, false)] as [((SettingsStore) -> Void, Bool)] {
             let rig = Rig(permissions: MacPermissions(status: { calendar ? .fullAccess : .denied }), startsIn: 900, configure: configure)
@@ -265,7 +278,7 @@ struct MacScreenTests {
         await general.press("Show alerts on this Mac")
         #expect(!rig.app.settings.alertsOnMac)
         await general.press("Send problem reports")
-        #expect(!rig.app.settings.sendsProblemReports)
+        #expect(rig.app.settings.sendsProblemReports)
         #expect(await general.shows("Privacy policy"))
         await general.press("Remove shortcut")
         #expect(rig.app.settings.joinShortcut == nil)
@@ -315,7 +328,10 @@ struct MacScreenTests {
     }
 
     @Test func setupLeadsFromWelcomeToAlerts() async {
-        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { true })) { $0.onboardingCompleted = false }
+        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { true })) {
+            $0.onboardingCompleted = false
+            $0.defaults.removeObject(forKey: "settings.sendsProblemReports.v1")
+        }
         let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional")]
         let screen = MacScreen(SetupView(coordinator: rig.app, choices: choices))
         await screen.press("Get started")
@@ -330,6 +346,11 @@ struct MacScreenTests {
         #expect(await screen.shows("Fictional"))
         #expect(rig.app.outcome == nil, "Nothing is set yet")
         await screen.press("Continue")
+        #expect(await screen.shows("Send problem reports?"))
+        #expect(rig.app.settings.problemReportChoice == nil)
+        try? screen.save("setup-reports")
+        await screen.press("Don't send")
+        #expect(rig.app.settings.problemReportChoice == false)
         #expect(await screen.shows("You're all set"))
         await screen.press("Try a test alert")
         #expect(await rig.waits { rig.app.alerts.first?.meetings.first?.title == "Test alert" })
