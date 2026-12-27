@@ -181,3 +181,16 @@ private func content(_ s: SyncSnapshot, now: Date = at(9, 5)) -> WidgetContent {
     let old = try #require(String(data: data, encoding: .utf8)).replacingOccurrences(of: "\"isPaused\"", with: "\"unknown\"")
     #expect(try JSONDecoder().decode(SnapshotMeeting.self, from: Data(old.utf8)).isPaused == nil)
 }
+
+/// Regression: a day that starts at 1:00 is only 23 hours before the next
+/// one, so tomorrow counted as today.
+@Test(arguments: daysWithoutMidnight)
+func tomorrowIsOneDayAheadWhenTodayHasNoMidnight(zone: String, year: Int, month: Int, day: Int) {
+    let calendar = gregorian(in: zone)
+    func noon(_ ahead: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day + ahead, hour: 12))! }
+    // Seen from the day itself, and from the day before.
+    for from in [0, -1] {
+        let c = WidgetContent(snapshot: snapshot([meeting("a", noon(from + 1)), meeting("b", noon(from + 2))]), now: noon(from), calendar: calendar)
+        #expect(c.laterDays.map(\.daysAhead) == [1, 2])
+    }
+}

@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import MeetingAlarmCore
 import Testing
@@ -177,4 +178,33 @@ private func line(
     top.removed("a")
     top.removed("b")
     #expect(top.date == tuesday, "A refresh removed Monday's meetings")
+}
+
+/// Regression: the week began at 1:00 on days whose midnight the clocks skip,
+/// so its other days matched no meeting and were listed twice.
+@Test(arguments: [("Africa/Cairo", 2027, 4, 30), ("America/Santiago", 2027, 9, 5), ("Asia/Beirut", 2027, 3, 28)])
+func upcomingHasSevenDaysWhenTodayHasNoMidnight(zone: String, year: Int, month: Int, day: Int) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    let now = try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
+    let lines = (0..<7).map { ahead in
+        let start = calendar.date(byAdding: .day, value: ahead, to: now)!.addingTimeInterval(3600)
+        return AgendaLine(
+            id: "\(ahead)", title: "Fictional", startDate: start, decision: .eligible, plannedAlarmDate: start,
+            isFallbackToStart: false, isVerified: true, endDate: start.addingTimeInterval(1800))
+    }
+    #expect(UpcomingAgenda(lines: lines, now: now, calendar: calendar).days.map { $0.lines.map(\.id) } == (0..<7).map { ["\($0)"] })
+}
+
+/// Regression: after "Add Events Only" and a second refusal the button to
+/// allow access did nothing.
+@Test func onlySettingsHelpsOnceIOSNoLongerAsksForTheCalendar() {
+    #expect(AppCoordinator.needsSettings(.writeOnly, wasAsked: true))
+    #expect(!AppCoordinator.needsSettings(.writeOnly, wasAsked: false), "iOS still offers full access once")
+    #expect(!AppCoordinator.needsSettings(.notDetermined, wasAsked: true))
+    #expect(!AppCoordinator.needsSettings(.fullAccess, wasAsked: true))
+    for asked in [true, false] {
+        #expect(AppCoordinator.needsSettings(.denied, wasAsked: asked))
+        #expect(AppCoordinator.needsSettings(.restricted, wasAsked: asked))
+    }
 }

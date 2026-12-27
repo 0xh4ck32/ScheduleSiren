@@ -8,6 +8,7 @@ struct OnboardingView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Step { case welcome, calendarAccess, calendars, alarms, timing, preview, finish }
 
@@ -299,7 +300,7 @@ struct OnboardingView: View {
 
     private func go(_ next: Step) {
         wasAsked = false
-        withAnimation { step = next }
+        withAnimation(reduceMotion ? nil : .default) { step = next }
     }
 
     private func run(_ work: @escaping () async -> Void) {

@@ -208,6 +208,8 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         refreshAccess()
         observe(.default, .EKEventStoreChanged) { $0.calendarChanged() }
         observe(.default, .NSSystemClockDidChange) { $0.calendarChanged() }
+        // Events without a time zone and alarm hours move with the clock.
+        observe(.default, .NSSystemTimeZoneDidChange) { $0.calendarChanged() }
         observe(.default, .NSCalendarDayChanged) { $0.calendarChanged() }
         observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.showAlerts() }
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) { $0.calendarChanged() }
@@ -288,11 +290,11 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         guard !needsSetup else { return }
         if let until = settings.pausedUntil, until <= Date() { settings.pausedUntil = nil }
         refreshAccess()
-        isChecking = true
-        defer { isChecking = false }
         var skipped = settings.skippedAlerts
         skipped.tidy(showsTitles: settings.snapshotShowsTitles, now: Date())
         if skipped != settings.skippedAlerts { settings.skippedAlerts = skipped }
+        isChecking = true
+        defer { isChecking = false }
         var config = settings.currentConfiguration()
         if !settings.alertsOnMac { (config.paused, config.isTurnedOff) = (true, true) }
         let shared = sharing?.state.current

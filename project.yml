@@ -99,6 +99,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.0xh4ck32.schedulesiren
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The Mac has its own app, and neither has AlarmKit for this one.
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     dependencies:
       - package: MeetingAlarmCore
       - package: Sentry

@@ -388,6 +388,8 @@ struct SettingsView: View {
                 Label("Calendars (read-only)", systemImage: "calendar")
                 Spacer()
                 if coordinator.calendarAccessGranted {
+                } else if coordinator.calendarAccessDenied {
+                    openSettingsButton
                     Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
                     Button("Allow") {
@@ -399,6 +401,8 @@ struct SettingsView: View {
                 Label("Alarms", systemImage: "alarm")
                 Spacer()
                 if coordinator.alarmAuthorized {
+                } else if coordinator.alarmsDenied {
+                    openSettingsButton
                     Text("Allowed").foregroundStyle(Theme.verified)
                 } else {
                     Button("Allow") {
@@ -427,6 +431,13 @@ struct SettingsView: View {
             }
         }
     }
+    /// iOS doesn't ask again after a refusal.
+    private var openSettingsButton: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        }
+    }
+
 
     // MARK: - Test alarm (PRD §3.1.7)
 

@@ -41,7 +41,8 @@ struct UpcomingAgenda {
         let byDay = Dictionary(grouping: lines.filter { ($0.endDate ?? .distantFuture) > now }) {
             max(calendar.startOfDay(for: $0.startDate), today)
         }
-        let week = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        // Where the clocks skip midnight, today starts at 1:00, the next days don't.
+        let week = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today).map(calendar.startOfDay) }
         // Seven days from now reaches into an eighth calendar day.
         days = Set(week).union(byDay.keys).sorted().map { date in
             AgendaDay(date: date, lines: (byDay[date] ?? []).sorted { $0.startDate < $1.startDate })

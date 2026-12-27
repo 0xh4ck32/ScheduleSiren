@@ -57,7 +57,7 @@ public struct WatchAgenda: Sendable, Hashable {
         rest = sorted(content.rows.dropFirst(next.count).map(Item.meeting) + (skipped[today] ?? []).map(Item.skipped))
         let rows = Dictionary(uniqueKeysWithValues: content.laterDays.map { ($0.date, $0.rows) })
         later = Set(rows.keys).union(skipped.keys).filter { $0 > today }.sorted().map { date in
-            Day(date: date, daysAhead: calendar.dateComponents([.day], from: today, to: date).day ?? 0,
+            Day(date: date, daysAhead: calendar.days(from: today, to: date),
                 items: sorted((rows[date] ?? []).map(Item.meeting) + (skipped[date] ?? []).map(Item.skipped)))
         }
     }

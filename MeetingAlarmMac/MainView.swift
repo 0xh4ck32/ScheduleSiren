@@ -103,6 +103,7 @@ struct TodayPage: View {
 struct UpcomingPage: View {
     @ObservedObject var coordinator: MacCoordinator
     @Binding var selectedID: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var topDay = TopDay()
     /// The day clicked in the strip, until the user scrolls on.
     @State private var pickedDay: Date?
@@ -131,7 +132,7 @@ struct UpcomingPage: View {
                     WeekStrip(agenda: agenda, pickedDay: pickedDay, topDay: topDay) { date in
                         guard let id = agenda.entryID(for: date) else { return }
                         pickedDay = date
-                        withAnimation { proxy.scrollTo(id, anchor: .top) }
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .top) }
                     }
                     .padding(.top, 12)
                     Divider()

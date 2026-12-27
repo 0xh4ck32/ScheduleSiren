@@ -11,6 +11,7 @@ struct UpcomingView: View {
     @ObservedObject var coordinator: AppCoordinator
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheetLine: AgendaLine?
     @State private var selectedID: String?
     @State private var topDay = TopDay()
@@ -94,12 +95,20 @@ struct UpcomingView: View {
                     WeekStrip(agenda: agenda, pickedDay: pickedDay, topDay: topDay) { date in
                         guard let id = agenda.entryID(for: date) else { return }
                         pickedDay = date
-                        withAnimation {
+                        // The first pass estimates the height of rows it
+                        // hasn't drawn yet; at the second they are known.
+                        if reduceMotion {
                             proxy.scrollTo(id, anchor: .top)
-                        } completion: {
-                            // The first pass estimates the height of rows it
-                            // hasn't drawn yet; now they are known.
-                            withAnimation { proxy.scrollTo(id, anchor: .top) }
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(100))
+                                proxy.scrollTo(id, anchor: .top)
+                            }
+                        } else {
+                            withAnimation {
+                                proxy.scrollTo(id, anchor: .top)
+                            } completion: {
+                                withAnimation { proxy.scrollTo(id, anchor: .top) }
+                            }
                         }
                     }
                 }

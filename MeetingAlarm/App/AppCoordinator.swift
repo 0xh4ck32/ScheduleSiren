@@ -26,7 +26,8 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     @Published var calendarAccessGranted = false
     @Published var alarmAuthorized = false
     /// iOS asks only once; after a denial only the Settings app can help.
-    @Published private(set) var calendarAccessDenied = false
+    @Published var calendarAccessDenied = false
+    private var askedForCalendar = false
     @Published private(set) var alarmsDenied = false
     @Published var testAlarmID: UUID?
     /// Fire moment of the armed test alarm (UI status display).
@@ -158,14 +159,10 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         calendarAccessGranted = CalendarService.authorizationStatus == .fullAccess
         if calendarAccessGranted { CalendarService.watchForChanges() }
         alarmAuthorized = AlarmService.authorizationState == .authorized
-        calendarAccessDenied = [.denied, .restricted].contains(CalendarService.authorizationStatus)
+        calendarAccessDenied = Self.needsSettings(CalendarService.authorizationStatus, wasAsked: askedForCalendar)
         alarmsDenied = AlarmService.authorizationState == .denied
     }
 
-    func grantCalendarAccess() async {
-        let granted = await CalendarService.requestFullAccess()
-        refreshAuthorizationStates()
-        AlarmLog.app.info("calendar access request: granted=\(granted, privacy: .public) status=\(String(describing: CalendarService.authorizationStatus), privacy: .public)")
     /// Also after the person took the permission back: that check clears the
     /// widgets and the Watch.
     var canCheck: Bool { CalendarService.access == .revoked || (calendarAccessGranted && alarmAuthorized) }
@@ -437,7 +434,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
             settings.testAlarm = nil
             AlarmLog.alarmkit.error("test alarm failed: \(error.localizedDescription, privacy: .public)")
             FieldReports.send(ProblemReport(.testAlarmNotSet, error: error))
-            reportIssue("The test alarm couldn't be set. Please try again.")
+            testAlarmIssue = "The test alarm couldn't be set. Please try again."
         }
     }
 

@@ -45,3 +45,60 @@ import Testing
     #expect(privacyPolicyURL.scheme == "https")
     #expect(privacyPolicyURL.path().hasSuffix("/privacy/"))
 }
+
+// MARK: - Contrast
+
+private typealias RGB = (red: Double, green: Double, blue: Double, alpha: Double)
+
+/// What a colour shows in light or dark, and on iOS also inside a sheet.
+private func shown(_ color: Color, dark: Bool, inSheet: Bool) -> RGB {
+    var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+    #if os(macOS)
+    NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
+        NSColor(color).usingColorSpace(.sRGB)!.getRed(&r, green: &g, blue: &b, alpha: &a)
+    }
+    #else
+    let traits = UITraitCollection {
+        $0.userInterfaceStyle = dark ? .dark : .light
+        $0.userInterfaceLevel = inSheet ? .elevated : .base
+    }
+    UIColor(color).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+    #endif
+    return (r, g, b, a)
+}
+
+/// WCAG relative luminance.
+private func luminance(_ c: RGB) -> Double {
+    func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
+}
+
+@Test(arguments: [false, true], [false, true])
+func everyColourStandsOutFromWhatIsBehindIt(dark: Bool, inSheet: Bool) {
+    let card = shown(Theme.card, dark: dark, inSheet: inSheet)
+    /// iOS fills are see-through: they show the card behind them.
+    func solid(_ color: Color) -> RGB {
+        let c = shown(color, dark: dark, inSheet: inSheet)
+        func mix(_ top: Double, _ under: Double) -> Double { top * c.alpha + under * (1 - c.alpha) }
+        return (mix(c.red, card.red), mix(c.green, card.green), mix(c.blue, card.blue), 1)
+    }
+    func contrast(_ a: Color, _ b: Color) -> Double {
+        let (x, y) = (luminance(solid(a)), luminance(solid(b)))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+    let texts = [("verified", Theme.verified), ("warning", Theme.warning), ("secondaryText", Theme.secondaryText), ("accent", Theme.accent)]
+    let fields = [("card", Theme.card), ("page", Theme.page), ("quietFill", Theme.quietFill), ("selectedRow", Theme.selectedRow)]
+    for (text, color) in texts {
+        for (field, behind) in fields {
+            #expect(contrast(color, behind) >= 4.5, "\(text) on \(field)")
+        }
+    }
+    let onFields = [
+        ("white on switchOn", Color.white, Theme.switchOn), ("white on armedField", .white, Theme.armedField),
+        ("armedSecondary", Theme.armedSecondary, Theme.armedField), ("amber", Theme.amber, Theme.armedField),
+        ("white on warningField", .white, Theme.warningField),
+    ]
+    for (name, text, field) in onFields { #expect(contrast(text, field) >= 4.5, "\(name)") }
+    #expect(contrast(Theme.switchOn, Theme.card) >= 3, "A switch that is on")
+    #expect(contrast(Theme.switchOn, Theme.page) >= 3, "The picked day in the week strip")
+}
