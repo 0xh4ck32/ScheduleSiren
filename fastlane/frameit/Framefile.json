@@ -1,0 +1,16 @@
+{
+  "default": {
+    "background": "xc:#101425",
+    "padding": 50,
+    "font_scale_factor": 0.065,
+    "title_min_height": 340,
+    "title": {
+      "color": "#FFFFFF",
+      "font": "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+    }
+  },
+  "data": [
+    { "filter": "iPhone 6.3 - ", "force_device_type": "iphone-17-pro" },
+    { "filter": "iPhone 6.9 - ", "force_device_type": "iphone17-pro-max" }
+  ]
+}

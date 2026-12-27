@@ -26,8 +26,7 @@ SCREENSHOT_NAMES = {
   "iPad 13" => { "3-upcoming" => "1-upcoming" },
   "Mac" => { "4-menu" => "2-menu", "2-today" => "3-today", "3-upcoming" => "4-upcoming" }
 }.freeze
-CAPTIONS = { "1-alarm" => 'Hear your meeting\nin Silent mode' }.freeze
-CAPTIONED = "-captioned"
+CAPTIONED_SCREENSHOTS = %w[1-alarm 2-today 3-upcoming].freeze
 
 def simctl(*args, env: {})
   out, status = Open3.capture2e(env, "xcrun", "simctl", *args)
@@ -96,31 +95,57 @@ end
 def keep_screenshots(pictures, folder, device)
   FileUtils.mkdir_p(folder)
   pictures.each do |name, data|
-    caption = CAPTIONS[name]
     store_name = SCREENSHOT_NAMES.dig(device, name) || name
-    store_name += CAPTIONED if caption
-    data = add_caption(data, caption) if caption
     File.binwrite(File.join(folder, "#{device} - #{store_name}.png"), data)
   end
 end
 
-# The picture gets smaller to make room for the caption; the size of the file's
-# image stays the same.
-def add_caption(data, caption)
-  Dir.mktmpdir do |folder|
-    input = File.join(folder, "input.png")
-    output = File.join(folder, "output.png")
-    File.binwrite(input, data)
-    out, status = Open3.capture2e("xcrun", "swift", File.join(ROOT, "fastlane", "caption.swift"), input, output, caption)
-    UI.user_error!("No caption: #{out}") unless status.success?
-    File.binread(output)
+# The two standard iPhone sizes are the ones with alarm captures.
+def captioned_screenshot_names(devices)
+  devices.select { |device| device[:alarm] }.flat_map do |device|
+    CAPTIONED_SCREENSHOTS.map { |name| [device[:size], "#{device[:name]} - #{name}"] }
+  end
+end
+
+# Wait for capture workers before invoking frameit, which changes the working
+# directory while it runs.
+def frame_iphone_screenshots(folder, devices)
+  captures = captioned_screenshot_names(devices).filter_map do |size, name|
+    raw = File.join(folder, "#{name}.png")
+    framed = File.join(folder, "#{name}_framed.png")
+    next if !File.exist?(raw) && File.file?(framed)
+
+    UI.user_error!("Missing #{raw}. Run `bundle exec fastlane screenshots only:ios`.") unless File.file?(raw)
+    [size, raw, framed]
+  end
+  return if captures.empty?
+
+  Dir.mktmpdir do |stage|
+    config = File.join(ROOT, "fastlane", "frameit")
+    locale = File.basename(folder)
+    FileUtils.cp(File.join(config, "Framefile.json"), stage)
+    FileUtils.cp_r(File.join(config, locale), stage)
+    inputs = File.join(stage, locale)
+    captures.each { |_, raw, _| FileUtils.cp(raw, inputs) }
+    frame_screenshots(path: stage)
+
+    # frameit logs per-image errors and continues. Do not replace any originals
+    # unless all the expected upload-sized images were actually rendered.
+    captures.each do |size, _, framed|
+      output = File.join(inputs, File.basename(framed))
+      UI.user_error!("frameit did not create #{File.basename(framed)}") unless File.file?(output)
+      check_screenshot_image(output, [size])
+    end
+    captures.each do |_, raw, framed|
+      FileUtils.mv(File.join(inputs, File.basename(framed)), framed)
+      File.delete(raw)
+    end
   end
 end
 
 # Pictures from before the order or the captions changed.
 def check_screenshot_names
-  names = IPHONE_SCREENSHOTS.select { |device| device[:alarm] }
-                            .flat_map { |device| CAPTIONS.keys.map { |name| ["ios", "#{device[:name]} - #{name}#{CAPTIONED}"] } }
+  names = captioned_screenshot_names(IPHONE_SCREENSHOTS).map { |_, name| ["ios", "#{name}_framed"] }
   SCREENSHOT_NAMES.each { |device, new| new.each_value { |name| names << [device == "Mac" ? "mac" : "ios", "#{device} - #{name}"] } }
   missing = names.reject { |folder, name| File.exist?(File.join(SCREENSHOTS, folder, "en-US", "#{name}.png")) }
   return if missing.empty?
@@ -128,15 +153,17 @@ def check_screenshot_names
 end
 
 # Apple refuses other sizes and transparency.
+def check_screenshot_image(file, sizes)
+  header = File.binread(file, 26)
+  size = header[16, 8].unpack("NN")
+  UI.user_error!("#{file} is #{size.join(' x ')}") unless sizes.include?(size)
+  UI.user_error!("#{file} has transparency") if [4, 6].include?(header.getbyte(25))
+end
+
 def check_screenshots(folder, device, sizes, count)
   files = Dir[File.join(folder, "#{device} - *.png")]
   UI.user_error!("#{device}: #{files.count} pictures instead of #{count}") unless files.count == count
-  files.each do |file|
-    header = File.binread(file, 26)
-    size = header[16, 8].unpack("NN")
-    UI.user_error!("#{file} is #{size.join(' x ')}") unless sizes.include?(size)
-    UI.user_error!("#{file} has transparency") if [4, 6].include?(header[25].ord)
-  end
+  files.each { |file| check_screenshot_image(file, sizes) }
   UI.success("#{device}: #{count} pictures, #{sizes.map { |size| size.join(' x ') }.join(' and ')}")
 end
 
@@ -169,6 +196,7 @@ def ios_screenshots(only_device)
   end
   errors = workers.filter_map { |worker| worker.join && nil rescue $! }
   raise errors.first if errors.any?
+  frame_iphone_screenshots(folder, devices)
   devices.each do |device|
     duo = device[:name].end_with?("Duo")
     # The Duo's fifth picture shows it closed.
@@ -209,6 +237,11 @@ lane :screenshots do |options|
   watch_screenshots if ["", "watch"].include?(only)
   mac_screenshots if ["", "mac"].include?(only)
   UI.success("The screenshots are in #{SCREENSHOTS}")
+end
+
+desc "Use frameit to caption existing iPhone Alarm, Today and Upcoming screenshots; uploads nothing"
+lane :caption_screenshots do
+  frame_iphone_screenshots(File.join(SCREENSHOTS, "ios", "en-US"), IPHONE_SCREENSHOTS)
 end
 
 desc "Replace the screenshots in the App Store listing by the ones taken last; submits nothing"

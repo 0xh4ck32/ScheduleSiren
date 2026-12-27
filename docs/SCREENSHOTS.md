@@ -26,9 +26,19 @@ elsewhere than their test says: on the iPad Upcoming comes first, on the Mac the
 menu bar comes second. `upload_screenshots` stops when it finds pictures from
 before such a change.
 
-The ringing alarm gets a caption from `CAPTIONS` in the same file.
-`fastlane/caption.swift` draws it above the picture, which gets smaller; the
-file keeps Apple's size.
+Fastlane's built-in `frameit` action adds a device frame and a title to the
+Alarm, Today and Upcoming screenshots on the 6.3-inch and 6.9-inch iPhones.
+It uses ImageMagick
+(`brew install imagemagick`) and downloads the Fastlane device artwork on first
+use. Edit the caption in `fastlane/frameit/en-US/title.strings` and the layout
+in `fastlane/frameit/Framefile.json`.
+
+`bundle exec fastlane caption_screenshots` can frame existing raw iPhone
+captures without running the simulators or uploading. The resulting
+`_framed.png` files replace the corresponding raw PNGs in the upload folder;
+recapture with `bundle exec fastlane screenshots only:ios` to apply a later
+caption change. To test the rendering locally without changing screenshots,
+run `bundle exec ruby fastlane/frameit_test.rb`.
 
 ## How it works
 
