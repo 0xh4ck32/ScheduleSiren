@@ -5,7 +5,6 @@ iPhone and iPad
 2. In the Calendar app, add an event that starts in about 5 minutes. It must not be all-day or marked Free.
 3. Open Schedule Siren and tap Refresh on Today. The event appears with its alarm time.
 4. Lock the device. The alarm rings when the event starts, with Stop and Snooze.
-To test without an event: Settings > Try a test alarm. It rings after 2 minutes.
 
 Why the app uses AlarmKit: users ask for an alarm at the start of their own meetings. Alarms are set only after setup is finished, and all can be paused in Settings.
 

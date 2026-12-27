@@ -209,6 +209,6 @@ struct CalendarAccessTests {
         let id = OccurrenceID.make(event: "x|y", anchor: Date(timeIntervalSince1970: 1_800_000_000.7))
         #expect(id == "x|y|1800000000", "Alarms and choices already saved use it")
         #expect(OccurrenceID.anchor(of: id) == Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(OccurrenceID.anchor(of: "poc-test-alarm") == nil && OccurrenceID.anchor(of: "x|") == nil)
+        #expect(OccurrenceID.anchor(of: "no-date") == nil && OccurrenceID.anchor(of: "x|") == nil)
     }
 }

@@ -28,7 +28,6 @@ struct SettingsView: View {
                 meetingsSection
                 privacySection
                 permissionsSection
-                testAlarmSection
                 #if DEBUG && targetEnvironment(simulator)
                 debugSection
                 #endif
@@ -435,29 +434,6 @@ struct SettingsView: View {
     private var openSettingsButton: some View {
         Button("Open Settings") {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        }
-    }
-
-    // MARK: - Test alarm (PRD §3.1.7)
-
-    private var testAlarmSection: some View {
-        Section {
-            if let fireDate = coordinator.testAlarmFireDate {
-                LabeledContent("Test alarm", value: "Rings at \(fireDate.formatted(.dateTime.hour().minute().second()))")
-                Button("Cancel test alarm", role: .destructive) {
-                    coordinator.cancelTestAlarm()
-                }
-            } else {
-                Button("Try a test alarm") {
-                    Task { await coordinator.scheduleTestAlarm() }
-                }
-                if let issue = coordinator.testAlarmIssue { Text(issue).foregroundStyle(Theme.warning) }
-            }
-        } header: {
-            Text("Test alarm")
-        } footer: {
-            Text("Rings in 2 minutes with your sound and volume. Lock your \(deviceName) to see it full screen.")
-                .foregroundStyle(Theme.secondaryText)
         }
     }
 

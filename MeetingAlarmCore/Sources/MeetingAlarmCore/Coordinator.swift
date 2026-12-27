@@ -303,8 +303,6 @@ public actor ReconciliationCoordinator {
     private let overrides: any OverrideStoring
     private let snapshots: any SnapshotWriting
     private let refresh: any RefreshScheduling
-    /// Alarms the app sets for something other than a meeting: the test alarm.
-    private let otherAlarmIDs: @Sendable () -> Set<String>
     private let clock: @Sendable () -> Date
     private let report: @Sendable (ProblemReport) -> Void
     /// Why the last change in this check failed. Most such failures are
@@ -330,7 +328,6 @@ public actor ReconciliationCoordinator {
         overrides: any OverrideStoring,
         snapshots: any SnapshotWriting,
         refresh: any RefreshScheduling,
-        otherAlarmIDs: @escaping @Sendable () -> Set<String> = { [] },
         clock: @escaping @Sendable () -> Date,
         report: @escaping @Sendable (ProblemReport) -> Void = FieldReports.send
     ) {
@@ -341,7 +338,6 @@ public actor ReconciliationCoordinator {
         self.overrides = overrides
         self.snapshots = snapshots
         self.refresh = refresh
-        self.otherAlarmIDs = otherAlarmIDs
         self.clock = clock
         self.report = report
     }
@@ -407,7 +403,7 @@ public actor ReconciliationCoordinator {
     // MARK: - Answers shared between devices
 
     /// What the other devices need to know after the person answered this
-    /// alarm. nil for the test alarm and for alarms set by older builds.
+    /// alarm. nil for alarms set by older builds.
     public func answeredAlarm(_ alarmID: String) async -> AnsweredAlarm? {
         await serialized { await self.findAnswered(alarmID) }
     }
@@ -508,7 +504,7 @@ public actor ReconciliationCoordinator {
     /// Ringing and snoozed alarms are left out: they are the user's.
     private func leftovers(in registered: [String: RegisteredAlarmState], owned: [OwnershipRecord]) -> Set<String> {
         Set(registered.filter { $0.value == .scheduled }.keys)
-            .subtracting(owned.map(\.alarmID)).subtracting(otherAlarmIDs())
+            .subtracting(owned.map(\.alarmID))
     }
 
     private func serialized<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T {

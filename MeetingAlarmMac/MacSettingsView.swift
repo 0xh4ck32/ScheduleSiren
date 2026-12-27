@@ -181,9 +181,6 @@ struct AlertSettings: View {
                 } footer: {
                     Footer("Turn this off if you often share your screen. Alerts, notifications and widgets then say “Meeting”.")
                 }
-                Section {
-                    Button("Try a test alert", action: coordinator.sendTestAlert)
-                }
             }
         }
         .onAppear { if coordinator.calendarAccess { choices = MacEnvironment.calendarChoices() } }

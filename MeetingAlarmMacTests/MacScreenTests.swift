@@ -352,8 +352,6 @@ struct MacScreenTests {
         await screen.press("Don't send")
         #expect(rig.app.settings.problemReportChoice == false)
         #expect(await screen.shows("You're all set"))
-        await screen.press("Try a test alert")
-        #expect(await rig.waits { rig.app.alerts.first?.meetings.first?.title == "Test alert" })
         var loginItem: Bool?
         rig.app.changeLoginItem = { loginItem = $0; return true }
         await screen.press("Turn on alerts")
@@ -400,13 +398,6 @@ struct MacScreenTests {
             #expect(await rig.waits { rig.app.alerts.isEmpty })
             #expect(opened == (action == .join ? 1 : 0))
         }
-    }
-
-    @Test func theTestAlertRings() async {
-        let rig = Rig(startsIn: 900)
-        await rig.app.check()
-        rig.app.sendTestAlert()
-        #expect(await rig.waits { rig.app.alerts.first?.meetings.first?.title == "Test alert" })
     }
 
     @Test func aRefusedLoginItemIsExplained() async {

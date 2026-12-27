@@ -38,7 +38,6 @@ struct ActiveAlert: Identifiable, Equatable {
 @MainActor
 final class MacCoordinator: MeetingChoices, SettingsEditing {
     static let shared = MacCoordinator()
-    nonisolated static let testAlertID = AlarmIdentity.alarmID(occurrenceID: "mac-test-alert", alarmDate: .distantPast)
     /// Calendars can change without macOS telling the app.
     private static let checkInterval: TimeInterval = 5 * 60
 
@@ -129,7 +128,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             calendar: calendar, alarms: alarms, permissions: permissions,
             ownership: AppOwnershipStore(defaults: defaults), overrides: AppOverrideStore(defaults: defaults),
             snapshots: snapshots ?? NoSnapshots(), refresh: NoBackgroundRefresh(),
-            otherAlarmIDs: { [Self.testAlertID.uuidString] }, clock: { Date() })
+            clock: { Date() })
         alarms.onChange = { [weak self] in Task { @MainActor in self?.alarmsChanged() } }
     }
 
@@ -266,7 +265,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             (outcome?.lines ?? []).filter { request.memberIDs.contains($0.id) }
         }
         var skipped = settings.skippedAlerts
-        for request in due.skipped where request.alarmID != Self.testAlertID {
+        for request in due.skipped {
             let meetings = lines(of: request)
             for line in meetings { skipped.add(SkippedAlert(line, showsTitle: settings.snapshotShowsTitles, date: date)) }
             if meetings.isEmpty { skipped.add(SkippedAlert(date: date, title: nil, start: request.alarmDate, code: nil)) }
@@ -328,7 +327,6 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
     private func ring(_ request: AlarmRequest, at date: Date) {
         let known = (outcome?.lines ?? []).filter { request.memberIDs.contains($0.id) }
         let showsTitles = settings.snapshotShowsTitles
-        let isTest = request.alarmID == Self.testAlertID
         var meetings = known.map {
             ActiveAlert.Meeting(
                 id: $0.id, title: showsTitles ? $0.title : AlarmTitleComposer.genericTitle,
@@ -336,7 +334,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         }
         if meetings.isEmpty {
             meetings = [.init(id: request.alarmID.uuidString,
-                              title: showsTitles || isTest ? request.presentedTitle : AlarmTitleComposer.genericTitle,
+                              title: showsTitles ? request.presentedTitle : AlarmTitleComposer.genericTitle,
                               start: request.alarmDate)]
         }
         let alert = ActiveAlert(id: request.alarmID.uuidString, meetings: meetings, now: date)
@@ -377,14 +375,6 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         guard let sharing, let alarm = await core.answeredAlarm(alertID) else { return }
         sharing.answered(alarm, snoozedUntil: snoozedUntil)
         startSharing()
-    }
-
-    func sendTestAlert() {
-        let date = Date() + 3
-        Task {
-            _ = try? await alarms.schedule(AlarmRequest(
-                alarmID: Self.testAlertID, alarmDate: date, presentedTitle: "Test alert", memberIDs: [], presentation: nil))
-        }
     }
 
     func notificationAnswered(_ action: AlertNotifications.Action, alertID: String) {

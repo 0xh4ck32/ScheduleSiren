@@ -21,7 +21,6 @@ final class WatchModel: ObservableObject {
     @Published private(set) var isRefreshing = false
     /// Meetings whose own alarm time is being changed.
     @Published private(set) var pendingTimes: Set<String> = []
-    @Published private(set) var isChangingTest = false
     /// The iPhone's settings while its page is open, with a change shown in
     /// advance. nil until the iPhone answers.
     @Published private(set) var settings: WatchSettings?
@@ -88,13 +87,6 @@ final class WatchModel: ObservableObject {
         isRefreshing = true
         await change(.refresh)
         isRefreshing = false
-    }
-
-    func setTestAlarm(_ isOn: Bool) async {
-        guard !isChangingTest else { return }
-        isChangingTest = true
-        await change(.testAlarm(isOn))
-        isChangingTest = false
     }
 
     /// False when the iPhone didn't answer.

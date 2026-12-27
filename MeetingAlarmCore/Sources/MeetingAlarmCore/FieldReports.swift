@@ -16,7 +16,6 @@ public enum AlarmProblem: String, CaseIterable, Sendable {
     case stopNotSaved = "A stopped alarm could not be saved"
     case widgetsNotUpdated = "Widget information could not be saved"
     case backgroundRefreshRefused = "Background refresh was refused"
-    case testAlarmNotSet = "Test alarm could not be set"
 }
 
 /// A problem without any calendar content (PR-05): fixed words, numbers, and

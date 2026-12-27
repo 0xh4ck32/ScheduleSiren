@@ -16,7 +16,7 @@ final class SettingsStore {
         "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID", "volume",
         "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
-        "testAlarm", "lastWarning", "declinedWarnings", "sendsProblemReports", "problemReportsSince",
+        "lastWarning", "declinedWarnings", "sendsProblemReports", "problemReportsSince",
         "sharesPauses", "pauseSharing", "ringsOnThisDevice",
     ].map { "settings.\($0).v1" }
 
@@ -145,17 +145,6 @@ final class SettingsStore {
     var onboardingCompleted: Bool {
         get { defaults.bool(forKey: "settings.onboardingCompleted.v1") }
         set { defaults.set(newValue, forKey: "settings.onboardingCompleted.v1") }
-    }
-
-    /// The test alarm belongs to no meeting. Remembered, so that a check after
-    /// a restart doesn't remove it as a leftover.
-    var testAlarm: (id: UUID, date: Date)? {
-        get {
-            guard let saved = defaults.dictionary(forKey: "settings.testAlarm.v1"),
-                  let id = (saved["id"] as? String).flatMap(UUID.init), let date = saved["date"] as? Date else { return nil }
-            return (id, date)
-        }
-        set { defaults.set(newValue.map { ["id": $0.id.uuidString, "date": $0.date] }, forKey: "settings.testAlarm.v1") }
     }
 
     /// The problem the user was last told about.

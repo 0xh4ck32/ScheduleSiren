@@ -9,7 +9,7 @@ drives and verifies the app without manual interaction.
 |---|---|---|---|
 | Core unit tests | `MeetingAlarmCore` (SwiftPM) | `cd MeetingAlarmCore && swift test` | All planning/reconciliation logic: eligibility, timing, plan assembly, reconciliation diff, identity, capacity, overrides, dismissals, coordinator scenarios (DI fakes), pause, calendar selection. Also leads, filters, join links and widget content. Also the Mac's own alarms, menu bar text and Join choice. |
 | App unit tests | `MeetingAlarmTests` (Xcode) | `xcodebuild test … -only-testing:MeetingAlarmTests` | Settings → configuration, Shortcuts wording, bundled sounds, and a render of every widget layout in every state. |
-| **UI tests (agent-drivable)** | `MeetingAlarmUITests` (XCUITest) | `tools/uitest.sh` | Full app driving: launch, permissions, seeding, agenda, toggles, sheets, Settings, pause/resume, test alarm, calendar selection, first-run setup, per-meeting time, Join, second alarm, timed pause. |
+| **UI tests (agent-drivable)** | `MeetingAlarmUITests` (XCUITest) | `tools/uitest.sh` | Full app driving: launch, permissions, seeding, agenda, toggles, sheets, Settings, pause/resume, calendar selection, first-run setup, per-meeting time, Join, second alarm, timed pause. |
 
 ## Quick check and full suite
 
@@ -255,9 +255,9 @@ subsystem `com.0xh4ck32.schedulesiren`:
 |---|---|
 | `reconcile` | Pipeline phases: config, fetched count, desired count, plan summary (schedule/cancel/replace/keep/unscheduled/capacity), per-action lines, outcome + elapsed ms |
 | `eventkit` | Fetch counts (events → usable/skipped), authorization results |
-| `alarmkit` | Schedule/cancel with opaque IDs + moments, capacity observations, test alarm |
+| `alarmkit` | Schedule/cancel with opaque IDs + moments, capacity observations |
 | `bg` | BG task registration, system start, completion/expiration, submit failures |
-| `app` | Permissions, user actions (toggle/pause/test alarm), observer detections, test reset |
+| `app` | Permissions, user actions (toggle/pause), observer detections, test reset |
 
 **PR-05 sanitization rule** (enforced in review): log lines carry
 counts, opaque identifiers (alarm UUIDs, occurrence keys), durations,
@@ -286,7 +286,7 @@ text (keywords) are logged as counts only.
 Only the app can read its alarms, so the app prints them (dates and IDs, no
 titles), once before and once after a check. The check itself repairs what
 differs from the calendar: it sets missing alarms and removes leftover ones.
-Ringing, snoozed and test alarms stay. In the log, `repair:` counts the
+Ringing and snoozed alarms stay. In the log, `repair:` counts the
 alarms that had no record.
 
 ```bash

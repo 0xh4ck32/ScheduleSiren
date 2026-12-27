@@ -53,8 +53,6 @@ public struct WatchStatus: Sendable, Hashable, Codable {
     public let problems: [String]
     /// The person's devices and whether each is paused.
     public let pause: PauseOverview?
-    /// When the test alarm rings.
-    public let testAlarmAt: Date?
 }
 
 extension String {
@@ -85,7 +83,7 @@ public struct WatchState: Sendable, Hashable, Codable {
     /// - Parameter outcome: the last check; nil when there was none yet.
     public init(
         snapshot: SyncSnapshot?, outcome: ReconciliationOutcome?, needsSetup: Bool, showsTitles: Bool,
-        ringsOnPhone: Bool = true, pause: PauseOverview? = nil, testAlarmAt: Date? = nil, now: Date
+        ringsOnPhone: Bool = true, pause: PauseOverview? = nil, now: Date
     ) {
         let end = now.addingTimeInterval(Self.range)
         version = Self.currentVersion
@@ -104,7 +102,7 @@ public struct WatchState: Sendable, Hashable, Codable {
                 .compactMap { SkippedMeeting($0, showsTitle: showsTitles) }.prefix(WatchStatus.mostSkipped)),
             ownLeadMinutes: Dictionary(
                 coming.compactMap { line in line.leadOverride.map { (line.id, $0.minutes) } }, uniquingKeysWith: { first, _ in first }),
-            ringsOnPhone: ringsOnPhone, problems: outcome?.failures ?? [], pause: pause, testAlarmAt: testAlarmAt)
+            ringsOnPhone: ringsOnPhone, problems: outcome?.failures ?? [], pause: pause)
     }
 
     public func canJoin(_ id: String) -> Bool { joinable.contains { $0.id == id } }
@@ -173,8 +171,6 @@ public enum WatchRequest: Sendable, Hashable, Codable {
     case join(id: String)
     /// This meeting's own alarm time; nil follows the settings again.
     case setLeadTime(id: String, minutes: Int?)
-    /// Sets or cancels the test alarm.
-    case testAlarm(Bool)
     /// Asked when the settings are opened on the Watch.
     case settings
     case change(WatchSettingChange)

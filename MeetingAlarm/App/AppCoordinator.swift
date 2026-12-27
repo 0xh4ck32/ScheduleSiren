@@ -1,4 +1,3 @@
-import AlarmKit
 import EventKit
 import Foundation
 import MeetingAlarmCore
@@ -21,7 +20,6 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Whether an app for this link is installed. Replaced in tests: the
     /// simulator has neither Google Maps nor Waze.
     var canOpenLink: @MainActor (URL) -> Bool = { UIApplication.shared.canOpenURL($0) }
-    var alarmPermission: @MainActor () -> AlarmManager.AuthorizationState = { AlarmService.authorizationState }
     @Published var outcome: ReconciliationOutcome?
     @Published var isReconciling = false
     @Published var calendarAccessGranted = false
@@ -30,9 +28,6 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     @Published var calendarAccessDenied = false
     private var askedForCalendar = false
     @Published private(set) var alarmsDenied = false
-    @Published var testAlarmID: UUID?
-    /// Fire moment of the armed test alarm (UI status display).
-    @Published private(set) var testAlarmFireDate: Date?
     /// §6.3.6 explicit pause mirror (settings → UI).
     @Published private(set) var isPaused = false
     /// End of a timed pause, if that is why alarms are paused.
@@ -46,8 +41,6 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Delivery/observer issues (BG submit failures, observer errors) —
     /// bounded and sanitized (PR-05); shown alongside reconcile failures.
     @Published var deliveryIssues: [String] = []
-    /// Why the test alarm wasn't set, shown beside its button.
-    @Published var testAlarmIssue: String?
 
     /// Alarms ringing right now, shown by the app itself while it is open.
     @Published var ringing: [RingingAlarm] = []
@@ -86,13 +79,8 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
                     AppCoordinator.shared.reportIssue(issue)
                 }
             },
-            otherAlarmIDs: { Set([SettingsStore().testAlarm?.id.uuidString].compactMap(\.self)) },
             clock: { Date() }
         )
-        if let test = settings.testAlarm, test.date > Date() {
-            testAlarmID = test.id
-            testAlarmFireDate = test.date
-        }
         AlarmIntentHandlers.stopped = { [weak self] id in await self?.stoppedByPerson(id) }
         AlarmIntentHandlers.snoozed = { [weak self] id, minutes in await self?.alarmSnoozed(id, minutes: minutes) }
         AlarmIntentHandlers.join = { [weak self] ids in _ = await self?.joinFromAlarm(occurrenceIDs: ids) }
@@ -409,73 +397,6 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         settings.pausedUntil = paused ? until : nil
     }
 
-    // MARK: - Test alarm (PRD §3.1.7: explicit confirmation, easy cancel)
-    //
-    // Deliberately NOT in the ownership store (PoC carry-over): the observer
-    // ignores it (not app-owned). Checks remove alarms without a record, so
-    // `settings.testAlarm` tells them to leave this one alone.
-    // Production lifecycle treatment is a Phase 4 decision.
-
-    func scheduleTestAlarm() async {
-        testAlarmIssue = nil
-        // Someone can get here without having been asked. AlarmKit's refusal
-        // says nothing useful, and a missing permission is no problem to report.
-        if alarmPermission() == .notDetermined, UIApplication.shared.applicationState == .active { await grantAlarmAccess() }
-        guard alarmPermission() == .authorized else {
-            testAlarmIssue = "Schedule Siren isn't allowed to set alarms yet. Allow alarms for it in the Settings app, then try again."
-            return
-        }
-        let fireDate = Date().addingTimeInterval(120)
-        AlarmLog.app.info("test alarm: arming for \(fireDate.ISO8601Format(), privacy: .public)")
-        do {
-            // The test alarm keeps its own deterministic v1 identity
-            // (never in the ownership store — reconcile must not touch
-            // it); presented title/member metadata follow the G0 shape.
-            // Uses the chosen sound and snooze, so it tests those too.
-            let alarmID = AlarmIdentity.alarmID(occurrenceID: "poc-test-alarm", alarmDate: fireDate)
-            // Before it is set, or a check at this moment would remove it.
-            settings.testAlarm = (alarmID, fireDate)
-            let id = try await AlarmService.schedule(AlarmRequest(
-                alarmID: alarmID,
-                alarmDate: fireDate,
-                presentedTitle: "Schedule Siren Test",
-                memberIDs: ["poc-test-alarm"],
-                presentation: AlarmPresentationSpec(
-                    options: settings.alarmOptions, presentedTitle: "Schedule Siren Test", canJoin: false, showsTitles: true)
-            ))
-            testAlarmID = id
-            testAlarmFireDate = fireDate
-            AlarmLog.alarmkit.info("test alarm armed: id=\(id.uuidString, privacy: .public)")
-        } catch {
-            settings.testAlarm = nil
-            AlarmLog.alarmkit.error("test alarm failed: \(error.localizedDescription, privacy: .public)")
-            FieldReports.send(ProblemReport(.testAlarmNotSet, error: error))
-            testAlarmIssue = "The test alarm couldn't be set. Please try again."
-        }
-    }
-
-    func cancelTestAlarm() {
-        guard let id = testAlarmID else { return }
-        AlarmLog.app.info("test alarm: cancelling \(id.uuidString, privacy: .public)")
-        try? AlarmService.cancel(alarmID: id.uuidString)
-        settings.testAlarm = nil
-        testAlarmID = nil
-        testAlarmFireDate = nil
-    }
-
-    /// Test affordance (PoC T2 alarm delivery): driven by the
-    /// `-MAArmTestAlarm` launch argument, mirroring `-MAUITestReset`.
-    /// Arms the 2-minute test alarm at launch so presentation can be
-    /// verified on a physical device via screen capture — no manual
-    /// interaction needed. Inert without the argument. (Not DEBUG-gated:
-    /// required in the Release build on the test device; the argument gate
-    /// keeps it inert in normal use, and a Debug build cannot update over
-    /// the installed Release one — get-task-allow mismatch.)
-    func armTestAlarmIfNeeded() {
-        guard CommandLine.arguments.contains("-MAArmTestAlarm") else { return }
-        Task { await scheduleTestAlarm() }
-    }
-
     /// Lists every alarm iOS holds for this app, before and after a check, for
     /// `devicectl ... --console`: nothing outside the app can read them.
     /// Inert without `-MAListAlarms`, and prints no titles (PR-05).
@@ -633,11 +554,6 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Core decides which of these the user stopped, and remembers it. A
     /// snoozed alarm stays registered, so it never ends up here.
     private func alarmsStopped(_ ids: Set<String>) async {
-        if let testAlarmID, ids.contains(testAlarmID.uuidString) {
-            settings.testAlarm = nil
-            self.testAlarmID = nil
-            testAlarmFireDate = nil
-        }
         let vanished = await coordinator.alarmsDisappeared(ids, selfCancelled: scheduler.recentlyCancelledIDs)
         guard vanished > 0 else { return }
         AlarmLog.app.info("observer: \(vanished, privacy: .public) alarm(s) stopped or lost (FR-07)")

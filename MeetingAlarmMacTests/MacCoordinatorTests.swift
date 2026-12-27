@@ -75,15 +75,6 @@ final class Rig {
         #expect(rig.app.alerts.isEmpty)
     }
 
-    /// Checks remove alerts that belong to no meeting, but not this one.
-    @Test func aCheckLeavesTheTestAlertAlone() async throws {
-        let rig = Rig(startsIn: 3600)
-        rig.app.sendTestAlert()
-        try await Task.sleep(for: .milliseconds(300))
-        await rig.app.check()
-        #expect(await rig.waits { rig.app.alerts.contains { $0.id == MacCoordinator.testAlertID.uuidString } })
-    }
-
     /// The setting for people who leave alerts to the iPhone.
     @Test func alertsCanBeLeftToTheIPhone() async throws {
         let rig = Rig { $0.alertsOnMac = false }

@@ -249,8 +249,8 @@ import Testing
     /// What makes a report useful stays.
     @Test(arguments: ["com.apple.AlarmKit.Alarm", "NSCocoaErrorDomain", "CKErrorDomain", "BGTaskSchedulerErrorDomain"])
     func kindsOfErrorsStay(domain: String) {
-        let event = ProblemReporter.event(for: ProblemReport(.testAlarmNotSet, error: NSError(domain: domain, code: -1)))
-        #expect(ReportSanitizer.clean(event)?.tags == ["problem": "testAlarmNotSet", "error_domain": domain, "error_code": "-1"])
+        let event = ProblemReporter.event(for: ProblemReport(.alarmsNotSet, error: NSError(domain: domain, code: -1)))
+        #expect(ReportSanitizer.clean(event)?.tags == ["problem": "alarmsNotSet", "error_domain": domain, "error_code": "-1"])
     }
 
     @Test(arguments: ["EXC_BREAKPOINT", "SIGABRT", "NSInvalidArgumentException", "MXHangDiagnostic", "WatchdogTermination", "C++ Exception"])

@@ -139,19 +139,14 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         keepScreenshot("upcoming")
     }
 
-    func test2TheStatusPageChecksAndSetsATestAlarm() {
+    func test2TheStatusPageChecksTheAlarms() {
         open("Alarm status")
         XCTAssertTrue(element("Ready").waitForExistence(timeout: 10))
         keepScreenshot("status")
-        let test = app.buttons["Try a test alarm"]
-        scrollTo(test)
-        tapPromptly(test)
-        let cancel = app.buttons["Cancel test alarm"]
-        XCTAssertTrue(element("Rings at").waitForExistence(timeout: 30), "The iPhone never confirmed the test alarm")
-        scrollTo(cancel)
-        keepScreenshot("test-alarm")
-        tapPromptly(cancel)
-        XCTAssertTrue(test.waitForExistence(timeout: 30))
+        let check = app.buttons["Check now"]
+        scrollTo(check)
+        tapPromptly(check)
+        XCTAssertTrue(check.waitForExistence(timeout: 30), "The iPhone never answered")
     }
 
     /// Looks through the whole list from the top, in drags that never pass a
