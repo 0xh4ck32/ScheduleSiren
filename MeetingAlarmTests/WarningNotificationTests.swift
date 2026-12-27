@@ -52,16 +52,4 @@ final class WarningNotificationTests {
         try await check(failures: ["Fictional problem."], isAppOpen: true)
         #expect(center.posted == 0)
     }
-
-    /// Checks remove alarms that belong to no meeting. After a restart the app
-    /// must still know which one is the test alarm.
-    @Test func theTestAlarmIsRemembered() throws {
-        let settings = SettingsStore(defaults: try #require(UserDefaults(suiteName: suite)))
-        #expect(settings.testAlarm == nil)
-        let id = UUID()
-        settings.testAlarm = (id, now)
-        #expect(settings.testAlarm?.id == id)
-        settings.testAlarm = nil
-        #expect(settings.testAlarm == nil)
-    }
 }

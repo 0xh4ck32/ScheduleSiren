@@ -30,7 +30,7 @@ struct SoundSettingsPage: View {
                     .accessibilityAddTraits(selection.wrappedValue == sound ? .isSelected : [])
                 }
             } footer: {
-                Text("Tap a sound to hear it. The \(deviceName) alarm sound can't be previewed here; use a test alarm to hear it.")
+                Text("Tap a sound to hear it. The \(deviceName) alarm sound can't be previewed here.")
                     .foregroundStyle(Theme.secondaryText)
             }
             Section {

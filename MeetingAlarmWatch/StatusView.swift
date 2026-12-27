@@ -1,7 +1,7 @@
 import MeetingAlarmCore
 import SwiftUI
 
-/// Whether the alarms are set, a check on request, and the test alarm. The
+/// Whether the alarms are set, and a check on request. The
 /// same facts as on the iPhone's own status page.
 struct StatusView: View {
     @ObservedObject var model: WatchModel
@@ -39,24 +39,6 @@ struct StatusView: View {
             if let pause = state.status?.pause, !pause.devices.isEmpty {
                 Section("Your devices") { DeviceRows(overview: pause) }
             }
-            testAlarm(state.status?.testAlarmAt.flatMap { $0 > now ? $0 : nil })
-        }
-    }
-
-    private func testAlarm(_ date: Date?) -> some View {
-        Section {
-            if let date { LabeledContent("Test alarm", value: "Rings at \(date.formatted(.dateTime.hour().minute()))") }
-            if model.isChangingTest {
-                WaitingRow()
-            } else if date != nil {
-                Button("Cancel test alarm", role: .destructive) { Task { await model.setTestAlarm(false) } }
-            } else {
-                Button("Try a test alarm") { Task { await model.setTestAlarm(true) } }
-            }
-        } header: {
-            Text("Test alarm")
-        } footer: {
-            Text("Rings on your iPhone and here in 2 minutes.")
         }
     }
 

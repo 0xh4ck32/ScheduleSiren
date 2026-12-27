@@ -17,7 +17,7 @@ struct MeetingAlarmWatchTests {
     private func state(
         health: SnapshotHealth = .healthy, states: [SnapshotAlarmState] = [.verified], pausedUntil: Date? = nil,
         confirmed: Bool = true, needsSetup: Bool = false, title: String? = "Fictional Review", lead: Double = 0, age: TimeInterval = 0,
-        ringsOnPhone: Bool = true, testAlarmAt: Date? = nil, problems: [String] = [], pause: PauseOverview? = nil
+        ringsOnPhone: Bool = true, problems: [String] = [], pause: PauseOverview? = nil
     ) -> WatchState {
         let now = Date()
         let meetings = states.enumerated().map { index, alarm in
@@ -45,7 +45,7 @@ struct MeetingAlarmWatchTests {
             verifiedAlarmCount: meetings.count, unscheduledCount: 0, coverageEnd: nil, health: health, failures: problems)
         return WatchState(
             snapshot: snapshot, outcome: outcome, needsSetup: needsSetup, showsTitles: title != nil, ringsOnPhone: ringsOnPhone,
-            pause: pause, testAlarmAt: testAlarmAt, now: now)
+            pause: pause, now: now)
     }
 
     private func show(_ state: WatchState) async throws {
@@ -67,7 +67,7 @@ struct MeetingAlarmWatchTests {
     }
 
     @Test func theOtherPagesAreDrawn() async throws {
-        let current = state(testAlarmAt: Date() + 100, problems: ["Fictional problem"])
+        let current = state(problems: ["Fictional problem"])
         try await show(current)
         for page in [WatchPage.upcoming, .status, .settings] {
             model.path = [page]
@@ -223,16 +223,15 @@ struct MeetingAlarmWatchTests {
         model.problem = nil
     }
 
-    @Test func alarmTimesChecksAndTheTestAlarmGoToTheIPhone() async throws {
+    @Test func alarmTimesAndChecksGoToTheIPhone() async throws {
         let current = state()
         while model.isRefreshing { try await Task.sleep(for: .milliseconds(50)) }
         var asked: [WatchRequest] = []
         answer(WatchReply(result: .done, state: current)) { asked.append($0) }
         await model.setLeadTime(5, for: "0")
         await model.check()
-        await model.setTestAlarm(true)
-        #expect(asked == [.setLeadTime(id: "0", minutes: 5), .refresh, .testAlarm(true)])
-        #expect(model.pendingTimes.isEmpty && !model.isRefreshing && !model.isChangingTest)
+        #expect(asked == [.setLeadTime(id: "0", minutes: 5), .refresh])
+        #expect(model.pendingTimes.isEmpty && !model.isRefreshing)
     }
 
     @Test func shortcutsAnswerForTheIPhone() async throws {

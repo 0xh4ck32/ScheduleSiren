@@ -14,12 +14,6 @@ struct MeetingAlarmApp: App {
         AppCoordinator.resetTestStateIfNeeded()
         #endif
         ProblemReporter.start()
-        // Remote alarm-delivery test (PoC T2): -MAArmTestAlarm arms the
-        // 2-minute test alarm at launch so presentation can be verified
-        // on a physical device without manual interaction. Launch-argument
-        // gated (inert in normal use); intentionally NOT DEBUG-gated so it
-        // is present in the Release build deployed to the test device.
-        AppCoordinator.shared.armTestAlarmIfNeeded()
         BGRefreshManager.register()
         AppCoordinator.shared.reviewAlarmsIfNeeded()
         AppCoordinator.shared.startAlarmObserver()

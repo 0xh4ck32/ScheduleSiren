@@ -407,7 +407,7 @@ public actor ReconciliationCoordinator {
     // MARK: - Answers shared between devices
 
     /// What the other devices need to know after the person answered this
-    /// alarm. nil for the test alarm and for alarms set by older builds.
+    /// alarm. nil for alarms set by older builds.
     public func answeredAlarm(_ alarmID: String) async -> AnsweredAlarm? {
         await serialized { await self.findAnswered(alarmID) }
     }

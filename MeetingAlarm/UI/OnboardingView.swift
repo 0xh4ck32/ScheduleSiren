@@ -227,20 +227,6 @@ struct OnboardingView: View {
             } else {
                 denied("Meetings won't ring until you allow what's missing. The Today screen will remind you.")
             }
-            if coordinator.alarmAuthorized {
-                Section {
-                    if let date = coordinator.testAlarmFireDate {
-                        LabeledContent("Test alarm", value: "Rings at \(date.formatted(.dateTime.hour().minute().second()))")
-                        Button("Cancel test alarm", role: .destructive) { coordinator.cancelTestAlarm() }
-                    } else {
-                        Button("Try a test alarm") { run { await coordinator.scheduleTestAlarm() } }
-                        if let issue = coordinator.testAlarmIssue { Text(issue).foregroundStyle(Theme.warning) }
-                    }
-                } footer: {
-                    Text("Rings in 2 minutes. Lock your \(deviceName) to see it full screen.")
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
         } actions: {
             primary("Done") { run { await coordinator.finishOnboarding() } }
         }

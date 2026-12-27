@@ -84,7 +84,7 @@ extension AppCoordinator {
         WatchState(
             snapshot: PoCStores.snapshotStore?.read(), outcome: outcome, needsSetup: needsOnboarding,
             showsTitles: settings.snapshotShowsTitles, ringsOnPhone: settings.ringsOnThisDevice,
-            pause: sharing?.overview(now: Date()), testAlarmAt: testAlarmFireDate, now: Date())
+            pause: sharing?.overview(now: Date()), now: Date())
     }
 
     private var watchSettings: WatchSettings { WatchSettings(settings, calendars: CalendarService.calendarChoices()) }
@@ -106,11 +106,6 @@ extension AppCoordinator {
         case .pause(let until): await setPaused(true, until: until, source: .watch)
         case .resume: await setPaused(false, source: .watch)
         case .setLeadTime(let id, let minutes): await setLeadTime(minutes: minutes, for: id)
-        case .testAlarm(let isOn):
-            if outcome == nil { await reconcile(.watch) }
-            if isOn { await scheduleTestAlarm() } else { cancelTestAlarm() }
-            // Its own result: a problem with a meeting's alarm is another matter.
-            return WatchReply(result: !isOn || testAlarmFireDate != nil ? .done : .failed, state: watchState)
         case .settings:
             if outcome == nil { await reconcile(.watch) }
             return WatchReply(result: .done, state: watchState, settings: watchSettings)

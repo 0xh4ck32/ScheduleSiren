@@ -1,6 +1,5 @@
 import EventKit
 import MeetingAlarmCore
-import os
 import SwiftUI
 import Testing
 import UserNotifications
@@ -27,7 +26,6 @@ final class ScreenTests {
         app.settings.sendsProblemReports = false
         app.outcome = nil
         app.deliveryIssues = []
-        app.testAlarmIssue = nil
         app.joinChoices = []
         app.ringing = []
         app.calendarAccessGranted = true
@@ -529,25 +527,6 @@ final class ScreenTests {
         #expect(await screen.shows("Setup isn't finished"))
     }
 
-    /// Happened on an iPad in the field: without the permission, AlarmKit's
-    /// refusal became "Please try again" and a problem report.
-    @Test func aTestAlarmWithoutPermissionSaysWhyAndReportsNothing() async throws {
-        let reports = OSAllocatedUnfairLock(initialState: 0)
-        FieldReports.connect(.init(problem: { _ in reports.withLock { $0 += 1 } }, step: { _ in }))
-        app.alarmPermission = { .denied }
-        defer {
-            FieldReports.connect(nil)
-            app.alarmPermission = { AlarmService.authorizationState }
-        }
-        let screen = try ScreenHost(SettingsView(coordinator: app))
-        defer { screen.close() }
-        await screen.tap("Try a test alarm")
-        #expect(await screen.shows("isn't allowed to set alarms yet"))
-        #expect(app.testAlarmFireDate == nil)
-        #expect(app.settings.testAlarm == nil)
-        #expect(reports.withLock { $0 } == 0)
-    }
-
     /// Taking calendar access back leaves the alarms, and Today says so.
     @Test func todaySaysWhatHappensWithoutCalendarAccess() async throws {
         app.calendarAccessGranted = false
@@ -665,7 +644,6 @@ final class ScreenTests {
         #expect(reply.settings?.leadMinutes == 10 && app.settings.leadMinutes == 10)
         #expect(await app.answer(.change(.ringsOnPhone(false))).state.status?.ringsOnPhone == false)
         _ = await app.answer(.setLeadTime(id: "gone", minutes: 5))
-        #expect(await app.answer(.testAlarm(false)).state.status?.testAlarmAt == nil)
     }
 
     @Test func aMeetingKeepsItsOwnAlarmTime() async {
@@ -764,7 +742,7 @@ final class ScreenTests {
         app.alarmAuthorized = false
         let screen = try ScreenHost(SettingsView(coordinator: app), size: CGSize(width: 402, height: 4000))
         defer { screen.close() }
-        for text in ["Alarm time", "Try a test alarm", "Allow"] { #expect(await screen.shows(text), "\(text)") }
+        for text in ["Alarm time", "Send problem reports", "Allow"] { #expect(await screen.shows(text), "\(text)") }
         #expect(!screen.labels.contains { $0.contains("Advance notice") || $0.contains("Grant") || $0.contains("Arm ") })
         let status = try ScreenHost(SyncHealthView(coordinator: app))
         defer { status.close() }

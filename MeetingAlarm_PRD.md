@@ -69,7 +69,7 @@ The app is designed for busy professionals with back-to-back meetings. It is not
 4. Default to alarms at the event start, with optional presets and a custom lead time.
 5. Present a preview showing included/excluded events and alarm times.
 6. Enable automatic scheduling after user confirmation, reconcile, and report verified results.
-7. Offer a test alarm (with explicit confirmation and easy cancel) and show how to add a widget.
+7. Show how to add a widget. There is no test alarm (owner decision 2026-12-26).
 8. If a permission is denied, show the affected feature, actionable recovery instructions, and no false success state. Allow the user to explore the app without scheduling.
 
 EventKit requires full-access authorization to read events; there is no separate read-only API permission. Despite that permission scope, the app must never mutate the calendar database.
@@ -317,7 +317,7 @@ Sequence: finish the iPhone MVP gaps that the Watch reuses (snooze, Join, Live A
 | WR-06 | Verify on hardware that forwarded alarms present Stop and Snooze on the Watch and that Snooze on the Watch matches the iPhone behavior (FR-07). |
 | WR-07 | Show the age of the data received from the iPhone. Never show "armed" from a stale snapshot (FR-15). |
 | WR-09 | A settings page that changes the iPhone's settings: ringing on the iPhone, alarm times, sound, volume, snooze, calendars, keywords, alarm hours, filters and hidden titles. The settings are asked for when the page opens and not saved on the Watch. |
-| WR-10 | Alarm status with a check on request, which devices are paused, and a test alarm that rings on the iPhone. |
+| WR-10 | Alarm status with a check on request, and which devices are paused. |
 | WR-11 | Shortcuts and Siri: Next Meeting, Sync, Pause and Resume, answered only when the iPhone confirmed the change. No Join: watchOS can't open a video call. |
 | WR-08 | Sync only through WatchConnectivity between the paired devices. No server, iCloud, or network transfer. Send only the minimum widget-level data; the place, people and notes of one meeting only when it is opened on the Watch, which does not save them, and not while titles are hidden (FR-23). |
 

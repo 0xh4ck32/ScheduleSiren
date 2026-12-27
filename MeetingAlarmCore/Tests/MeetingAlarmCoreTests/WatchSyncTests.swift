@@ -164,7 +164,7 @@ private func alarm(_ s: WatchState, now: Date) -> WidgetContent.Alarm? { WidgetC
 
 @Test func messagesSurviveTheTrip() throws {
     let requests: [WatchRequest] = [.refresh, .setAlarm(id: "a", enabled: false), .pause(until: at(12)), .pause(until: nil), .resume, .join(id: "a"),
-                                   .setLeadTime(id: "a", minutes: 10), .setLeadTime(id: "a", minutes: nil), .testAlarm(true), .settings,
+                                   .setLeadTime(id: "a", minutes: 10), .setLeadTime(id: "a", minutes: nil), .settings,
                                    .change(.extraLeadMinutes([10, 0])), .change(.calendar(id: "work", rings: false)), .change(.workingHours(nil)),
                                    .change(.calendarLead(id: "work", minutes: nil)), .change(.ringsOnPhone(false))]
     for request in requests {

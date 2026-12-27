@@ -71,7 +71,7 @@ struct RingingAlarmView: View {
         let meetings = (coordinator.outcome?.lines ?? []).filter { alarm.memberIDs.contains($0.id) }
         return VStack(spacing: 24) {
             if meetings.isEmpty {
-                Text(alarm.id == coordinator.testAlarmID ? "Test alarm" : "Meeting").font(.largeTitle.bold())
+                Text("Meeting").font(.largeTitle.bold())
             }
             ForEach(meetings) { meeting in
                 VStack(spacing: 8) {

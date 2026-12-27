@@ -169,7 +169,7 @@ enum ProblemReporter {
     private static func sendTestReport() {
         #if DEBUG
         switch testReport {
-        case "problem": FieldReports.send(ProblemReport(.testAlarmNotSet, error: CocoaError(.featureUnsupported)))
+        case "problem": FieldReports.send(ProblemReport(.alarmsNotSet, error: CocoaError(.featureUnsupported)))
         case "crash":
             // Later, so that the report of an earlier crash gets sent.
             Task {

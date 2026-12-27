@@ -198,7 +198,7 @@ class MeetingAlarmUITestCase: XCTestCase {
     }
 
     /// Scrolls the screen until the element exists — Form cells render
-    /// lazily, so deep sections (Debug, Test alarm, Calendars) need
+    /// lazily, so deep sections (Debug, Calendars) need
     /// explicit swiping. Element proxies re-resolve as cells render.
     @discardableResult
     func reveal(_ element: XCUIElement, maxSwipes: Int = 12) -> Bool {
@@ -947,7 +947,6 @@ final class CalendarUITests: MeetingAlarmUITestCase {
         captureScreen("15b-setup-reports")
         button("Don't send").tap()
         XCTAssertTrue(text("You're all set").appears(within: 5))
-        XCTAssertTrue(button("Try a test alarm").exists)
         captureScreen("16-setup-finish")
         button("Done").tap()
         XCTAssertTrue(tab("Today").appears(within: 10))
@@ -1020,11 +1019,6 @@ final class PermissionUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(text("Setup isn't finished").appears(within: 5), "There is no plan to show without a calendar")
         XCTAssertTrue(textStarting("Meetings won't ring until you allow").exists)
         captureScreen("18-setup-not-finished")
-        // The alarms were allowed, so they can still be tried.
-        button("Try a test alarm").tap()
-        XCTAssertTrue(button("Cancel test alarm").appears(within: 10))
-        button("Cancel test alarm").tap()
-        XCTAssertTrue(button("Try a test alarm").appears(within: 10))
         button("Done").tap()
         XCTAssertTrue(button("Turn on calendar access in Settings").appears(within: 10), "Today must say what is missing")
         captureScreen("19-today-calendar-refused")
@@ -1087,7 +1081,7 @@ final class PermissionUITests: MeetingAlarmUITestCase {
     }
 }
 
-/// Pausing, the test alarm and alarm status.
+/// Pausing and alarm status.
 final class PauseUITests: MeetingAlarmUITestCase {
     /// §6.3.6 pause round-trip: confirmation dialog, Today banner,
     /// resume restores the agenda state.
@@ -1214,33 +1208,6 @@ final class PauseUITests: MeetingAlarmUITestCase {
         button("Resume").tap()
         XCTAssertTrue(textContaining("may still be paused").appears(within: 25))
         captureScreen("29-still-paused-elsewhere")
-    }
-
-    /// PRD §3.1.7 test alarm: arm → armed status → cancel.
-    func testTestAlarmArmCancel() throws {
-        ensurePermissions()
-        openSettings()
-        let arm = button("Try a test alarm")
-        XCTAssertTrue(reveal(arm), "Test alarm arm button not found")
-        arm.tap()
-        // The armed status is a LabeledContent value — XCUITest exposes
-        // it as a combined staticText ("Test alarm, Rings at …").
-        XCTAssertTrue(
-            textContaining("Rings at").appears(within: 10),
-            "Armed test alarm must show its fire moment"
-        )
-        // Checks remove alarms that belong to no meeting, but never this one,
-        // also after a restart.
-        app.terminate()
-        app.launchArguments = []
-        app.launch()
-        openSettings()
-        let cancel = button("Cancel test alarm")
-        XCTAssertTrue(reveal(cancel), "The test alarm must survive a restart and the check at launch")
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(textContaining("Rings at").exists)
-        cancel.tap()
-        XCTAssertTrue(arm.appears(within: 5), "Cancel must restore the arm button")
     }
 
     /// iOS asks for this permission only once per install.
