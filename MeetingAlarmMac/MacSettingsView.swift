@@ -64,7 +64,7 @@ struct GeneralSettings: View {
                     }))
                 Link("Privacy policy", destination: privacyPolicyURL)
             } footer: {
-                Footer(problemReportsNote)
+                Footer(ProblemReportText.summary)
             }
         }
     }

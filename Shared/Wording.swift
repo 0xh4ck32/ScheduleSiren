@@ -20,15 +20,15 @@ let deviceName = "Mac"
 let deviceName = Bundle.main.object(forInfoDictionaryKey: "MADeviceName") as? String ?? "iPhone"
 #endif
 
-let problemReportsNote = "\(ProblemReportText.sent) \(ProblemReportText.neverSent)"
-
 /// The question about problem reports, in setup and once after an update.
+/// Short on purpose: the privacy policy, linked beside it, has the details.
 enum ProblemReportText {
     static let title = "Send problem reports?"
-    static let purpose = "If Schedule Siren crashes, stops responding or can't set an \(alarmNoun), a report helps us fix it. It goes to Sentry, the service that stores reports for us."
-    static let sent = "A report says what went wrong, the app's latest steps, your device model and the system version."
-    static let neverSent = "It never includes your meetings, calendars, places, people or links."
-    static let choice = "Nothing is sent unless you agree. You can change this in Settings at any time."
+    static let summary = "\(purpose) They go to Sentry, our error-tracking service, and never include your meetings."
+    static let purpose = "Reports help us fix crashes and missed \(alarmNoun)s."
+    static let sent = "What went wrong, the app's latest steps and your device type. It goes to Sentry, our error-tracking service."
+    static let neverSent = "Your meetings and calendars are never included."
+    static let choice = "You can change this in Settings."
     static let agree = "Send reports"
     static let decline = "Don't send"
 }

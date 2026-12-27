@@ -373,7 +373,7 @@ struct SettingsView: View {
                 .tint(Theme.switchOn)
             Link("Privacy policy", destination: privacyPolicyURL)
         } footer: {
-            Text(problemReportsNote)
+            Text(ProblemReportText.summary)
                 .foregroundStyle(Theme.secondaryText)
         }
     }
