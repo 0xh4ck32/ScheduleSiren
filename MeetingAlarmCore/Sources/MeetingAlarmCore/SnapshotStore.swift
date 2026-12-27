@@ -20,7 +20,7 @@ public struct SnapshotStore: Sendable {
     /// snapshot even if the writer is interrupted (PRD §6.3).
     public func write(_ snapshot: SyncSnapshot) throws {
         let data = try JSONEncoder().encode(snapshot)
-        try data.write(to: snapshotURL, options: .atomic)
+        try data.writeOutsideBackups(to: snapshotURL)
     }
 
     /// Reads the snapshot, rejecting any version this build doesn't understand

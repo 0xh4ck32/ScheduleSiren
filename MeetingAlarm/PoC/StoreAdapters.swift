@@ -11,6 +11,8 @@ struct EventKitCalendarReader: CalendarReading {
     func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) throws -> [MeetingOccurrence] {
         try CalendarService.fetchOccurrences(from: from, to: to, calendarIDs: calendarIDs)
     }
+
+    func lacksCalendar(in ids: [String]) -> Bool { CalendarService.lacksCalendar(in: ids) }
 }
 
 // MARK: - Persistence adapters

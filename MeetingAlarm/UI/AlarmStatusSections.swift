@@ -62,6 +62,10 @@ struct AlarmStatusSections: View {
         }
         if !coordinator.calendarAccessGranted || !coordinator.alarmAuthorized {
             Section("Permissions needed") {
+                // Whether the alarms already set still ring.
+                if coordinator.calendarAccessDenied, let failures = coordinator.outcome?.failures {
+                    ForEach(failures, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.warning) }
+                }
                 if !coordinator.calendarAccessGranted {
                     if coordinator.calendarAccessDenied {
                         settingsButton("Turn on calendar access in Settings")
@@ -138,5 +142,34 @@ struct WarningOffer: View {
                 Button("Not now") { coordinator.declineWarnings() }
             }
         }
+    }
+}
+
+
+/// Asks whoever set up the app before setup asked (PR-09). Stays until answered.
+struct ProblemReportOffer: View {
+    @ObservedObject var coordinator: AppCoordinator
+
+    var body: some View {
+        if coordinator.settings.problemReportChoice == nil {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ProblemReportText.title).font(.headline)
+                    Text("\(ProblemReportText.purpose) \(problemReportsNote)")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Button(ProblemReportText.agree) { answer(true) }
+                Button(ProblemReportText.decline) { answer(false) }
+                Link("Privacy policy", destination: privacyPolicyURL)
+            } footer: {
+                Text(ProblemReportText.choice).foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    private func answer(_ agrees: Bool) {
+        coordinator.objectWillChange.send()
+        ProblemReporter.choose(agrees, in: coordinator.settings)
     }
 }

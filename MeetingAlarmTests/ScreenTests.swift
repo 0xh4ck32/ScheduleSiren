@@ -1,5 +1,6 @@
 import EventKit
 import MeetingAlarmCore
+import os
 import SwiftUI
 import Testing
 import UserNotifications
@@ -23,8 +24,10 @@ final class ScreenTests {
     private func reset() {
         for key in SettingsStore.allKeys { UserDefaults.standard.removeObject(forKey: key) }
         app.settings.onboardingCompleted = true
+        app.settings.sendsProblemReports = false
         app.outcome = nil
         app.deliveryIssues = []
+        app.testAlarmIssue = nil
         app.joinChoices = []
         app.ringing = []
         app.calendarAccessGranted = true
@@ -444,7 +447,7 @@ final class ScreenTests {
         await screen.tap("Show meeting titles in alarms and widgets")
         #expect(!app.settings.snapshotShowsTitles)
         await screen.tap("Send problem reports")
-        #expect(!app.settings.sendsProblemReports)
+        #expect(app.settings.sendsProblemReports)
         #expect(await screen.shows("Privacy policy"))
     }
 
@@ -504,7 +507,70 @@ final class ScreenTests {
         #expect(await screen.shows("How should it ring?"))
         #expect(await screen.shows("Volume"))
         await screen.tap("Continue")
+        #expect(await screen.shows("Setup isn't finished"), "Reports were answered before, so setup doesn't ask")
+    }
+
+    /// PR-09: setup asks, and nothing is decided before the answer.
+    @Test(arguments: [("Send reports", true), ("Don't send", false)])
+    func setupAsksAboutProblemReports(answer: String, sends: Bool) async throws {
+        UserDefaults.standard.removeObject(forKey: "settings.sendsProblemReports.v1")
+        app.calendarAccessGranted = false
+        app.alarmAuthorized = false
+        let screen = try ScreenHost(OnboardingView(coordinator: app))
+        defer { screen.close() }
+        for button in ["Get started", "Not now", "Not now", "Continue"] { await screen.tap(button) }
+        #expect(await screen.shows("Send problem reports?"))
+        #expect(await screen.shows("never includes your meetings"))
+        #expect(await screen.shows("Privacy policy"))
+        #expect(app.settings.problemReportChoice == nil)
+        try await screen.save("setup-reports")
+        await screen.tap(answer)
+        #expect(app.settings.problemReportChoice == sends)
         #expect(await screen.shows("Setup isn't finished"))
+    }
+
+    /// Happened on an iPad in the field: without the permission, AlarmKit's
+    /// refusal became "Please try again" and a problem report.
+    @Test func aTestAlarmWithoutPermissionSaysWhyAndReportsNothing() async throws {
+        let reports = OSAllocatedUnfairLock(initialState: 0)
+        FieldReports.connect(.init(problem: { _ in reports.withLock { $0 += 1 } }, step: { _ in }))
+        app.alarmPermission = { .denied }
+        defer {
+            FieldReports.connect(nil)
+            app.alarmPermission = { AlarmService.authorizationState }
+        }
+        let screen = try ScreenHost(SettingsView(coordinator: app))
+        defer { screen.close() }
+        await screen.tap("Try a test alarm")
+        #expect(await screen.shows("isn't allowed to set alarms yet"))
+        #expect(app.testAlarmFireDate == nil)
+        #expect(app.settings.testAlarm == nil)
+        #expect(reports.withLock { $0 } == 0)
+    }
+
+    /// Taking calendar access back leaves the alarms, and Today says so.
+    @Test func todaySaysWhatHappensWithoutCalendarAccess() async throws {
+        app.calendarAccessGranted = false
+        app.calendarAccessDenied = true
+        app.outcome = outcome(
+            health: .needsAttention, failures: ["Calendar access isn't turned on. Alarms already set will still ring, but won't be updated."], wasRead: false)
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Turn on calendar access in Settings"))
+        #expect(await screen.shows("Alarms already set will still ring"))
+    }
+
+    /// Whoever set up an older build is asked on Today, once.
+    @Test func todayAsksWhoWasNeverAsked() async throws {
+        UserDefaults.standard.removeObject(forKey: "settings.sendsProblemReports.v1")
+        app.outcome = outcome([line("Next", 0.4 * soon)])
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Send problem reports?"))
+        try await screen.save("today-reports")
+        await screen.tap("Don't send")
+        #expect(app.settings.problemReportChoice == false)
+        #expect(!screen.labels.contains("Send problem reports?"))
     }
 
     @Test func setupWithPermissionsShowsCalendarsAndAPreview() async throws {

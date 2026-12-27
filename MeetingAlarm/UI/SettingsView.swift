@@ -238,8 +238,8 @@ struct SettingsView: View {
         Toggle(isOn: Binding(
             get: { selectedCalendarIDs.contains(choice.id) },
             set: { isOn in
-                if isOn { selectedCalendarIDs.insert(choice.id) }
-                else { selectedCalendarIDs.remove(choice.id) }
+                selectedCalendarIDs = Set(ChosenCalendars.turning(
+                    choice.id, on: isOn, chosen: Array(selectedCalendarIDs), available: calendarChoices.map(\.id)))
                 coordinator.settings.selectedCalendarIDs = Array(selectedCalendarIDs)
                 Task { await coordinator.reconcile() }
             }
@@ -369,8 +369,7 @@ struct SettingsView: View {
                 get: { coordinator.settings.sendsProblemReports },
                 set: {
                     coordinator.objectWillChange.send()
-                    coordinator.settings.sendsProblemReports = $0
-                    ProblemReporter.update(isOn: $0)
+                    ProblemReporter.choose($0, in: coordinator.settings)
                 }))
                 .tint(Theme.switchOn)
             Link("Privacy policy", destination: privacyPolicyURL)
@@ -389,6 +388,8 @@ struct SettingsView: View {
                 Spacer()
                 if coordinator.calendarAccessGranted {
                     Text("Allowed").foregroundStyle(Theme.verified)
+                } else if coordinator.calendarAccessDenied {
+                    openSettingsButton
                 } else {
                     Button("Allow") {
                         Task { await coordinator.grantCalendarAccess() }
@@ -400,6 +401,8 @@ struct SettingsView: View {
                 Spacer()
                 if coordinator.alarmAuthorized {
                     Text("Allowed").foregroundStyle(Theme.verified)
+                } else if coordinator.alarmsDenied {
+                    openSettingsButton
                 } else {
                     Button("Allow") {
                         Task { await coordinator.grantAlarmAccess() }
@@ -428,6 +431,13 @@ struct SettingsView: View {
         }
     }
 
+    /// iOS doesn't ask again after a refusal.
+    private var openSettingsButton: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        }
+    }
+
     // MARK: - Test alarm (PRD §3.1.7)
 
     private var testAlarmSection: some View {
@@ -441,6 +451,7 @@ struct SettingsView: View {
                 Button("Try a test alarm") {
                     Task { await coordinator.scheduleTestAlarm() }
                 }
+                if let issue = coordinator.testAlarmIssue { Text(issue).foregroundStyle(Theme.warning) }
             }
         } header: {
             Text("Test alarm")

@@ -366,6 +366,8 @@ final class MeetingAlarmMacUITests: XCTestCase {
         button("Continue").click()
         see("Your next 7 days", within: 10)
         button("Continue").click()
+        see("Send problem reports?", within: 10)
+        button("Don't send").click()
         see("You're all set", within: 10)
         button("Turn on alerts").click()
         waitUntil("Setup is gone") { !self.shows("You're all set") }
@@ -401,6 +403,10 @@ final class MeetingAlarmMacUITests: XCTestCase {
         see("Your alerts", within: 5)
         next.click()
         see("Your next 7 days", within: 10)
+        next.click()
+        see("Send problem reports?", within: 10)
+        button("Send reports").click()
+        see("You're all set", within: 10)
     }
 
     // MARK: - Helpers

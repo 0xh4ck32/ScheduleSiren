@@ -31,6 +31,16 @@ private func event(_ configure: (EKEvent) -> Void = { _ in }) -> EKEvent {
     #expect(meeting.participation == nil)
 }
 
+@Test func onlyAClearNoCountsAsTakenBack() {
+    #expect(CalendarService.access(for: .fullAccess) == .granted)
+    for status in [EKAuthorizationStatus.denied, .restricted, .writeOnly] { #expect(CalendarService.access(for: status) == .revoked) }
+    #expect(CalendarService.access(for: .notDetermined) == .undetermined)
+}
+
+@Test func withoutAChosenCalendarNothingIsRead() throws {
+    #expect(try CalendarService.fetchOccurrences(from: .now, to: .now + 3600, calendarIDs: []).isEmpty)
+}
+
 @Test func anEventWithoutDatesIsSkipped() {
     #expect(CalendarService.normalize(EKEvent(eventStore: EKEventStore())) == nil)
 }
@@ -58,4 +68,22 @@ private func event(_ configure: (EKEvent) -> Void = { _ in }) -> EKEvent {
     let replies: [(EKParticipantStatus, EventPerson.Reply?)] = [
         (.accepted, .accepted), (.declined, .declined), (.tentative, .tentative), (.pending, .waiting), (.unknown, nil), (.delegated, nil)]
     for (status, reply) in replies { #expect(CalendarService.reply(status) == reply) }
+}
+
+/// EventKit ignores the availability set on an event that is in no calendar,
+/// and makes events only itself, so the test gives them another class.
+private final class FreeEvent: EKEvent {
+    override var availability: EKEventAvailability { get { .free } set {} }
+}
+private final class BusyEvent: EKEvent {
+    override var availability: EKEventAvailability { get { .busy } set {} }
+}
+
+@Test func onlyAnEventShownAsFreeIsMarkedFree() throws {
+    func isMarkedFree(_ kind: AnyClass) throws -> Bool {
+        try #require(CalendarService.normalize(event { object_setClass($0, kind) })).isMarkedFree
+    }
+    #expect(try isMarkedFree(FreeEvent.self))
+    #expect(try !isMarkedFree(BusyEvent.self))
+    #expect(try !isMarkedFree(EKEvent.self), "Not every calendar knows free and busy")
 }

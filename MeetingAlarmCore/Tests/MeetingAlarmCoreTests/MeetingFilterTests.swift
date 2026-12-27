@@ -88,3 +88,18 @@ private func hours(_ start: Int, _ end: Int, days: Set<Int> = [2, 3, 4, 5, 6]) -
 @Test func allDayKeepsItsOwnReason() {
     #expect(hours(9, 17).evaluation(for: meeting(day: 19, hour: 0, allDay: true)) == .excluded(.allDay))
 }
+
+/// The 9 to 17 of the clock on the wall, also on the days the clocks change.
+@Test(arguments: [(3, 14), (11, 7)])
+func workingHoursKeepToTheClockOnDaylightSavingDays(month: Int, day: Int) {
+    let newYork = gregorian(in: "America/New_York")
+    let policy = EligibilityPolicy(workingHours: WorkingHours(startMinute: 540, endMinute: 1020, weekdays: [1]), calendar: newYork)
+    func evaluation(_ hour: Int, _ minute: Int = 0) -> EligibilityDecision {
+        let start = newYork.date(from: DateComponents(year: 2027, month: month, day: day, hour: hour, minute: minute))!
+        return policy.evaluation(for: timedOccurrence(start: start, end: start + 1800))
+    }
+    #expect(evaluation(8, 59) == .excluded(.outsideWorkingHours))
+    #expect(evaluation(9) == .eligible)
+    #expect(evaluation(16, 59) == .eligible)
+    #expect(evaluation(17) == .excluded(.outsideWorkingHours))
+}

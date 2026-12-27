@@ -85,3 +85,23 @@ private func agenda(rings: [(String, Date)] = [], skips: [(String, Date, Exclusi
     #expect(after(.addKeyword("Focus")).keywords == ["Lunch", "Focus"])
     #expect(after(.removeKeyword("Lunch")).keywords.isEmpty)
 }
+
+/// Regression: tomorrow counted as today when the clocks skip its midnight
+/// or today's.
+@Test(arguments: daysWithoutMidnight)
+func theWatchCountsDaysWithoutAMidnight(zone: String, year: Int, month: Int, day: Int) throws {
+    let calendar = gregorian(in: zone)
+    func noon(_ ahead: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day + ahead, hour: 12))! }
+    for from in [0, -1] {
+        let now = noon(from)
+        let snapshot = SyncSnapshot(
+            version: SyncSnapshot.currentVersion, generatedAt: now,
+            meetings: [1, 2].map {
+                SnapshotMeeting(id: "\($0)", title: "Fictional", meetingStart: noon(from + $0), alarmDate: noon(from + $0), alarmVerified: true,
+                                isFallbackToStart: false, alarmState: .verified)
+            },
+            verifiedAlarmCount: 2, unscheduledCount: 0, coverageEnd: nil, lastCalendarReadAt: now, lastReconciliationAt: now, health: .healthy)
+        let state = WatchState(snapshot: snapshot, outcome: nil, needsSetup: false, showsTitles: true, now: now)
+        #expect(try #require(WatchAgenda(state: state, now: now, calendar: calendar)).later.map(\.daysAhead) == [1, 2])
+    }
+}

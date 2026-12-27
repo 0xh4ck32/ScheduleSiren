@@ -20,6 +20,16 @@ missing, has a size other than
 [Apple's](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications),
 or has transparency.
 
+App Store Connect shows the pictures of a device in the order of their file
+names. `SCREENSHOT_NAMES` in `fastlane/screenshots.rb` renames those that belong
+elsewhere than their test says: on the iPad Upcoming comes first, on the Mac the
+menu bar comes second. `upload_screenshots` stops when it finds pictures from
+before such a change.
+
+The ringing alarm gets a caption from `CAPTIONS` in the same file.
+`fastlane/caption.swift` draws it above the picture, which gets smaller; the
+file keeps Apple's size.
+
 ## How it works
 
 - **Meetings:** `Shared/ShowcaseMeetings.swift`, the same made-up ones

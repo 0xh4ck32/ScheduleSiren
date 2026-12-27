@@ -17,6 +17,17 @@ enum CalendarService {
         EKEventStore.authorizationStatus(for: .event)
     }
 
+    static var access: CalendarAccess { access(for: authorizationStatus) }
+
+    static func access(for status: EKAuthorizationStatus) -> CalendarAccess {
+        switch status {
+        case .fullAccess: .granted
+        case .denied, .restricted, .writeOnly: .revoked
+        case .notDetermined: .undetermined
+        @unknown default: .undetermined
+        }
+    }
+
     /// iOS 17+ full-access request (the only permission that can read
     /// events; there is no read-only API permission — PRD §3.1).
     static func requestFullAccess() async -> Bool {
@@ -61,14 +72,15 @@ enum CalendarService {
     ///   EMPTY selection honestly means "no calendars" — nothing is
     ///   fetched; it never silently falls back to all.
     static func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]? = nil) throws -> [MeetingOccurrence] {
+        // Apple documents only what nil means, not an empty list.
+        if calendarIDs?.isEmpty == true { return [] }
         let store = EKEventStore()
-        var calendars: [EKCalendar]?
-        if let calendarIDs {
-            calendars = store.calendars(for: .event)
-                .filter { calendarIDs.contains($0.calendarIdentifier) }
-        }
+        let all = store.calendars(for: .event)
+        let calendars = calendarIDs.map { ids in all.filter { ids.contains($0.calendarIdentifier) } }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
         let events = store.events(matching: predicate)
+        // After the read: access can end while it runs.
+        try CalendarReadError.check(access: access, calendars: Set(all.map(\.calendarIdentifier)), chosen: calendarIDs)
         // Events without usable dates cannot be planned; skip them rather
         // than fabricate times (honest degradation, PRD §1 priority 1).
         let normalized = events.compactMap(Self.normalize)
@@ -77,6 +89,10 @@ enum CalendarService {
             "fetch: \(events.count, privacy: .public) events -> \(normalized.count, privacy: .public) usable (\(events.count - normalized.count, privacy: .public) skipped), calendarsFilter=\(calendarIDs?.count ?? -1, privacy: .public)"
         )
         return normalized
+    }
+
+    static func lacksCalendar(in ids: [String]) -> Bool {
+        !Set(ids).isSubset(of: availableCalendars().map(\.calendarIdentifier))
     }
 
     /// PRD §5 calendar selection: available event calendars for the
@@ -183,8 +199,8 @@ enum CalendarService {
         // provider resyncs; the robust match key (Phase 2 slice 9) waits for
         // PoC T4 evidence. Never dedupe by title.
         let occurrenceAnchor = event.occurrenceDate ?? startDate
-        let occurrenceKey = Int(occurrenceAnchor.timeIntervalSince1970)
-        let id = "\(event.eventIdentifier)|\(occurrenceKey)"
+        // Interpolated as the optional it is, as in the IDs already saved.
+        let id = OccurrenceID.make(event: "\(event.eventIdentifier)", anchor: occurrenceAnchor)
 
         // EKEvent.h (installed SDK): "in practice, the only actionable and
         // reliable status is canceled. Any other status should be considered

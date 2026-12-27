@@ -6,15 +6,15 @@ import SwiftUI
 enum Theme {
     /// Interactive elements and the selected tab.
     static let accent = dynamic(light: 0x3D37A6, dark: 0xABA7FF)
-    /// Switch track: must contrast with the white knob in both appearances.
-    static let switchOn = dynamic(light: 0x3D37A6, dark: 0x5A53D6)
+    /// Switch track, and field behind white text: 4.5:1 with white, 3:1 with the card.
+    static let switchOn = dynamic(light: 0x3D37A6, dark: 0x6C66E2)
     /// Field of the "this alarm will ring" card. Same in both appearances.
     static let armedField = Color(hex: 0x2E2A7D)
     static let armedSecondary = Color(hex: 0xD5D3F7)
     /// Bell amber. Only legible on `armedField`, never on a light card.
     static let amber = Color(hex: 0xFFC83D)
     /// Status text on list cards.
-    static let verified = dynamic(light: 0x1E7A34, dark: 0x4CD970)
+    static let verified = dynamic(light: 0x1C7331, dark: 0x4CD970)
     /// Secondary text in rows; the system's secondary grey is about 3.4:1.
     static let secondaryText = dynamic(light: 0x5E5C72, dark: 0xB4B2C8)
     /// The same in widgets. See-through, so it also stays quieter than the

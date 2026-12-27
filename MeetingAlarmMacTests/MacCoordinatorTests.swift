@@ -1,6 +1,7 @@
 import EventKit
 import Foundation
 import MeetingAlarmCore
+import Synchronization
 import Testing
 
 // The app's own logic from calendar to alert, without windows or a real
@@ -22,6 +23,7 @@ final class Rig {
         let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
         let settings = SettingsStore(defaults: defaults)
         settings.onboardingCompleted = true
+        settings.sendsProblemReports = false
         configure(settings)
         let start = Date() + delay
         let link = MeetingLinkDetector.link(eventURL: "https://zoom.us/j/5550100123", location: nil, notes: nil)
@@ -131,5 +133,34 @@ final class Rig {
             await rig.app.requestCalendarAccess()
             #expect(opened == 1 && !rig.app.calendarAccess)
         }
+    }
+
+    /// The alert still comes, but the widgets stop showing meetings.
+    @Test func takingBackCalendarAccessClearsTheWidgetsAndKeepsTheAlert() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("access-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let status = Mutex(EKAuthorizationStatus.fullAccess)
+        let rig = Rig(
+            permissions: MacPermissions(status: { status.withLock { $0 } }), startsIn: 2,
+            snapshots: MacSnapshots(directory: { folder }, updateWidgets: {}))
+        await rig.app.check()
+        #expect(SnapshotStore(directoryURL: folder).read()?.meetings.count == 1)
+        status.withLock { $0 = .writeOnly }
+        await rig.app.check()
+        #expect(!rig.app.calendarAccess && SnapshotStore(directoryURL: folder).read()?.meetings.isEmpty == true)
+        #expect(await rig.waits { !rig.app.alerts.isEmpty })
+    }
+
+    @Test func aCheckForgetsOldSkippedAlertsAndHiddenTitles() async {
+        func skipped(_ title: String, hoursAgo: Double) -> SkippedAlert {
+            SkippedAlert(date: Date() - hoursAgo * 3600, title: title, start: Date(), code: title)
+        }
+        let rig = Rig(startsIn: 3600) {
+            $0.snapshotShowsTitles = false
+            $0.skippedAlerts = [skipped("Old", hoursAgo: 37), skipped("Recent", hoursAgo: 1)]
+        }
+        await rig.app.check()
+        #expect(rig.app.settings.skippedAlerts.map(\.code) == ["Recent"] && rig.app.settings.skippedAlerts.first?.title == nil)
     }
 }

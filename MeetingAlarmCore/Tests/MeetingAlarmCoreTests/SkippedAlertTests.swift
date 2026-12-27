@@ -124,4 +124,15 @@ struct SkippedAlertTests {
         list.add(skipped("Next week", start: 7 * 1440))
         #expect(list.count == 1)
     }
+
+    /// Without a new alert to push them out, old titles stayed on the Mac.
+    @Test func oldAlertsAreForgottenAndHiddenTitlesRemoved() {
+        var list = [skipped("Old", start: -37 * 60), skipped("Recent", start: -60)]
+        list.tidy(showsTitles: true, now: at(0))
+        #expect(list.map(\.title) == ["Recent"])
+        list.tidy(showsTitles: false, now: at(0))
+        #expect(list == [SkippedAlert(date: at(-60), title: nil, start: at(-60), code: code("Recent", -60))])
+        list.tidy(showsTitles: true, now: at(36 * 60))
+        #expect(list.isEmpty)
+    }
 }

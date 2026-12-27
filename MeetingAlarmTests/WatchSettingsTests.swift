@@ -49,6 +49,10 @@ struct WatchSettingsTests {
         #expect(change(.allCalendars(false)).calendars.map(\.rings) == [true, true], "Starts with every calendar on")
         #expect(change(.calendar(id: "home", rings: false)).calendars.map(\.rings) == [true, false])
         #expect(store.selectedCalendarIDs == ["work"])
+        store.selectedCalendarIDs = ["work", "gone"]
+        _ = change(.calendar(id: "home", rings: true))
+        #expect(store.selectedCalendarIDs == ["work", "home"], "A calendar that is gone can't be turned off by hand")
+        _ = change(.calendar(id: "home", rings: false))
         #expect(change(.calendarLead(id: "work", minutes: 15)).calendars.first?.leadMinutes == 15)
         #expect(change(.calendarLead(id: "work", minutes: nil)).calendars.first?.leadMinutes == nil)
         #expect(change(.allCalendars(true)).usesAllCalendars && store.selectedCalendarIDs == nil)

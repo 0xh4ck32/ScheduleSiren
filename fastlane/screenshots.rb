@@ -20,6 +20,15 @@ IPHONE_SCREENSHOTS = [
 WATCH_SCREENSHOTS = { name: "Watch Ultra", size: [422, 514], type: "Apple-Watch-Ultra-4-49mm" }.freeze
 MAC_SIZE = [2880, 1800].freeze
 
+# App Store Connect gets the pictures in the order of their file names. These
+# are the ones whose place or look differs from what the tests call them.
+SCREENSHOT_NAMES = {
+  "iPad 13" => { "3-upcoming" => "1-upcoming" },
+  "Mac" => { "4-menu" => "2-menu", "2-today" => "3-today", "3-upcoming" => "4-upcoming" }
+}.freeze
+CAPTIONS = { "1-alarm" => 'Hear your meeting\nin Silent mode' }.freeze
+CAPTIONED = "-captioned"
+
 def simctl(*args, env: {})
   out, status = Open3.capture2e(env, "xcrun", "simctl", *args)
   UI.user_error!("simctl #{args.first} failed: #{out}") unless status.success?
@@ -86,7 +95,36 @@ end
 
 def keep_screenshots(pictures, folder, device)
   FileUtils.mkdir_p(folder)
-  pictures.each { |name, data| File.binwrite(File.join(folder, "#{device} - #{name}.png"), data) }
+  pictures.each do |name, data|
+    caption = CAPTIONS[name]
+    store_name = SCREENSHOT_NAMES.dig(device, name) || name
+    store_name += CAPTIONED if caption
+    data = add_caption(data, caption) if caption
+    File.binwrite(File.join(folder, "#{device} - #{store_name}.png"), data)
+  end
+end
+
+# The picture gets smaller to make room for the caption; the size of the file's
+# image stays the same.
+def add_caption(data, caption)
+  Dir.mktmpdir do |folder|
+    input = File.join(folder, "input.png")
+    output = File.join(folder, "output.png")
+    File.binwrite(input, data)
+    out, status = Open3.capture2e("xcrun", "swift", File.join(ROOT, "fastlane", "caption.swift"), input, output, caption)
+    UI.user_error!("No caption: #{out}") unless status.success?
+    File.binread(output)
+  end
+end
+
+# Pictures from before the order or the captions changed.
+def check_screenshot_names
+  names = IPHONE_SCREENSHOTS.select { |device| device[:alarm] }
+                            .flat_map { |device| CAPTIONS.keys.map { |name| ["ios", "#{device[:name]} - #{name}#{CAPTIONED}"] } }
+  SCREENSHOT_NAMES.each { |device, new| new.each_value { |name| names << [device == "Mac" ? "mac" : "ios", "#{device} - #{name}"] } }
+  missing = names.reject { |folder, name| File.exist?(File.join(SCREENSHOTS, folder, "en-US", "#{name}.png")) }
+  return if missing.empty?
+  UI.user_error!("Missing: #{missing.map(&:last).join(', ')}. Run `bundle exec fastlane screenshots`.")
 end
 
 # Apple refuses other sizes and transparency.
@@ -180,6 +218,7 @@ lane :upload_screenshots do
     found = Dir[File.join(SCREENSHOTS, folder, "en-US", "*.png")].count
     UI.user_error!("#{folder}: #{found} pictures instead of #{count}. Run `bundle exec fastlane screenshots`.") unless found == count
   end
+  check_screenshot_names
   connect
   { "ios" => "ios", "mac" => "osx" }.each do |folder, platform|
     upload_to_app_store(
@@ -201,7 +240,7 @@ def upload_listing(folder, platform, number)
   app = Spaceship::ConnectAPI::App.find(APP_ID)
   # Apple takes changed notes only when there is a review contact.
   review = app.get_edit_app_store_version(platform: store_platform, includes: "appStoreReviewDetail").app_store_review_detail
-  notes = { notes: File.read(File.join(listing, "review_notes.txt")) }
+  notes = { notes: File.read(File.join(listing, folder, "review_notes.txt")) }
   if review && review.contact_first_name.to_s.empty?
     UI.important("#{folder}: reviewer notes not updated, add the review contact in App Store Connect first")
     notes = nil

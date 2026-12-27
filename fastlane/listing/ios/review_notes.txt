@@ -1,4 +1,4 @@
-Schedule Siren reads the calendars on the device and sets an alarm for each meeting. There is no account and no sign-in. The app itself uses the network only for iCloud sharing, Apple Maps and problem reports.
+Schedule Siren reads the calendars on the device and sets an alarm for each meeting. There is no account and no sign-in. The app itself uses the network only for iCloud sharing, Apple Maps and, if the user agrees, problem reports.
 
 iPhone and iPad
 1. Go through setup and allow calendar access and alarms.
@@ -15,10 +15,7 @@ iCloud
 Devices signed in to the same iCloud account share pauses, Stop and Snooze, and the on/off switch of single meetings, through the user's private CloudKit database. Remote notifications only tell the other devices to read that change. No meeting titles are shared. It can be turned off with "Share pauses with my devices" in Settings. The app works fully without iCloud.
 
 Problem reports
-Crashes, hangs and alarm problems are reported to Sentry, without calendar data. This can be turned off with "Send problem reports" in Settings.
+Setup asks whether to send problem reports. Nothing is sent until the user agrees. Reports cover crashes, hangs and alarm problems. They go to Sentry and contain no calendar data. The choice can be changed at any time with "Send problem reports" in Settings.
 
 Apple Watch
 The Watch app shows the meetings and alarms of the paired iPhone, so finish setup on the iPhone first.
-
-Mac
-The app lives in the menu bar. If the menu bar is full, open the app again to see its window. For a test, choose Settings > Alerts > Try a test alert. Alerts appear only while the Mac is unlocked and in use.

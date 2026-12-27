@@ -118,7 +118,7 @@ private final class Memory: CalendarReading, PermissionsProviding, OwnershipStor
     var owned: [OwnershipRecord] = []
     var overrides: [String: OccurrenceOverride] = [:]
     var stops: [DismissalRecord] = []
-    let isCalendarAccessGranted = true
+    let calendarAccess = CalendarAccess.granted
     let isAlarmAuthorized = true
 
     func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) -> [MeetingOccurrence] {

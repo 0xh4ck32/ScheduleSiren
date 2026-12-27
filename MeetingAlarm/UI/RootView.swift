@@ -38,7 +38,7 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
             coordinator.refreshAuthorizationStates()
-            guard coordinator.calendarAccessGranted, coordinator.alarmAuthorized else { return }
+            guard coordinator.canCheck else { return }
             Task { await coordinator.reconcile(.opened) }
         }
     }

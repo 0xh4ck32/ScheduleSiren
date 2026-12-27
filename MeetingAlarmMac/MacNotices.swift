@@ -38,6 +38,31 @@ struct MacNotices: View {
             }
         }
         if let unconfirmed = skipped.unconfirmed { row(unconfirmed, isWarning: false) }
+        if coordinator.settings.problemReportChoice == nil, !coordinator.needsSetup { reportQuestion }
+    }
+
+    /// For whoever set up the app before setup asked (PR-09).
+    @ViewBuilder private var reportQuestion: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ProblemReportText.title).font(.headline)
+            Text("\(ProblemReportText.purpose) \(problemReportsNote)").fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Link("Privacy policy", destination: privacyPolicyURL)
+                Spacer()
+                Button(ProblemReportText.decline) { answer(false) }
+                Button(ProblemReportText.agree) { answer(true) }
+            }
+            .controlSize(.small)
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        Divider()
+    }
+
+    private func answer(_ agrees: Bool) {
+        coordinator.objectWillChange.send()
+        ProblemReporter.choose(agrees, in: coordinator.settings)
     }
 
     @ViewBuilder

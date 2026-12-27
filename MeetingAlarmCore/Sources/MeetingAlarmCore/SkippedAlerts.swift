@@ -83,6 +83,14 @@ extension [SkippedAlert] {
         append(new)
     }
 
+    /// Forgets old ones also when no new one comes, and the titles once the
+    /// person hides them.
+    public mutating func tidy(showsTitles: Bool, now: Date) {
+        self = filter { now.timeIntervalSince($0.date) <= AlarmRecord.keeps }.map {
+            showsTitles ? $0 : SkippedAlert(date: $0.date, title: nil, start: $0.start, code: $0.code)
+        }
+    }
+
     /// A later alert of these meetings was shown after all.
     public mutating func removeShown(_ codes: Set<String>) {
         removeAll { $0.code.map(codes.contains) ?? false }

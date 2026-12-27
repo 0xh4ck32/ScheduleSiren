@@ -101,7 +101,7 @@ public struct WidgetContent: Sendable, Hashable {
         self.rows = rows((days[today] ?? []).filter { $0.meetingStart > now || Self.isSnoozed($0, at: now) })
         laterDays = days.filter { $0.key > today }
             .map { date, meetings in
-                Day(date: date, daysAhead: calendar.dateComponents([.day], from: today, to: date).day ?? 0, rows: rows(meetings))
+                Day(date: date, daysAhead: calendar.days(from: today, to: date), rows: rows(meetings))
             }
             .sorted { $0.date < $1.date }
         knowsComingDays = !isStale && alarmsConfirmed && snapshot.health != .needsAttention
@@ -162,5 +162,15 @@ public struct WidgetContent: Sendable, Hashable {
         dates += snapshot.meetings.compactMap(\.snoozedUntil).flatMap { [$0, $0 - countdownInMinutes] }
         let upcoming = Set(dates.filter { $0 > now && $0 <= midnight }).sorted()
         return [now] + upcoming.prefix(99)
+    }
+}
+
+extension Calendar {
+    /// Counted from noon to noon: where the clocks skip midnight, a day starts
+    /// at 1:00 and is less than 24 hours before the next one.
+    func days(from: Date, to: Date) -> Int {
+        guard let start = date(bySettingHour: 12, minute: 0, second: 0, of: from),
+              let end = date(bySettingHour: 12, minute: 0, second: 0, of: to) else { return 0 }
+        return dateComponents([.day], from: start, to: end).day ?? 0
     }
 }

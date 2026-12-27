@@ -12,11 +12,16 @@ ONLY THE MEETINGS YOU CHOOSE
 • Limit alarms to your working days and hours
 • Ring only for meetings with other people
 • All-day, canceled and declined events never ring
+• Events marked Free in your calendar don't ring either, unless you turn on "Include events marked Free" in Settings
 
 WHEN AN ALARM RINGS
 • Stop it, or snooze it for 1 to 15 minutes
-• Show a Join button instead of Snooze for meetings with a Zoom, Google Meet, Microsoft Teams or Webex link
 • Choose from five alarm sounds, four of them in three volumes
+
+JOIN VIDEO CALLS
+• Finds Zoom, Google Meet, Microsoft Teams and Webex links in an event's link, location or notes
+• Join from the app, or ask Siri to join your next meeting
+• An alarm has room for one button beside Stop. It is Snooze at first. Choose Join in Settings to open the call right from the alarm
 
 AT A GLANCE
 • Today and Upcoming show your meetings and when each alarm rings
@@ -27,14 +32,17 @@ AT A GLANCE
 
 ON ALL YOUR DEVICES
 • Pause, stop or snooze on your iPhone, iPad or Mac, and the others follow through your own iCloud account
+• For this, use the same iCloud account on each device and leave "Share pauses with my devices" on in Settings
+• Changes need an internet connection. They usually arrive within seconds, but that isn't guaranteed. If one doesn't arrive, each device still rings by itself
 • See today's meetings and their alarms on your Apple Watch, and turn them off, pause them or change settings there
 • Add your next meeting to your watch face or Smart Stack
-The Apple Watch app works together with your iPhone. The Mac app has its own alerts.
+The Apple Watch app works through your iPhone, which sets the alarms. The Mac app has its own alerts.
 
 PRIVATE
 • No account, no ads and no tracking
 • Reads your calendar and never changes it
-• Your meetings are never sent to us. Problem reports leave them out, and you can turn reports off
+• Your meetings are never sent to us
+• Problem reports are sent only if you agree during setup. They leave out your meetings, and you can change your choice in Settings
 • What your devices share through iCloud contains no meeting titles
 • Hide meeting titles in alarms and widgets if you like
 

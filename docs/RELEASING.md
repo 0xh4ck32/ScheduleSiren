@@ -59,6 +59,9 @@ profiles in the Apple developer account.
 approval, the app waits until a person presses Release in App Store Connect.
 The description, keywords, promotional text, support and marketing links and the
 reviewer notes are in `fastlane/listing`: edit them there, because
-`upload_listing_texts` overwrites them in App Store Connect. Everything else,
+`upload_listing_texts` overwrites them in App Store Connect. The iPhone and Mac
+apps each have their own `review_notes.txt`. The texts describe the next version,
+so upload them and the screenshots only when that version is open for editing in
+App Store Connect, never while a build is in review. Everything else,
 such as the name, privacy policy link, App Privacy answers, age rating, price and
 review contact, is edited in App Store Connect.

@@ -23,12 +23,9 @@ final class MacPermissions: PermissionsProviding {
         self.ask = ask
     }
 
-    var isCalendarAccessGranted: Bool {
-        switch status() {
-        case .fullAccess: true
-        case .notDetermined: answer.withLock { $0 } == true
-        default: false
-        }
+    var calendarAccess: CalendarAccess {
+        let access = CalendarService.access(for: status())
+        return access == .undetermined && answer.withLock { $0 } == true ? .granted : access
     }
     var isAlarmAuthorized: Bool { true }
 
@@ -140,6 +137,7 @@ enum MacEnvironment {
         guard isDemo, CommandLine.arguments.contains("-MAReset") else { return }
         UserDefaults.alarmRecords.removePersistentDomain(forName: UserDefaults.demoSuite)
         SettingsStore(defaults: .alarmRecords).onboardingCompleted = !showsSetup
+        if !showsSetup { SettingsStore(defaults: .alarmRecords).sendsProblemReports = false }
     }
 
     /// Never the user's own calendars in a demo.
