@@ -290,6 +290,9 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         refreshAccess()
         isChecking = true
         defer { isChecking = false }
+        var skipped = settings.skippedAlerts
+        skipped.tidy(showsTitles: settings.snapshotShowsTitles, now: Date())
+        if skipped != settings.skippedAlerts { settings.skippedAlerts = skipped }
         var config = settings.currentConfiguration()
         if !settings.alertsOnMac { (config.paused, config.isTurnedOff) = (true, true) }
         let shared = sharing?.state.current

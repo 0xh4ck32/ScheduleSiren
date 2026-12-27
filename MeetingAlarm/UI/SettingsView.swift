@@ -238,8 +238,8 @@ struct SettingsView: View {
         Toggle(isOn: Binding(
             get: { selectedCalendarIDs.contains(choice.id) },
             set: { isOn in
-                if isOn { selectedCalendarIDs.insert(choice.id) }
-                else { selectedCalendarIDs.remove(choice.id) }
+                selectedCalendarIDs = Set(ChosenCalendars.turning(
+                    choice.id, on: isOn, chosen: Array(selectedCalendarIDs), available: calendarChoices.map(\.id)))
                 coordinator.settings.selectedCalendarIDs = Array(selectedCalendarIDs)
                 Task { await coordinator.reconcile() }
             }

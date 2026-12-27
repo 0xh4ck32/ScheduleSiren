@@ -232,7 +232,7 @@ public struct WatchStateStore: Sendable {
     }
 
     public func write(_ state: WatchState) throws {
-        try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        try JSONEncoder().encode(state).writeOutsideBackups(to: url)
     }
 
     /// nil when absent, damaged or from a version this build can't read.

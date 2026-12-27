@@ -23,12 +23,9 @@ final class MacPermissions: PermissionsProviding {
         self.ask = ask
     }
 
-    var isCalendarAccessGranted: Bool {
-        switch status() {
-        case .fullAccess: true
-        case .notDetermined: answer.withLock { $0 } == true
-        default: false
-        }
+    var calendarAccess: CalendarAccess {
+        let access = CalendarService.access(for: status())
+        return access == .undetermined && answer.withLock { $0 } == true ? .granted : access
     }
     var isAlarmAuthorized: Bool { true }
 

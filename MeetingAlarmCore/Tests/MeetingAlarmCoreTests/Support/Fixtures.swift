@@ -34,3 +34,12 @@ func timedOccurrence(
         participation: participation
     )
 }
+
+/// Days whose midnight the clocks skip, so that they start at 1:00.
+let daysWithoutMidnight = [("Africa/Cairo", 2027, 4, 30), ("America/Santiago", 2027, 9, 5), ("Asia/Beirut", 2027, 3, 28)]
+
+func gregorian(in zone: String) -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: zone)!
+    return calendar
+}

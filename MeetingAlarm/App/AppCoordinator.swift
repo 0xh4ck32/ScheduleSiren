@@ -1,3 +1,5 @@
+import AlarmKit
+import EventKit
 import Foundation
 import MeetingAlarmCore
 import SwiftUI
@@ -164,6 +166,16 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         let granted = await CalendarService.requestFullAccess()
         refreshAuthorizationStates()
         AlarmLog.app.info("calendar access request: granted=\(granted, privacy: .public) status=\(String(describing: CalendarService.authorizationStatus), privacy: .public)")
+    /// Also after the person took the permission back: that check clears the
+    /// widgets and the Watch.
+    var canCheck: Bool { CalendarService.access == .revoked || (calendarAccessGranted && alarmAuthorized) }
+
+    /// iOS offers to turn "add events only" into full access just once; after
+    /// that only the Settings app can.
+    nonisolated static func needsSettings(_ status: EKAuthorizationStatus, wasAsked: Bool) -> Bool {
+        status == .denied || status == .restricted || (status == .writeOnly && wasAsked)
+    }
+
     }
 
     func grantAlarmAccess() async {
@@ -364,7 +376,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// FR-08 per-meeting alarm toggle: persists the user's choice
     /// durably, then reconciles so the change takes effect immediately.
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async {
-        AlarmLog.app.info("user toggle alarm: enabled=\(enabled, privacy: .public) occ=\(occurrenceID, privacy: .public)")
+        AlarmLog.app.info("user toggle alarm: enabled=\(enabled, privacy: .public)")
         await share(enabled, for: occurrenceID)
         do {
             try await coordinator.setOverride(enabled ? nil : .disabled, for: occurrenceID)

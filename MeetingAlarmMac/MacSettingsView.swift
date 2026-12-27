@@ -279,10 +279,8 @@ struct MeetingSettings: View {
         Toggle(isOn: Binding(
             get: { coordinator.settings.selectedCalendarIDs?.contains(choice.id) ?? true },
             set: { isOn in
-                var ids = coordinator.settings.selectedCalendarIDs ?? []
-                ids.removeAll { $0 == choice.id }
-                if isOn { ids.append(choice.id) }
-                coordinator.setting(\.selectedCalendarIDs).wrappedValue = ids
+                coordinator.setting(\.selectedCalendarIDs).wrappedValue = ChosenCalendars.turning(
+                    choice.id, on: isOn, chosen: coordinator.settings.selectedCalendarIDs ?? [], available: choices.map(\.id))
             })) {
             CalendarChoiceLabel(choice: choice)
         }

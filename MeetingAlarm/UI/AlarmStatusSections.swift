@@ -62,6 +62,10 @@ struct AlarmStatusSections: View {
         }
         if !coordinator.calendarAccessGranted || !coordinator.alarmAuthorized {
             Section("Permissions needed") {
+                // Whether the alarms already set still ring.
+                if coordinator.calendarAccessDenied, let failures = coordinator.outcome?.failures {
+                    ForEach(failures, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.warning) }
+                }
                 if !coordinator.calendarAccessGranted {
                     if coordinator.calendarAccessDenied {
                         settingsButton("Turn on calendar access in Settings")

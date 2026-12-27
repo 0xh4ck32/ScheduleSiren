@@ -132,7 +132,7 @@ final class AlarmKitAlarmScheduler: AlarmScheduling, @unchecked Sendable {
 
 /// Platform-observed permission states (never assumed, PRD §3.1).
 struct AppPermissionsProvider: PermissionsProviding {
-    var isCalendarAccessGranted: Bool { CalendarService.authorizationStatus == .fullAccess }
+    var calendarAccess: CalendarAccess { CalendarService.access }
     var isAlarmAuthorized: Bool { AlarmService.authorizationState == .authorized }
 }
 

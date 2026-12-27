@@ -160,7 +160,7 @@ public final class History: @unchecked Sendable {
         lines.append("\(Self.time(date)) \(event.text)")
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data((lines.suffix(limit).joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
+            try Data((lines.suffix(limit).joined(separator: "\n") + "\n").utf8).writeOutsideBackups(to: url)
         } catch {
             AlarmLog.app.error("history: write failed: \(error.localizedDescription, privacy: .public)")
         }

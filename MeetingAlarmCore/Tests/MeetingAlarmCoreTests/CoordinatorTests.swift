@@ -10,6 +10,7 @@ enum FakeError: Error { case calendarRead, registeredRead, schedule, cancel }
 final class FakeCalendar: CalendarReading, @unchecked Sendable {
     var occurrences: [MeetingOccurrence] = []
     var fetchError: Error?
+    var lacksChosenCalendar = false
     private(set) var fetchCount = 0
     private(set) var lastCalendarIDs: [String]?
 
@@ -19,6 +20,8 @@ final class FakeCalendar: CalendarReading, @unchecked Sendable {
         if let fetchError { throw fetchError }
         return occurrences.filter { $0.startDate >= from && $0.startDate <= to }
     }
+
+    func lacksCalendar(in ids: [String]) -> Bool { lacksChosenCalendar }
 }
 
 final class FakeAlarms: AlarmScheduling, @unchecked Sendable {
@@ -122,7 +125,7 @@ final class FakeAlarms: AlarmScheduling, @unchecked Sendable {
 }
 
 final class FakePermissions: PermissionsProviding, @unchecked Sendable {
-    var isCalendarAccessGranted = true
+    var calendarAccess = CalendarAccess.granted
     var isAlarmAuthorized = true
 }
 
@@ -449,9 +452,10 @@ private final class FailingReadAlarms: AlarmScheduling, @unchecked Sendable {
     #expect(outcome.lines.first?.title == "Confidential 1:1", "In-app agenda still shows the title")
 }
 
+/// Not asked yet, or iOS can't say. A real refusal: `CalendarAccessTests`.
 @Test func unauthorizedAbortsHonestlyWithoutTouchingAlarms() async {
     let (c, _, alarms, permissions, ownership, _, snapshots, _) = makeCoordinator()
-    permissions.isCalendarAccessGranted = false
+    permissions.calendarAccess = .undetermined
 
     let outcome = await c.reconcile(config: config())
 
@@ -919,4 +923,25 @@ private func meetingsDueTogether(prefix: String = "occ") -> [MeetingOccurrence] 
     #expect(ownership.records.first?.alarmID == legacyID.uuidString)
     #expect(outcome.verifiedAlarmCount == 1)
     #expect(outcome.health == .healthy)
+}
+
+/// An event without a time zone keeps its hour on the wall, so its moment
+/// moves when the device travels.
+@Test func aNewStartAfterATimeZoneChangeMovesTheAlarm() async throws {
+    func nine(in zone: String) -> Date {
+        gregorian(in: zone).date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 9))!
+    }
+    let calendar = FakeCalendar()
+    calendar.occurrences = [event(start: nine(in: "Europe/Berlin"))]
+    let (c, _, alarms, _, ownership, _, _, _) = makeCoordinator(calendar: calendar)
+    _ = await c.reconcile(config: config())
+    let old = try #require(try alarms.registeredAlarmIDs().first)
+
+    calendar.occurrences = [event(start: nine(in: "America/New_York"))]
+    let outcome = await c.reconcile(config: config())
+
+    #expect(alarms.cancelled == [old])
+    #expect(try alarms.registeredAlarmIDs().count == 1)
+    #expect(ownership.records.map(\.alarmDate) == [nine(in: "America/New_York")])
+    #expect(outcome.verifiedAlarmCount == 1)
 }

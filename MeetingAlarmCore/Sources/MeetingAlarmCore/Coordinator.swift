@@ -10,6 +10,12 @@ public protocol CalendarReading: Sendable {
     ///   the read to these calendar identifiers (PRD §5 Settings:
     ///   calendar selection).
     func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) throws -> [MeetingOccurrence]
+    /// Whether one of these calendars is gone, or has a new ID.
+    func lacksCalendar(in ids: [String]) -> Bool
+}
+
+extension CalendarReading {
+    public func lacksCalendar(in ids: [String]) -> Bool { false }
 }
 
 /// AlarmKit scheduling with VERIFIED state reads (FR-15: the platform's
@@ -79,8 +85,12 @@ public struct AlarmRequest: Sendable, Hashable {
 /// Permission states, observed from the platforms (EventKit authorization
 /// status, AlarmKit authorization state) — never assumed.
 public protocol PermissionsProviding: Sendable {
-    var isCalendarAccessGranted: Bool { get }
+    var calendarAccess: CalendarAccess { get }
     var isAlarmAuthorized: Bool { get }
+}
+
+extension PermissionsProviding {
+    public var isCalendarAccessGranted: Bool { calendarAccess == .granted }
 }
 
 /// Durable alarm-ownership records (FR-09/FR-12).
@@ -565,7 +575,10 @@ public actor ReconciliationCoordinator {
             "start: paused=\(config.paused, privacy: .public) calendarFilter=\(config.calendarIDs?.count ?? -1, privacy: .public) horizonDays=\(config.horizonDays, privacy: .public) alarmsPerMeeting=\(config.leads.defaults.count, privacy: .public)"
         )
         // §6.3.1 — abort safely when unauthorized; never wipe alarms.
-        guard permissions.isCalendarAccessGranted else {
+        switch permissions.calendarAccess {
+        case .granted: break
+        case .revoked: return withoutAccess(config)
+        case .undetermined:
             AlarmLog.reconcile.warning("abort: calendar access not granted")
             return abort(failures: ["Calendar access isn't turned on, so no alarms are scheduled."])
         }
@@ -585,10 +598,16 @@ public actor ReconciliationCoordinator {
                 from: now, to: horizonEnd, calendarIDs: config.calendarIDs
             )
         } catch {
+            // Turned off while it was being read.
+            if permissions.calendarAccess == .revoked { return withoutAccess(config) }
             requestRefreshIfNeeded(config) // retry opportunistically later
             AlarmLog.reconcile.error("abort: calendar read failed: \(error.localizedDescription, privacy: .public)")
+            let (kept, failures) = silenceWithoutCalendar(config, clearsWidgets: false)
+            if let advice = (error as? CalendarReadError)?.advice {
+                return abort(failures: [kept > 0 ? "\(advice) \(Self.alarmsStay)" : advice] + failures)
+            }
             report(ProblemReport(.calendarNotRead, error: error))
-            return abort(failures: ["We couldn't read your calendar. Please try again."])
+            return abort(failures: ["We couldn't read your calendar. Please try again."] + failures)
         }
         let lastCalendarReadAt = clock()
         AlarmLog.eventkit.debug("fetched \(occurrences.count, privacy: .public) usable occurrences")
@@ -661,6 +680,11 @@ public actor ReconciliationCoordinator {
         // differs gets one more try, and another when AlarmKit has just
         // revealed its limit; the rest is reported.
         var failures: [String] = []
+        // Nothing stored says which calendar an alarm came from, so those of
+        // the missing one can't be kept. During a pause nothing is missed.
+        if !isPaused, let chosen = config.calendarIDs, !chosen.isEmpty, calendar.lacksCalendar(in: chosen) {
+            failures.append("A calendar you chose can't be found. Check your calendars in Settings.")
+        }
         var observed = registered
         var isObservedCurrent = true
         var plan = makePlan(groups, owned: &owned, registered: observed, active: activeAlarmIDs, since: now)
@@ -689,11 +713,7 @@ public actor ReconciliationCoordinator {
             if toSet > 0 { report(ProblemReport(.alarmsNotSet, count: toSet, error: lastChangeError)) }
             if toRemove > 0 { report(ProblemReport(.alarmsNotRemoved, count: toRemove, error: lastChangeError)) }
             if toSet > 0 { failures.append(toSet == 1 ? "1 alarm couldn't be set." : "\(toSet) alarms couldn't be set.") }
-            if toRemove > 0 {
-                failures.append(toRemove == 1
-                    ? "1 old alarm couldn't be removed and may still ring."
-                    : "\(toRemove) old alarms couldn't be removed and may still ring.")
-            }
+            if toRemove > 0 { failures.append(Self.notRemoved(toRemove)) }
         }
 
         let lastReconciliationAt = clock()
@@ -794,6 +814,8 @@ public actor ReconciliationCoordinator {
             failures.append("We couldn't update your widget's information. Please try again.")
         }
 
+        forgetOldChoices(userOverrides, dismissals, except: Set(occurrences.map(\.id)), now: now)
+
         // FR-10: request the next opportunistic background refresh.
         requestRefreshIfNeeded(config)
 
@@ -817,6 +839,97 @@ public actor ReconciliationCoordinator {
         )
         outcome.appliedSwitches = appliedSwitches
         return outcome
+    }
+
+    // MARK: - Without the calendar
+
+    private static let alarmsStay = "Alarms already set will still ring, but won't be updated."
+
+    /// The person took the permission back, so widgets and the Watch stop
+    /// showing meetings. Alarms stay: a missed meeting is worse.
+    private func withoutAccess(_ config: ReconciliationConfiguration) -> ReconciliationOutcome {
+        AlarmLog.reconcile.warning("calendar access was taken back")
+        // Notices without the app being opened when it is given again.
+        requestRefreshIfNeeded(config)
+        let (kept, failures) = silenceWithoutCalendar(config, clearsWidgets: true)
+        return abort(failures: [
+            kept > 0 ? "Calendar access isn't turned on. \(Self.alarmsStay)" : "Calendar access isn't turned on, so no alarms are scheduled.",
+        ] + failures)
+    }
+
+    /// A pause, or turning alarms off here, needs no calendar: it removes the
+    /// alarms before its end, or all. Otherwise nothing is touched. Returns how
+    /// many alarms are still to ring.
+    private func silenceWithoutCalendar(_ config: ReconciliationConfiguration, clearsWidgets: Bool) -> (kept: Int, failures: [String]) {
+        var failures: [String] = [], owned: [OwnershipRecord] = [], hasChanged = false
+        let now = clock()
+        do {
+            owned = try ownership.loadOwnership()
+            let end = config.paused ? .distantFuture : config.pausedUntil.flatMap { $0 > now ? $0 : nil }
+            if let end {
+                var unwanted = Set(owned.filter { $0.alarmDate < end }.map(\.alarmID))
+                if config.paused { unwanted.formUnion(leftovers(in: try alarms.registeredAlarms(), owned: owned)) }
+                hasChanged = !unwanted.isEmpty
+                var remaining = 0, lastError: (any Error)?
+                for id in unwanted {
+                    do {
+                        try alarms.cancel(alarmID: id)
+                    } catch {
+                        // Gone already is as good as removed.
+                        guard let registered = try? alarms.registeredAlarmIDs(), !registered.contains(id) else {
+                            remaining += 1
+                            lastError = error
+                            continue
+                        }
+                    }
+                    owned.removeAll { $0.alarmID == id }
+                }
+                if hasChanged { checkpoint(&owned, into: &failures) }
+                if remaining > 0 {
+                    report(ProblemReport(.alarmsNotRemoved, count: remaining, error: lastError))
+                    failures.append(Self.notRemoved(remaining))
+                }
+            }
+        } catch {
+            AlarmLog.reconcile.error("alarms not checked: \(error.localizedDescription, privacy: .public)")
+            report(ProblemReport(.alarmsNotRead, error: error))
+            failures.append("We couldn't check your alarms. Please try again.")
+        }
+        // Also after a pause: they must not promise alarms that are gone.
+        if clearsWidgets || hasChanged {
+            do {
+                try snapshots.writeSnapshot(SyncSnapshot(
+                    version: SyncSnapshot.currentVersion, generatedAt: now, meetings: [], verifiedAlarmCount: 0, unscheduledCount: 0,
+                    coverageEnd: nil, lastCalendarReadAt: nil, lastReconciliationAt: nil, health: .needsAttention))
+            } catch {
+                report(ProblemReport(.widgetsNotUpdated, error: error))
+                failures.append("We couldn't update your widget's information. Please try again.")
+            }
+        }
+        let registered = try? alarms.registeredAlarms()
+        let kept = owned.filter { record in registered.map { $0[record.alarmID] != nil } ?? (record.alarmDate > now) }.count
+        return (kept, failures)
+    }
+
+    private static func notRemoved(_ count: Int) -> String {
+        count == 1 ? "1 old alarm couldn't be removed and may still ring." : "\(count) old alarms couldn't be removed and may still ring."
+    }
+
+    /// Choices and stops of meetings long past. A meeting that was moved to
+    /// these days keeps its old ID, so those just read are left alone.
+    private func forgetOldChoices(_ choices: [String: OccurrenceOverride], _ stops: [DismissalRecord], except current: Set<String>, now: Date) {
+        let limit = now.addingTimeInterval(-90 * 86400)
+        do {
+            for id in choices.keys where !current.contains(id) {
+                if let date = OccurrenceID.anchor(of: id), date < limit { try overrides.saveOverride(nil, for: id) }
+            }
+            for stop in stops where stop.dismissedAt < limit && !current.contains(stop.occurrenceID) {
+                try overrides.clearDismissals(for: stop.occurrenceID)
+            }
+        } catch {
+            // The next check tries again.
+            AlarmLog.reconcile.error("old choices not removed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// A meeting turned on elsewhere keeps its own lead time here, and an

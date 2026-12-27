@@ -47,7 +47,7 @@ extension SettingsStore {
         case .showsTitles(let isOn): snapshotShowsTitles = isOn
         case .allCalendars(let isOn): selectedCalendarIDs = isOn ? nil : calendarIDs
         case .calendar(let id, let rings):
-            selectedCalendarIDs = (selectedCalendarIDs ?? calendarIDs).filter { $0 != id } + (rings ? [id] : [])
+            selectedCalendarIDs = ChosenCalendars.turning(id, on: rings, chosen: selectedCalendarIDs, available: calendarIDs)
         case .calendarLead(let id, let minutes): calendarLeadMinutes[id] = minutes
         case .workingHours(let hours): workingHours = hours
         case .requiresOtherAttendees(let isOn): requiresOtherAttendees = isOn

@@ -2,8 +2,10 @@ import CryptoKit
 import Foundation
 
 /// Stands for a meeting on all of a person's devices. Event identifiers differ
-/// between devices, so it is made from the title and the start. Neither can be
-/// read from it.
+/// between devices, so it is made from the title and the start. It doesn't show
+/// them, but someone who has it can try likely titles and times until one
+/// fits. So it isn't anonymous: it goes only into encrypted iCloud fields and
+/// never into logs or reports.
 public enum MeetingCode {
     public static func code(title: String, start: Date) -> String {
         let text = "com.0xh4ck32.schedulesiren.meeting-code/v1|\(Int(start.timeIntervalSince1970.rounded()))|"
