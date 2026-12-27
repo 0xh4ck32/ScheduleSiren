@@ -487,6 +487,10 @@ final class MeetingUITests: MeetingAlarmUITestCase {
     func testWeekStripHighlightFollowsScrolling() throws {
         try XCTSkipIf(isWide, "The whole week fits on an iPad, so nothing scrolls")
         try seedAndReconcile()
+        // With small text, a week without holidays can fit on the screen.
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
         openUpcoming()
         XCTAssertTrue(textContaining("will ring in the next 7 days").appears(within: 20))
         let days = (0...7).map {
@@ -495,7 +499,7 @@ final class MeetingUITests: MeetingAlarmUITestCase {
         }
         let window = app.windows.firstMatch
         var last = 0
-        for step in 0..<8 {
+        for step in 0..<20 where last == 0 || step < 8 {
             let selected = days.indices.filter { days[$0].exists && days[$0].isSelected }
             XCTAssertEqual(selected.count, 1, "One day is highlighted after \(step) scrolls")
             XCTAssertGreaterThanOrEqual(selected.first ?? 0, last, "Scrolling down never goes back a day")

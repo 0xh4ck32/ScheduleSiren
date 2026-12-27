@@ -132,7 +132,8 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         tapPromptly(link)
     }
 
-    func test2UpcomingListsTheComingDays() {
+    func test2UpcomingListsTheComingDays() throws {
+        try XCTSkipIf(Calendar.current.component(.hour, from: Date()) >= 22, "Customer Call, 26 hours ahead, isn't tomorrow at this hour")
         open("Upcoming")
         XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("Tomorrow").waitForExistence(timeout: 5))
