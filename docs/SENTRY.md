@@ -14,6 +14,13 @@ what a report may hold.
   known phrases of Swift, such as "Index out of range", stay.
 - **Alarm problems**: the fixed list `AlarmProblem`, with a count and the kind
   and number of the system error. Each one is sent once per run of the app.
+  For “Alarms vanished before they were due,” `count` is how many the update
+  stream omitted. `alarm_readback` says whether a fresh AlarmKit registry read
+  succeeded; `missing_on_readback` counts those same alarms still absent on a
+  successful read. Zero means the registry still showed them, not that they
+  necessarily rang. A failed read does not imply loss. If recovery still
+  leaves alarms missing, the existing “Alarms are missing after a check”
+  report gives that check’s remaining count.
 - With each of these: the latest steps (`history.txt` events without clock times
   and IDs, and the counts of each check), app version, where this copy came
   from, device model, free memory and system version.

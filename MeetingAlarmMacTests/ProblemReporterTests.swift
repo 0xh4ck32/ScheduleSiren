@@ -123,6 +123,19 @@ import Testing
         #expect(event.fingerprint == ["alarm-problem", "alarmsNotSet", "NSCocoaErrorDomain", "4"])
     }
 
+    @Test func disappearanceReadbackSurvivesSanitizationWithoutChangingGrouping() throws {
+        for (readback, status, missing) in [(ProblemReport.AlarmReadback.missing(0), "read", 0 as Int?), (.missing(2), "read", 2), (.unavailable, "unavailable", nil)] {
+            let event = ProblemReporter.event(for: ProblemReport(.alarmsVanished, count: 3, alarmReadback: readback))
+            event.extra?["alarm_id"] = "fictional private ID"
+            let clean = try #require(ReportSanitizer.clean(event))
+            #expect(clean.extra?["count"] as? Int == 3)
+            #expect(clean.extra?["alarm_readback"] as? String == status)
+            #expect(clean.extra?["missing_on_readback"] as? Int == missing)
+            #expect(clean.extra?["alarm_id"] == nil)
+            #expect(clean.fingerprint == ["alarm-problem", "alarmsVanished", "", ""])
+        }
+    }
+
     @Test func aLastingProblemIsSentOnce() {
         let sent = AlreadySent()
         #expect(sent.isNew(.alarmsNotSet))

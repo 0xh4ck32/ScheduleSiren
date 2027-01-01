@@ -30,7 +30,25 @@ enum ReportSanitizer {
         let problem = AlarmProblem.allCases.first { $0.rawValue == event.message?.formatted }
         event.message = problem.map { SentryMessage(formatted: $0.rawValue) }
         event.tags = event.tags.map(clean)
-        event.extra = (event.extra?["count"] as? Int).map { ["count": $0] }
+        let incomingExtra = event.extra
+        let count = incomingExtra?["count"] as? Int
+        var extra: [String: Any] = [:]
+        if let count { extra["count"] = count }
+        if problem == .alarmsVanished {
+            switch incomingExtra?["alarm_readback"] as? String {
+            case "read":
+                if let count, let missing = incomingExtra?["missing_on_readback"] as? Int,
+                   missing >= 0, missing <= count {
+                    extra["alarm_readback"] = "read"
+                    extra["missing_on_readback"] = missing
+                }
+            case "unavailable":
+                extra["alarm_readback"] = "unavailable"
+            default:
+                break
+            }
+        }
+        event.extra = extra.isEmpty ? nil : extra
         if problem == nil { event.fingerprint = nil }
         event.error = nil
         event.logger = nil

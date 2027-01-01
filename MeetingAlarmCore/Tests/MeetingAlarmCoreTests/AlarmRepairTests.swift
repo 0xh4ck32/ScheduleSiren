@@ -218,6 +218,33 @@ private func outcome(_ health: SnapshotHealth = .healthy, checked: Date? = local
 
 // MARK: - Problem reports (PR-09)
 
+@Test(arguments: [false, true])
+func disappearanceReportDistinguishesStreamFromRegistry(removed: Bool) async throws {
+    let rig = Rig()
+    _ = await rig.run()
+    let id = try #require(rig.held.first)
+    if removed { rig.alarms.loseAlarm(id) }
+    #expect(await rig.coordinator.alarmsDisappeared([id], selfCancelled: []) == 1)
+    let report = try #require(rig.reports.all.first)
+    #expect(report.problem == .alarmsVanished)
+    #expect(report.count == 1)
+    #expect(report.alarmReadback == .missing(removed ? 1 : 0))
+    let result = await rig.run()
+    #expect(result.verifiedAlarmCount == 1)
+    #expect(rig.overrides.dismissals.isEmpty)
+}
+
+@Test func aFailedDisappearanceReadbackIsNotCountedAsLoss() async throws {
+    let rig = Rig()
+    _ = await rig.run()
+    let id = try #require(rig.held.first)
+    rig.alarms.registeredReadError = .registeredRead
+    #expect(await rig.coordinator.alarmsDisappeared([id], selfCancelled: []) == 1)
+    let report = try #require(rig.reports.all.first)
+    #expect(report.problem == .alarmsVanished)
+    #expect(report.alarmReadback == .unavailable)
+}
+
 @Test func alarmsThatStayWrongAreReportedWithTheCause() async {
     let rig = Rig()
     let leftover = UUID()

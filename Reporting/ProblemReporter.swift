@@ -162,7 +162,20 @@ enum ProblemReporter {
         tags["error_domain"] = report.errorDomain
         tags["error_code"] = report.errorCode.map(String.init)
         event.tags = tags
-        if let count = report.count { event.extra = ["count": count] }
+        var extra: [String: Any] = [:]
+        if let count = report.count { extra["count"] = count }
+        if report.problem == .alarmsVanished {
+            switch report.alarmReadback {
+            case .missing(let count):
+                extra["alarm_readback"] = "read"
+                extra["missing_on_readback"] = count
+            case .unavailable:
+                extra["alarm_readback"] = "unavailable"
+            case nil:
+                break
+            }
+        }
+        if !extra.isEmpty { event.extra = extra }
         return event
     }
 

@@ -22,14 +22,21 @@ public enum AlarmProblem: String, CaseIterable, Sendable {
 /// the kind of system error. Never `localizedDescription`, which can quote
 /// file names or titles.
 public struct ProblemReport: Sendable, Hashable {
+    public enum AlarmReadback: Sendable, Hashable {
+        case missing(Int)
+        case unavailable
+    }
+
     public let problem: AlarmProblem
     public let count: Int?
     public let errorDomain: String?
     public let errorCode: Int?
+    public let alarmReadback: AlarmReadback?
 
-    public init(_ problem: AlarmProblem, count: Int? = nil, error: (any Error)? = nil) {
+    public init(_ problem: AlarmProblem, count: Int? = nil, error: (any Error)? = nil, alarmReadback: AlarmReadback? = nil) {
         self.problem = problem
         self.count = count
+        self.alarmReadback = alarmReadback
         let error = error.map { $0 as NSError }
         errorDomain = error?.domain
         errorCode = error?.code

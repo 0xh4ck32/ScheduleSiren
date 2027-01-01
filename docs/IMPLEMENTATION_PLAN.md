@@ -269,6 +269,20 @@ Pause/reset flows (FR-09, FR-21), diagnostics export (FR-22, PR-05), privacy
 manifest + disclosures (PR-07), 5-workday unattended run (PRD §8.8), README,
 App Store review prep.
 
+### Ideas for later
+
+- [ ] **An alarm for a task.** Let someone set a one-time alarm for a task in
+      ClearAction, a separate task app, on iPhone and iPad. Example: a project
+      manager sets an alarm for 4:45 PM, to check everything once more before a
+      5 PM bid deadline. They confirm the exact time and which device rings, and
+      the alarm offers **Open task**. Off unless someone turns it on.
+- [ ] Before building it, decide and test on real devices: what happens when
+      alarm permission is refused, how the same task never rings twice, and what
+      an alarm does when its task is moved, finished or deleted, also from
+      another device.
+- [ ] Find out whether people want task alarms beside their meeting alarms at
+      all. Reliable meeting alarms come first.
+
 ## Risks / honest limitations (from PRD §6.4, carried into design)
 - No guaranteed discovery latency for calendar changes while app is inactive.
 - BGAppRefreshTask cadence is OS-decided; widget budget ~40–70/day visible-widget.

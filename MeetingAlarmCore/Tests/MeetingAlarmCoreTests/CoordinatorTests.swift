@@ -109,8 +109,11 @@ final class FakeAlarms: AlarmScheduling, @unchecked Sendable {
         events.append("cancel:\(alarmID)")
     }
 
+    var registeredReadError: FakeError?
+
     func registeredAlarms() throws -> [String: RegisteredAlarmState] {
         lock.lock(); defer { lock.unlock() }
+        if let registeredReadError { throw registeredReadError }
         return Dictionary(uniqueKeysWithValues: _registered.keys.map {
             ($0, activeIDs.contains($0) ? .active : .scheduled)
         })

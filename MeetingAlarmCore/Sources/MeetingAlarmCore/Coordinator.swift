@@ -384,9 +384,20 @@ public actor ReconciliationCoordinator {
             let stopped = Set(owned.filter {
                 vanished.contains($0.alarmID) && DismissalRecord.canBeStopped(alarmAt: $0.alarmDate, on: now)
             }.map(\.alarmID))
-            if stopped.count < vanished.count {
-                AlarmLog.reconcile.error("\(vanished.count - stopped.count, privacy: .public) alarm(s) vanished before they were due")
-                report(ProblemReport(.alarmsVanished, count: vanished.count - stopped.count))
+            let missingFromStream = vanished.subtracting(stopped)
+            if !missingFromStream.isEmpty {
+                // The update stream and a fresh registry read can disagree.
+                // Diagnose that disagreement without changing recovery or stops.
+                let readback: ProblemReport.AlarmReadback
+                if let registered = try? alarms.registeredAlarmIDs() {
+                    let missing = missingFromStream.subtracting(registered).count
+                    readback = .missing(missing)
+                    AlarmLog.reconcile.error("Alarm update omitted \(missingFromStream.count, privacy: .public) future alarm(s); \(missing, privacy: .public) missing on readback")
+                } else {
+                    readback = .unavailable
+                    AlarmLog.reconcile.error("Alarm update omitted \(missingFromStream.count, privacy: .public) future alarm(s); registry readback failed")
+                }
+                report(ProblemReport(.alarmsVanished, count: missingFromStream.count, alarmReadback: readback))
             }
             guard !stopped.isEmpty else { return vanished.count }
             lastStopped = owned.filter { stopped.contains($0.alarmID) }
