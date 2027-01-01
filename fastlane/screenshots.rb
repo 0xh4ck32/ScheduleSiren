@@ -132,12 +132,20 @@ lane :screenshots do |options|
   UI.success("The pictures are in #{SCREENSHOTS}")
 end
 
-desc "Replace the screenshots in the App Store listing by the ones made last; submits nothing"
-lane :upload_screenshots do
+# The listings to change: both, or the one named by only:ios or only:mac.
+def listings(only)
+  all = { "ios" => "ios", "mac" => "osx" }
+  UI.user_error!("only: is ios or mac") unless ["", *all.keys].include?(only.to_s)
+  only.to_s.empty? ? all : all.slice(only.to_s)
+end
+
+desc "Replace the screenshots in the App Store listing by the ones made last; submits nothing. Only one app: only:ios or only:mac"
+lane :upload_screenshots do |options|
+  chosen = listings(options[:only])
   check_store_pages
   check_screenshots(File.join(SCREENSHOTS, "ios", "en-US"), WATCH_SCREENSHOTS[:name], [WATCH_SCREENSHOTS[:size]], 3)
   connect
-  { "ios" => "ios", "mac" => "osx" }.each do |folder, platform|
+  chosen.each do |folder, platform|
     upload_to_app_store(
       app_identifier: APP_ID, platform: platform, app_version: version,
       screenshots_path: File.join(SCREENSHOTS, folder), overwrite_screenshots: true,
@@ -181,8 +189,8 @@ def upload_listing(folder, platform, number)
   UI.success("#{folder}: build #{number} is chosen for version #{version}")
 end
 
-desc "Put the texts in fastlane/listing into the App Store listing, and choose a build, for example build:40; submits nothing"
+desc "Put the texts in fastlane/listing into the App Store listing, and choose a build, for example build:40; submits nothing. Only one app: only:ios or only:mac"
 lane :upload_listing_texts do |options|
   connect
-  { "ios" => "ios", "mac" => "osx" }.each { |folder, platform| upload_listing(folder, platform, options[:build].to_s) }
+  listings(options[:only]).each { |folder, platform| upload_listing(folder, platform, options[:build].to_s) }
 end

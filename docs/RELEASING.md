@@ -45,7 +45,7 @@ profiles in the Apple developer account.
 | `bundle exec fastlane bump` | Raises the shared build number |
 | `bundle exec fastlane screenshots` | Takes the App Store screenshots, see [SCREENSHOTS.md](SCREENSHOTS.md). Uploads nothing |
 | `bundle exec fastlane upload_screenshots` | Replaces the screenshots in the listing by the ones taken last. Submits nothing |
-| `bundle exec fastlane upload_listing_texts build:40` | Puts the texts from `fastlane/listing` into the listing and chooses that TestFlight build. Submits nothing |
+| `bundle exec fastlane upload_listing_texts build:40` | Puts the texts from `fastlane/listing` into the listing and chooses that TestFlight build. Submits nothing. This and `upload_screenshots` take `only:ios` or `only:mac` for one app |
 | `bundle exec fastlane beta` | Builds the iPhone app with its Watch app and the Mac app, then uploads both to TestFlight |
 | `bundle exec fastlane symbols` | Sends the symbols of the current build to Sentry again. `beta` does this itself |
 | `bundle exec fastlane ios beta` | Only the iPhone app with its Watch app |
