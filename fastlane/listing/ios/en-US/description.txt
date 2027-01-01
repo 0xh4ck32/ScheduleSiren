@@ -12,7 +12,7 @@ ONLY THE MEETINGS YOU CHOOSE
 • Limit alarms to your working days and hours
 • Ring only for meetings with other people
 • All-day, canceled and declined events never ring
-• Events marked Free in your calendar don't ring either, unless you turn on "Include events marked Free" in Settings
+• Events marked Free in your calendar stay quiet, unless you turn on the alarm for one of them, or "Include events marked Free" in Settings
 
 WHEN AN ALARM RINGS
 • Stop it, or snooze it for 1 to 15 minutes

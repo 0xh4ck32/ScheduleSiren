@@ -22,7 +22,7 @@ JOIN FASTER
 ONLY THE MEETINGS YOU CHOOSE
 • Pick calendars, skip meetings by keyword, and set the days and hours for alerts
 • All-day, canceled and declined events never alert
-• Events marked Free in your calendar don't alert either, unless you turn on "Include events marked Free" in Settings
+• Events marked Free in your calendar stay quiet, unless you turn on the alert for one of them, or "Include events marked Free" in Settings
 
 TOGETHER WITH YOUR IPHONE AND IPAD
 • Pause, stop or snooze on one device, and the others follow through your own iCloud account

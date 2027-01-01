@@ -57,8 +57,8 @@ profiles in the Apple developer account.
 
 `release` builds nothing again: it submits the build that testers had. After
 approval, the app waits until a person presses Release in App Store Connect.
-The description, keywords, promotional text, support and marketing links and the
-reviewer notes are in `fastlane/listing`: edit them there, because
+The description, What's New (`release_notes.txt`), keywords, promotional text,
+support and marketing links and the reviewer notes are in `fastlane/listing`: edit them there, because
 `upload_listing_texts` overwrites them in App Store Connect. The iPhone and Mac
 apps each have their own `review_notes.txt`. The texts describe the next version,
 so upload them and the screenshots only when that version is open for editing in

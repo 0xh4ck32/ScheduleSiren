@@ -1,0 +1,5 @@
+Events marked Free in your calendar can ring now.
+
+• They stay quiet at first, as before. Tap the bell of an event, and it gets its alarm.
+• This works on your iPhone, iPad and Apple Watch. Your other devices follow through your own iCloud account once they have version 1.1 too.
+• If you agreed to send problem reports, they now tell us more about alarms that disappear too early. They still leave out your meetings.

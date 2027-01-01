@@ -155,6 +155,8 @@ def upload_listing(folder, platform, number)
   listing = File.join(ROOT, "fastlane", "listing")
   store_platform = platform == "osx" ? "MAC_OS" : "IOS"
   app = Spaceship::ConnectAPI::App.find(APP_ID)
+  # Opens the version in App Store Connect if it isn't there yet.
+  app.ensure_version!(version, platform: store_platform)
   # Apple takes changed notes only when there is a review contact.
   review = app.get_edit_app_store_version(platform: store_platform, includes: "appStoreReviewDetail").app_store_review_detail
   notes = { notes: File.read(File.join(listing, folder, "review_notes.txt")) }
