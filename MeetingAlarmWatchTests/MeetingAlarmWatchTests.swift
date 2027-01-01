@@ -36,7 +36,7 @@ struct MeetingAlarmWatchTests {
             AgendaLine(id: id, title: title ?? "Meeting", startDate: now.addingTimeInterval(offset), decision: .eligible, plannedAlarmDate: nil,
                        isFallbackToStart: false, isVerified: false, joinLink: link, endDate: now.addingTimeInterval(3600))
         }
-        let skipped = [("skipped", 7200.0, ExclusionReason.declinedInvitation), ("holiday", 3 * 86400, .allDay)].map { id, offset, reason in
+        let skipped = [("skipped", 7200.0, ExclusionReason.declinedInvitation), ("holiday", 3 * 86400, .allDay), ("free", 3600, .markedFree)].map { id, offset, reason in
             AgendaLine(id: id, title: title ?? "Meeting", startDate: now.addingTimeInterval(offset), decision: .excluded(reason), plannedAlarmDate: nil,
                        isFallbackToStart: false, isVerified: false, endDate: now.addingTimeInterval(offset + 3600))
         }
@@ -252,7 +252,7 @@ struct MeetingAlarmWatchTests {
     }
 
     @Test func aMeetingOpensWithItsAlarmAndJoin() async throws {
-        for id in ["0", "started", "skipped", "holiday", "gone"] {
+        for id in ["0", "started", "skipped", "holiday", "free", "gone"] {
             model.path = []
             try await show(state())
             model.path = [.meeting(id)]

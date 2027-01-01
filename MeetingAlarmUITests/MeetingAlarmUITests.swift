@@ -525,6 +525,26 @@ final class MeetingUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(textContaining("alarm rings").appears(within: 20))
     }
 
+    /// An event marked Free rings only when its own bell is turned on.
+    func testAFreeEventIsTurnedOnForOnce() throws {
+        app.terminate()
+        app.launchArguments.append("-MASeedFreeEvent")
+        app.launch()
+        try seedAndReconcile()
+        openUpcoming()
+        let bell = toggle("Alarm for Fictional On-Call Standup")
+        XCTAssertTrue(reveal(bell))
+        XCTAssertEqual(bell.value as? String, "0")
+        XCTAssertTrue(textStarting("Marked Free").exists)
+        captureScreen("32-free-event-off")
+        bell.tap()
+        XCTAssertTrue(titleRingingAtStart("Fictional On-Call Standup").appears(within: 20))
+        XCTAssertFalse(textStarting("Marked Free").exists)
+        captureScreen("33-free-event-on")
+        bell.tap()
+        XCTAssertTrue(textStarting("Marked Free").appears(within: 15))
+    }
+
     /// Meetings that start together share the card, each with its own bell.
     func testMeetingsAtTheSameTimeShareTheCard() throws {
         app.terminate()

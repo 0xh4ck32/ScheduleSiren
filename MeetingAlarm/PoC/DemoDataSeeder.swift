@@ -18,6 +18,11 @@ import MeetingAlarmCore
 enum DemoDataSeeder {
     static let titlePrefix = "Fictional"
 
+    private static let freeTitle = "On-Call Standup"
+
+    /// The simulator's own calendar doesn't store whether an event is free.
+    static func isMarkedFree(_ event: EKEvent) -> Bool { event.title == "\(titlePrefix) \(freeTitle)" }
+
     /// Removes any previously seeded Fictional events, then seeds a
     /// deterministic fictional set. Requires calendar FULL ACCESS to be
     /// already granted (the UI test harness grants it first).
@@ -88,6 +93,9 @@ enum DemoDataSeeder {
         if CommandLine.arguments.contains("-MASeedOneToday") { events.remove(at: 1) }
         if CommandLine.arguments.contains("-MASeedSameTime") {
             events.append(make("Planning", start: events[0].startDate, durationMinutes: 60))
+        }
+        if CommandLine.arguments.contains("-MASeedFreeEvent") {
+            events.append(make(freeTitle, start: now.addingTimeInterval(27 * hour), durationMinutes: 30))
         }
         if CommandLine.arguments.contains("-MASeedRingingSoon") {
             events.append(make("Quick Sync", start: now.addingTimeInterval(45), durationMinutes: 30))

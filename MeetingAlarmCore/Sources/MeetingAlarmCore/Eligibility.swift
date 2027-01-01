@@ -164,7 +164,9 @@ public struct EligibilityPolicy: Sendable {
         self.calendar = calendar
     }
 
-    public func evaluation(for occurrence: MeetingOccurrence) -> EligibilityDecision {
+    /// `choice` is the user's for this occurrence. It matters only for an
+    /// event marked Free: turned on, it rings at any hour and without others.
+    public func evaluation(for occurrence: MeetingOccurrence, choice: OccurrenceOverride? = nil) -> EligibilityDecision {
         if occurrence.isAllDay {
             return .excluded(.allDay)
         }
@@ -187,6 +189,9 @@ public struct EligibilityPolicy: Sendable {
             }
         case .accepted, nil:
             break
+        }
+        if occurrence.isMarkedFree, case .enabled = choice {
+            return .eligible
         }
         if !includesFreeEvents, occurrence.isMarkedFree {
             return .excluded(.markedFree)

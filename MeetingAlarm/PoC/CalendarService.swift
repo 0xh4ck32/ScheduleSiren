@@ -208,6 +208,11 @@ enum CalendarService {
         // user's reply comes from their own attendee entry.
         let status: EventStatus = (event.status == .canceled) ? .canceled : .confirmed
 
+        var isMarkedFree = event.availability == .free
+        #if DEBUG && targetEnvironment(simulator)
+        if DemoDataSeeder.isMarkedFree(event) { isMarkedFree = true }
+        #endif
+
         return MeetingOccurrence(
             id: id,
             title: event.title ?? "(No title)",
@@ -219,7 +224,7 @@ enum CalendarService {
                 status: event.attendees?.first(where: \.isCurrentUser)?.participantStatus,
                 isOrganizer: event.organizer?.isCurrentUser == true),
             hasOtherAttendees: hasOtherAttendees(event),
-            isMarkedFree: event.availability == .free,
+            isMarkedFree: isMarkedFree,
             calendarID: event.calendar?.calendarIdentifier,
             // Offsets are negative seconds before the start. Alerts at a
             // fixed date have no lead time to follow.

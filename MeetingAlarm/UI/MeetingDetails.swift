@@ -105,7 +105,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
 
     private var choices: some View {
         Section {
-            if status == .paused {
+            if status == .paused || (canBeTurnedOn && line.isSilencedByPause) {
                 // A change made now would overwrite the user's own choice
                 // without showing it.
                 Text(wording("Alarms are paused or off. Turn them on to change this meeting's alarm.", mac: "Alerts are paused or off. Turn them on to change this meeting's alert."))
@@ -115,9 +115,9 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                 Text(wording("This meeting has started, so its alarm won't ring.", mac: "This meeting has started, so there won't be an alert."))
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
-            } else if line.decision == .eligible {
+            } else if line.decision == .eligible || canBeTurnedOn {
                 Toggle(wording("Ring an alarm", mac: "Show an alert"), isOn: Binding(
-                    get: { !line.isAlarmOffByUser },
+                    get: { line.wantsAlarm },
                     set: { enabled in
                         Task {
                             await coordinator.setAlarmEnabled(enabled, for: line.id)
@@ -126,7 +126,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                     }
                 ))
                 .tint(Theme.switchOn)
-                if !line.isAlarmOffByUser {
+                if line.wantsAlarm {
                     LeadTimePicker(title: "\(alarmNoun.capitalized) time", noneLabel: "Default", minutes: Binding(
                         get: { line.leadOverride?.minutes },
                         set: { minutes in
@@ -144,9 +144,14 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             if line.decision == .eligible, status != .paused, status != .alreadyStarted {
                 Text("Your choices for this meeting stay in place, even after calendar changes or app restarts. Choose Default to follow your settings again.")
                     .foregroundStyle(Theme.secondaryText)
+            } else if canBeTurnedOn, !line.isSilencedByPause {
+                Text("\(FilterText.free) Your choice applies only to this one, not to the whole series.")
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
+
+    private var canBeTurnedOn: Bool { line.canBeTurnedOn(at: now) }
 
     @Environment(\.alarmsAreOff) private var alarmsAreOff
     private var status: AlarmStatus { AlarmStatus(line: line, now: now) }

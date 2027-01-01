@@ -29,6 +29,11 @@ if [ -n "${RESULT_BUNDLE:-}" ]; then OPTIONS+=(-resultBundlePath "$RESULT_BUNDLE
 UNIT_OPTIONS=()
 if [ -n "${UNIT_RESULT_BUNDLE:-}" ]; then UNIT_OPTIONS+=(-resultBundlePath "$UNIT_RESULT_BUNDLE"); fi
 
+# Right after a start the iOS 26.0 simulator shows a ringing alarm only as two
+# small bells in the Dynamic Island, without Snooze; later ones come large. So
+# only then the snooze test may try again.
+AGAIN=()
+if ! xcrun simctl list devices booted | grep -qF "$PHONE"; then AGAIN=(-retry-tests-on-failure -test-iterations 3); fi
 for DEVICE in "$PHONE" "$WATCH"; do
   xcrun simctl boot "$DEVICE" 2>/dev/null || true
   xcrun simctl bootstatus "$DEVICE" -b > /dev/null
@@ -42,7 +47,7 @@ echo "==> iPhone app: snooze a ringing alarm"
 TEST_RUNNER_RING_ALARM=1 xcodebuild test -project MeetingAlarm.xcodeproj -scheme MeetingAlarm \
   -destination "platform=iOS Simulator,id=$PHONE" -derivedDataPath "$DATA" \
   -only-testing:MeetingAlarmUITests/SnoozeUITests \
-  -parallel-testing-enabled NO -quiet
+  -parallel-testing-enabled NO "${AGAIN[@]}" -quiet
 
 echo "==> Watch app build"
 xcodebuild build-for-testing -project MeetingAlarm.xcodeproj -scheme MeetingAlarmWatch \
@@ -78,7 +83,7 @@ rests "iPhone app" "$PHONE_PID"
 rests "Watch app" "$WATCH_PID"
 
 # With made-up other devices, which the Watch lists during a pause.
-xcrun simctl launch --terminate-running-process "$PHONE" com.0xh4ck32.schedulesiren -MAUITestReset -MASeedDemoData -MASeedCloseTogether -MAPauseDevices > /dev/null
+xcrun simctl launch --terminate-running-process "$PHONE" com.0xh4ck32.schedulesiren -MAUITestReset -MASeedDemoData -MASeedCloseTogether -MASeedFreeEvent -MAPauseDevices > /dev/null
 
 "${WATCH_TESTS[@]}" -only-testing:MeetingAlarmWatchUITests -skip-testing:$SNOOZED "${OPTIONS[@]}"
 echo "==> Watch tests passed"

@@ -48,8 +48,10 @@ struct MeetingView: View {
                 .listRowBackground(Color.clear)
                 if let row { AlarmCard(row: row, isPending: model.pendingAlarms[id] != nil) }
                 if model.state?.canJoin(id) == true { joinSection }
-                if let row { alarmSection(row, notice: agenda?.content.notice) }
-                if let skipped {
+                let canBeTurnedOn = skipped?.canBeTurnedOn(at: now) == true
+                if row != nil || canBeTurnedOn {
+                    alarmSection(isOn: row.map { $0.alarm != .off } ?? false, isFree: canBeTurnedOn, notice: agenda?.content.notice)
+                } else if let skipped {
                     Section("Alarm for this meeting") {
                         Text("No alarm will ring for this event. Reason: \(skipped.reason.rowText).").foregroundStyle(Theme.secondaryText)
                     }
@@ -85,7 +87,7 @@ struct MeetingView: View {
         }
     }
 
-    private func alarmSection(_ row: WidgetContent.Row, notice: WidgetContent.Notice?) -> some View {
+    private func alarmSection(isOn: Bool, isFree: Bool, notice: WidgetContent.Notice?) -> some View {
         let pending = model.pendingAlarms[id]
         let isWaiting = pending != nil || model.pendingTimes.contains(id)
         return Section {
@@ -94,11 +96,11 @@ struct MeetingView: View {
                 Text("Alarms are paused or off. Turn them on to change this meeting's alarm.").foregroundStyle(Theme.secondaryText)
             } else {
                 Toggle("Ring an alarm", isOn: Binding(
-                    get: { pending ?? (row.alarm != .off) },
+                    get: { pending ?? isOn },
                     set: { enabled in Task { await model.setAlarm(enabled, for: id) } }))
                     .tint(Theme.switchOn)
                     .disabled(isWaiting)
-                if row.alarm != .off, pending != false {
+                if isOn, pending != false {
                     LeadTimePicker(title: "Alarm time", noneLabel: "Default", minutes: Binding(
                         get: { model.state?.status?.ownLeadMinutes[id] },
                         set: { minutes in Task { await model.setLeadTime(minutes, for: id) } }))
@@ -108,7 +110,7 @@ struct MeetingView: View {
         } header: {
             Text("Alarm for this meeting")
         } footer: {
-            if isWaiting { Text("Waiting for iPhone") }
+            if isWaiting { Text("Waiting for iPhone") } else if isFree { Text(FilterText.free) }
         }
     }
 }

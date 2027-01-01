@@ -258,6 +258,8 @@ Open
       user organizes still ring.
 - [x] Events marked Free don't ring unless "Include events marked Free" is on
       (owner decision 2026-12-19).
+- [x] The bell turns on a single event marked Free (2027-01-01,
+      `superpowers/specs/2027-01-01-free-event-alarms-design.md`).
 - [ ] TODO check those replies on a device with real Exchange/Google accounts
       (a simulator calendar can't hold invitations).
 - [ ] TODO an alarm stopped while the app isn't running is only noticed if the

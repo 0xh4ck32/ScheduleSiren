@@ -43,7 +43,7 @@ private enum Position: CaseIterable {
 }
 
 private enum Choice: CaseIterable {
-    case none, off, fiveMinutes, halfHour
+    case none, off, fiveMinutes, halfHour, on, onWithFiveMinutes
 
     var override: OccurrenceOverride? {
         switch self {
@@ -51,6 +51,8 @@ private enum Choice: CaseIterable {
         case .off: .disabled
         case .fiveMinutes: .leadTime(m(5))
         case .halfHour: .leadTime(m(30))
+        case .on: .enabled(nil)
+        case .onWithFiveMinutes: .enabled(m(5))
         }
     }
 }
@@ -182,7 +184,8 @@ private struct Scenario: CustomStringConvertible {
     /// others must never matter.
     var expectedMoments: [String: Set<Date>] {
         [
-            "a": moments(aKind, .sameTime, aChoice, leads: defaultLeads, stopped: aWasStopped),
+            // A stop from before the alarm was due is a false one and ignored.
+            "a": moments(aKind, .sameTime, aChoice, leads: defaultLeads, stopped: aWasStopped && now >= start - minutes(10)),
             "b": moments(bKind, bPosition, bChoice, leads: bLeads, stopped: false),
             "c": moments(.plain, cPosition, .none, leads: defaultLeads, stopped: false),
         ]
@@ -195,11 +198,11 @@ private struct Scenario: CustomStringConvertible {
 
     private func moments(_ kind: Kind, _ position: Position, _ choice: Choice, leads: [Int], stopped: Bool) -> Set<Date> {
         let begins = start + minutes(position.range.from)
-        guard mayRing(kind, position), choice != .off, position != .beyondHorizon, begins > now else { return [] }
+        guard mayRing(kind, position, choice), choice != .off, position != .beyondHorizon, begins > now else { return [] }
         let leads = switch choice {
-        case .fiveMinutes: [5]
+        case .fiveMinutes, .onWithFiveMinutes: [5]
         case .halfHour: [30]
-        case .none, .off: leads
+        case .none, .off, .on: leads
         }
         var result = Set(leads.map { begins - minutes($0) }.filter { $0 > now })
         if result.isEmpty {
@@ -216,7 +219,9 @@ private struct Scenario: CustomStringConvertible {
         return result
     }
 
-    private func mayRing(_ kind: Kind, _ position: Position) -> Bool {
+    private func mayRing(_ kind: Kind, _ position: Position, _ choice: Choice) -> Bool {
+        // Turned on by hand, an event marked Free rings at any hour.
+        if kind == .markedFree, choice == .on || choice == .onWithFiveMinutes { return true }
         let kindRings = switch kind {
         case .plain, .accepted: true
         case .tentative, .unanswered: includesTentative

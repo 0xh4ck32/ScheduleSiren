@@ -84,7 +84,8 @@ func spokenStart(title: String?, start: Date, now: Date, calendar: Calendar = .c
 
 /// Texts about the meeting filters.
 enum FilterText {
-    static let events = "All-day, canceled and declined events never \(wording("ring", mac: "alert")). Tentative and unanswered are invitations you answered Maybe or haven't answered. Free is how an event shows your time in your calendar."
+    static let events = "All-day, canceled and declined events never \(wording("ring", mac: "alert")). Tentative and unanswered are invitations you answered Maybe or haven't answered. Free is how an event shows your time in your calendar; you can still turn on the \(alarmNoun) of a single one."
+    static let free = "This event is marked Free, so its \(alarmNoun) is off unless you turn it on."
     static let keywords = "Meetings with one of these words in the title never \(wording("ring", mac: "alert"))."
     static let noCalendars = "No calendars selected, so " + wording("no meeting will ring.", mac: "there are no alerts.")
 }

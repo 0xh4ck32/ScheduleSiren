@@ -48,11 +48,13 @@ public struct AlarmPlanBuilder: Sendable {
         plan(occurrences: occurrences, leads: LeadPolicy(defaults: [lead]), now: now)
     }
 
-    public func plan(occurrences: [MeetingOccurrence], leads: LeadPolicy, now: Date) -> [PlannedAlarm] {
+    public func plan(
+        occurrences: [MeetingOccurrence], leads: LeadPolicy, overrides: [String: OccurrenceOverride] = [:], now: Date
+    ) -> [PlannedAlarm] {
         let horizonEnd = now.addingTimeInterval(TimeInterval(horizonDays) * 24 * 60 * 60)
 
         let planned: [PlannedAlarm] = occurrences.flatMap { occurrence -> [PlannedAlarm] in
-            guard case .eligible = eligibility.evaluation(for: occurrence) else { return [] }
+            guard case .eligible = eligibility.evaluation(for: occurrence, choice: overrides[occurrence.id]) else { return [] }
             guard occurrence.startDate <= horizonEnd else { return [] }
             return timing.alarms(for: occurrence, leads: leads.leads(for: occurrence), now: now)
         }

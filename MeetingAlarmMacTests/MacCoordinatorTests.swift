@@ -7,7 +7,7 @@ import Testing
 // The app's own logic from calendar to alert, without windows or a real
 // calendar. Alarms here are due a moment after the test sets them.
 
-private struct FictionalCalendar: CalendarReading {
+struct FictionalCalendar: CalendarReading {
     let meetings: [MeetingOccurrence]
     func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) -> [MeetingOccurrence] {
         meetings.filter { $0.endDate > from && $0.startDate < to }

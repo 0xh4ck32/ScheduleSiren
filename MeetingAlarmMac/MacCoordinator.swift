@@ -451,20 +451,20 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
     }
 
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async {
-        await save(enabled ? nil : .disabled, for: occurrenceID)
+        await save(enabled ? .on(line(occurrenceID)) : .disabled, for: occurrenceID)
     }
 
     /// This meeting's own alert time; nil follows the settings again.
     func setLeadTime(minutes: Int?, for occurrenceID: String) async {
-        await save(minutes.flatMap { try? LeadTime(minutes: $0) }.map(OccurrenceOverride.leadTime), for: occurrenceID)
+        await save(.on(line(occurrenceID), lead: minutes.flatMap { try? LeadTime(minutes: $0) }), for: occurrenceID)
     }
 
+    private func line(_ id: String) -> AgendaLine? { outcome?.lines.first { $0.id == id } }
+
     private func save(_ choice: OccurrenceOverride?, for id: String) async {
-        let lines = outcome?.lines ?? []
         // A time of its own turns the alert of a switched-off meeting on.
-        if let line = lines.first(where: { $0.id == id }),
-           choice == .disabled || (line.isAlarmOffByUser && !line.isSilencedByPause) {
-            sharing?.turned(line, on: choice != .disabled, among: lines)
+        if let line = line(id), choice == .disabled || (!line.wantsAlarm && !line.isSilencedByPause) {
+            sharing?.turned(line, on: choice != .disabled, among: outcome?.lines ?? [])
         }
         do {
             try await core.setOverride(choice, for: id)

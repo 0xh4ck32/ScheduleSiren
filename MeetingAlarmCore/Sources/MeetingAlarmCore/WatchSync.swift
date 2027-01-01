@@ -37,6 +37,9 @@ public struct SkippedMeeting: Sendable, Hashable, Codable, Identifiable {
         // The keyword can be part of a title.
         self.reason = if case .keywordExcluded = reason { .keywordExcluded("") } else { reason }
     }
+
+    /// See `AgendaLine.canBeTurnedOn(at:)`.
+    public func canBeTurnedOn(at now: Date) -> Bool { reason == .markedFree && start > now }
 }
 
 /// What the Watch app shows beside the meetings that ring.

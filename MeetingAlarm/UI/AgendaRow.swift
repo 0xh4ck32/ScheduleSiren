@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One agenda line. A meeting that can ring gets its time, title, ring time
 /// and a bell (FR-08); one that can't gets a single quiet line with the
-/// reason (FR-04). The date is the section's job.
+/// reason (FR-04). An event marked Free has both, to turn it on. The date is the section's job.
 struct AgendaRowView: View {
     let line: AgendaLine
     var now = Date()
@@ -59,11 +59,17 @@ struct AgendaRowView: View {
         let layout = isLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        return layout {
+        let row = layout {
             // For an all-day event the time column is the reason.
-            Text(isAllDay ? reason.rowText : line.startDate.formatted(.dateTime.hour().minute()))
-                .fixedSize()
-                .frame(minWidth: isLarge ? nil : timeColumn, alignment: .leading)
+            HStack {
+                Text(isAllDay ? reason.rowText : line.startDate.formatted(.dateTime.hour().minute()))
+                    .fixedSize()
+                    .frame(minWidth: isLarge ? nil : timeColumn, alignment: .leading)
+                if isLarge, line.canBeTurnedOn(at: now) {
+                    Spacer(minLength: 8)
+                    bell
+                }
+            }
             if isAllDay {
                 title.lineLimit(isLarge ? nil : 2)
             } else {
@@ -84,9 +90,21 @@ struct AgendaRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .font(.subheadline)
         .foregroundStyle(Theme.secondaryText)
+        return HStack(spacing: 12) {
+            row
+            if !isLarge, line.canBeTurnedOn(at: now) { bell }
+        }
     }
 
     // MARK: Parts
+
+    @ViewBuilder
+    private var bell: some View {
+        if let onToggleAlarm {
+            BellButton(title: line.title, isOn: line.wantsAlarm, action: onToggleAlarm)
+                .disabled(line.isSilencedByPause)
+        }
+    }
 
     @ViewBuilder
     private var time: some View {
@@ -161,10 +179,7 @@ struct AgendaRowView: View {
             // A gap is the app's problem, not a choice the user made.
             EmptyView()
         case .verified, .active, .snoozed, .offByUser, .paused, .planned:
-            if let onToggleAlarm {
-                BellButton(title: line.title, isOn: !line.isAlarmOffByUser, action: onToggleAlarm)
-                    .disabled(status == .paused)
-            }
+            bell
         }
     }
 }

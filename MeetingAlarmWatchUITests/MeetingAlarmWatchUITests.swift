@@ -50,7 +50,8 @@ final class MeetingAlarmWatchUITests: XCTestCase {
     /// tools/watchtest.sh has just snoozed this meeting's alarm on the iPhone.
     func test0ASnoozedMeetingStaysAfterItsStart() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SNOOZED"] == "1", "Run by tools/watchtest.sh")
-        XCTAssertTrue(element("Fictional Quick Sync").waitForExistence(timeout: 20))
+        // On a very busy Mac the iPhone once took 24 seconds to answer.
+        XCTAssertTrue(element("Fictional Quick Sync").waitForExistence(timeout: 60))
         XCTAssertTrue(element("meeting, snoozed").exists)
         keepScreenshot("snoozed")
     }
@@ -138,6 +139,24 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("Tomorrow").waitForExistence(timeout: 5))
         keepScreenshot("upcoming")
+    }
+
+    func test2AFreeEventIsTurnedOnOnTheIPhone() {
+        open("Upcoming")
+        let meeting = element("Fictional On-Call Standup")
+        scrollTo(meeting)
+        meeting.tap()
+        let toggle = app.switches["Ring an alarm"]
+        scrollTo(toggle)
+        XCTAssertEqual(toggle.value as? String, "0")
+        keepScreenshot("free-event")
+        toggle.tap()
+        XCTAssertTrue(appearsAbove(element("Alarm rings at")), "The iPhone never confirmed turning it on")
+        scrollTo(toggle)
+        toggle.tap()
+        // Below the switch, and only once the iPhone has answered.
+        XCTAssertTrue(find(element("This event is marked Free")), "The iPhone never confirmed turning it off")
+        XCTAssertFalse(element("Alarm rings at").exists)
     }
 
     func test2TheStatusPageChecksTheAlarms() {

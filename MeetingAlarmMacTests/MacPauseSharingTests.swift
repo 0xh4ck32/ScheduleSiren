@@ -51,6 +51,32 @@ import Testing
         #expect(await cloud.switches.byCode[code]?.isOn == false)
     }
 
+    @Test func aFreeEventIsTurnedOnHereAndElsewhere() async throws {
+        let start = Date() + 3600
+        let rig = Rig(calendar: FictionalCalendar(meetings: [
+            MeetingOccurrence(id: "free", title: "Standup", startDate: start, endDate: start + 1800, isAllDay: false, isMarkedFree: true),
+        ]))
+        rig.app.sharePauses(through: cloud)
+        await rig.app.check()
+        #expect(rig.app.outcome?.verifiedAlarmCount == 0)
+        await rig.app.setAlarmEnabled(true, for: "free")
+        #expect(rig.app.outcome?.verifiedAlarmCount == 1)
+        await rig.app.sharing?.sync()
+        let code = MeetingCode.code(title: "Standup", start: start)
+        #expect(await cloud.switches.byCode[code]?.isOn == true)
+        // Its own time, and the usual one again: it stays on.
+        await rig.app.setLeadTime(minutes: 5, for: "free")
+        #expect(rig.app.outcome?.lines.first?.leadOverride?.minutes == 5)
+        await rig.app.setLeadTime(minutes: nil, for: "free")
+        #expect(rig.app.outcome?.lines.first?.leadOverride == nil && rig.app.outcome?.verifiedAlarmCount == 1)
+        await cloud.turn("Standup", at: start, on: false)
+        await rig.app.sharing?.sync()
+        #expect(rig.app.outcome?.verifiedAlarmCount == 0)
+        await cloud.turn("Standup", at: start, on: true)
+        await rig.app.sharing?.sync()
+        #expect(rig.app.outcome?.verifiedAlarmCount == 1)
+    }
+
     /// The Mac asks its calendar accounts, which answer a moment later.
     @Test func aMeetingAddedOnTheIPhoneShowsUpHere() async {
         let calendar = GrowingCalendar(), start = Date() + 3600

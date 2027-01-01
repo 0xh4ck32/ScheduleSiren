@@ -117,7 +117,7 @@ extension [AgendaLine] {
         let code = MeetingCode.code(title: line.title, start: line.startDate)
         let leavesOneOn = contains {
             $0.id != line.id && $0.startDate == line.startDate && MeetingCode.code(title: $0.title, start: $0.startDate) == code
-                && (!$0.isAlarmOffByUser || $0.isSilencedByPause)
+                && (!$0.isAlarmOffByUser || $0.isSilencedByPause) && $0.decision != .excluded(.markedFree)
         }
         return isOn || !leavesOneOn ? (code, isOn) : nil
     }

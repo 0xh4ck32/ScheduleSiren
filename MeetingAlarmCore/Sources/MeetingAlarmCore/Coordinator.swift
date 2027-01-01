@@ -223,6 +223,7 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
     public let joinLink: MeetingLink?
     /// Place, people and notes; never logged or stored.
     public let info: EventInfo
+    public let isMarkedFree: Bool
 
     public init(
         id: String, title: String, startDate: Date, decision: EligibilityDecision,
@@ -230,7 +231,7 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
         isAlarmOffByUser: Bool = false, verifiedAlarmDates: [Date] = [],
         isAlarmActive: Bool = false, leadOverride: LeadTime? = nil, joinLink: MeetingLink? = nil,
         endDate: Date? = nil, isSilencedByPause: Bool = false, snoozedUntil: Date? = nil,
-        info: EventInfo = EventInfo()
+        info: EventInfo = EventInfo(), isMarkedFree: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -248,7 +249,15 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
         self.isSilencedByPause = isSilencedByPause
         self.snoozedUntil = snoozedUntil
         self.info = info
+        self.isMarkedFree = isMarkedFree
     }
+
+    /// Whether its bell is on.
+    public var wantsAlarm: Bool { decision == .eligible && !isAlarmOffByUser }
+
+    /// It won't ring because it is marked Free, and the user can change that
+    /// for this one.
+    public func canBeTurnedOn(at now: Date) -> Bool { decision == .excluded(.markedFree) && startDate > now }
 }
 
 /// The result of one reconciliation pass, ready for the UI and the health
@@ -559,7 +568,7 @@ public actor ReconciliationCoordinator {
     ) -> (groups: [PlannedAlarmGroup], silenced: Set<String>) {
         guard !config.paused else { return ([], []) }
         let builder = AlarmPlanBuilder(eligibility: config.eligibility, horizonDays: config.horizonDays)
-        let planned = builder.plan(occurrences: occurrences, leads: config.leads, now: now)
+        let planned = builder.plan(occurrences: occurrences, leads: config.leads, overrides: overrides, now: now)
         var desired = overrideApplicator.resolve(planned, overrides: overrides, dismissals: dismissals, now: now)
         var silenced: Set<String> = []
         if let until = config.pausedUntil, until > now {
@@ -619,7 +628,7 @@ public actor ReconciliationCoordinator {
         let lastCalendarReadAt = clock()
         AlarmLog.eventkit.debug("fetched \(occurrences.count, privacy: .public) usable occurrences")
 
-        let appliedSwitches = apply(config.sharedSwitches, to: occurrences)
+        let appliedSwitches = apply(config.sharedSwitches, to: occurrences, eligibility: config.eligibility)
 
         // §6.3.3–4 — eligibility, timing, durable overrides/dismissals.
         // Explicit pause (§6.3.6 cleanup condition): desired stays EMPTY so
@@ -666,7 +675,7 @@ public actor ReconciliationCoordinator {
         // cancelling one would silence a snooze, and planning around it
         // would add a duplicate. Only pausing, or turning off or excluding
         // every meeting it is for, removes one.
-        let excludedIDs = Set(occurrences.filter { config.eligibility.evaluation(for: $0) != .eligible }.map(\.id))
+        let excludedIDs = Set(occurrences.filter { config.eligibility.evaluation(for: $0, choice: userOverrides[$0.id]) != .eligible }.map(\.id))
         let disabledIDs = Set(userOverrides.filter { $0.value == .disabled }.keys)
         let activeRecords = isPaused ? [] : owned.filter { record in
             registered[record.alarmID] == .active
@@ -762,7 +771,8 @@ public actor ReconciliationCoordinator {
             groups: groups.filter { !plan.unscheduled.contains($0) },
             verifiedIDs: verifiedIDs,
             eligibility: config.eligibility,
-            overrides: userOverrides,
+            // Only to show which events marked Free are on.
+            overrides: config.paused ? (try? overrides.loadOverrides()) ?? [:] : userOverrides,
             offIDs: config.paused ? Set(occurrences.map(\.id)) : disabledIDs.union(stoppedIDs).union(silencedIDs),
             // A meeting the user turned off stays their choice. During an
             // open-ended pause those choices are not read.
@@ -941,17 +951,29 @@ public actor ReconciliationCoordinator {
 
     /// A meeting turned on elsewhere keeps its own lead time here, and an
     /// alarm that was stopped here stays stopped.
-    private func apply(_ switches: [String: MeetingSwitch], to occurrences: [MeetingOccurrence]) -> Set<UUID> {
+    private func apply(
+        _ switches: [String: MeetingSwitch], to occurrences: [MeetingOccurrence], eligibility: EligibilityPolicy
+    ) -> Set<UUID> {
         guard !switches.isEmpty else { return [] }
         var applied: Set<UUID> = []
         do {
             let current = try overrides.loadOverrides()
-            for occurrence in occurrences {
-                guard let choice = switches[MeetingCode.code(title: occurrence.title, start: occurrence.startDate)] else { continue }
-                if choice.isOn == (current[occurrence.id] == .disabled) {
-                    try overrides.saveOverride(choice.isOn ? nil : .disabled, for: occurrence.id)
-                }
+            let coded = occurrences.map { ($0, MeetingCode.code(title: $0.title, start: $0.startDate)) }
+            // Meetings that ring without being marked Free.
+            let ringing = Set(coded.filter { !$0.0.isMarkedFree && eligibility.evaluation(for: $0.0) == .eligible }.map(\.1))
+            for (occurrence, code) in coded {
+                guard let choice = switches[code] else { continue }
                 applied.insert(choice.id)
+                let own = current[occurrence.id]
+                if !choice.isOn {
+                    if own != .disabled { try overrides.saveOverride(.disabled, for: occurrence.id) }
+                } else if occurrence.isMarkedFree, !ringing.contains(code) {
+                    if case .enabled = own { continue }
+                    try overrides.saveOverride(.enabled(own?.lead), for: occurrence.id)
+                } else if own == .disabled {
+                    // Also the free copy of a meeting that rings anyway.
+                    try overrides.saveOverride(nil, for: occurrence.id)
+                }
             }
             return applied
         } catch {
@@ -1165,24 +1187,24 @@ public actor ReconciliationCoordinator {
             let own = groupsByOccurrence[occurrence.id] ?? []
             let verified = own.filter { verifiedIDs.contains($0.identity.uuidString) }
             let next = own.first
-            let lead: LeadTime? = if case .leadTime(let lead) = overrides[occurrence.id] { lead } else { nil }
             return AgendaLine(
                 id: occurrence.id,
                 title: occurrence.title,
                 startDate: occurrence.startDate,
-                decision: eligibility.evaluation(for: occurrence),
+                decision: eligibility.evaluation(for: occurrence, choice: overrides[occurrence.id]),
                 plannedAlarmDate: next?.alarmDate,
                 isFallbackToStart: next?.members.first { $0.occurrence.id == occurrence.id }?.isFallbackToStart ?? false,
                 isVerified: next != nil && verified.first == next,
                 isAlarmOffByUser: offIDs.contains(occurrence.id),
                 verifiedAlarmDates: verified.map(\.alarmDate),
                 isAlarmActive: activeIDs.contains(occurrence.id),
-                leadOverride: lead,
+                leadOverride: overrides[occurrence.id]?.lead,
                 joinLink: occurrence.joinLink,
                 endDate: occurrence.endDate,
                 isSilencedByPause: pausedIDs.contains(occurrence.id),
                 snoozedUntil: snoozedUntil[occurrence.id],
-                info: occurrence.info
+                info: occurrence.info,
+                isMarkedFree: occurrence.isMarkedFree
             )
         }
         .sorted { $0.startDate < $1.startDate }

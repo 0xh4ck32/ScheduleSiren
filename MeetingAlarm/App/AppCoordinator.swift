@@ -345,10 +345,10 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// Sets this meeting's own lead time; nil returns it to the default.
     func setLeadTime(minutes: Int?, for occurrenceID: String) async {
         // A time of its own turns the alarm of a switched-off meeting on.
-        if let line = line(occurrenceID), line.isAlarmOffByUser, !line.isSilencedByPause { await share(true, for: occurrenceID) }
+        if let line = await checkedLine(occurrenceID), !line.wantsAlarm, !line.isSilencedByPause { share(true, for: line) }
         do {
             let lead = try minutes.map(LeadTime.init(minutes:))
-            try await coordinator.setOverride(lead.map(OccurrenceOverride.leadTime), for: occurrenceID)
+            try await coordinator.setOverride(.on(line(occurrenceID), lead: lead), for: occurrenceID)
         } catch {
             AlarmLog.app.error("lead override save failed: \(error.localizedDescription, privacy: .public)")
             reportIssue("Your alarm preference couldn't be saved. Please try again.")
@@ -358,21 +358,24 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
 
     private func line(_ occurrenceID: String) -> AgendaLine? { outcome?.lines.first { $0.id == occurrenceID } }
 
-    private func share(_ isOn: Bool, for occurrenceID: String) async {
-        guard let sharing else { return }
-        // The Watch can ask before the first check since the app started.
+    /// The Watch can ask before the first check since the app started.
+    private func checkedLine(_ occurrenceID: String) async -> AgendaLine? {
         if line(occurrenceID) == nil { await reconcile() }
-        guard let line = line(occurrenceID) else { return }
-        sharing.turned(line, on: isOn, among: outcome?.lines ?? [])
+        return line(occurrenceID)
+    }
+
+    private func share(_ isOn: Bool, for line: AgendaLine) {
+        sharing?.turned(line, on: isOn, among: outcome?.lines ?? [])
     }
 
     /// FR-08 per-meeting alarm toggle: persists the user's choice
     /// durably, then reconciles so the change takes effect immediately.
     func setAlarmEnabled(_ enabled: Bool, for occurrenceID: String) async {
         AlarmLog.app.info("user toggle alarm: enabled=\(enabled, privacy: .public)")
-        await share(enabled, for: occurrenceID)
+        let line = await checkedLine(occurrenceID)
+        if let line { share(enabled, for: line) }
         do {
-            try await coordinator.setOverride(enabled ? nil : .disabled, for: occurrenceID)
+            try await coordinator.setOverride(enabled ? .on(line) : .disabled, for: occurrenceID)
         } catch {
             AlarmLog.app.error("override save failed: \(error.localizedDescription, privacy: .public)")
             reportIssue("Your alarm preference couldn't be saved. Please try again.")

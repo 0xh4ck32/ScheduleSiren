@@ -144,12 +144,25 @@ final class MeetingAlarmMacUITests: XCTestCase {
 
     func testDetailsOfTodaysMeetings() {
         openWindow()
-        for (title, text) in [("Lunch", "There is no alert for this event."), ("Morning Sync", "This meeting has started, so there won't be an alert.")] {
+        for (title, text) in [("Lunch", "This event is marked Free"), ("Morning Sync", "This meeting has started, so there won't be an alert.")] {
             openDetails(title)
             see(startingWith: text, within: 5)
             button("Done").click()
             waitUntil("The details are closed") { !self.shows(startingWith: text) }
         }
+    }
+
+    func testAFreeEventIsTurnedOnForOnce() {
+        launch()
+        openMenu()
+        let bell = control("Alert for Lunch")
+        waitFor(bell, 10)
+        XCTAssertEqual(isOn(bell), false)
+        bell.click()
+        waitUntil("Lunch is on") { self.isOn(self.control("Alert for Lunch")) == true }
+        XCTAssertFalse(shows("Marked Free"))
+        control("Alert for Lunch").click()
+        see("Marked Free", within: 10)
     }
 
     func testAMeetingGetsItsOwnAlertTime() {
@@ -294,7 +307,7 @@ final class MeetingAlarmMacUITests: XCTestCase {
         waitFor(control("Remove Design"), 5)
         // Both choices show in the menu.
         openMenu()
-        waitFor(control("Alert for Lunch"), 5)
+        waitUntil("Lunch is on") { self.isOn(self.control("Alert for Lunch")) == true }
         XCTAssertFalse(control("Alert for Design Review").exists)
     }
 

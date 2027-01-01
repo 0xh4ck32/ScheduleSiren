@@ -45,6 +45,8 @@ struct AppOverrideStore: OverrideStoring {
     private struct OverrideDTO: Codable {
         var disabled = false
         var leadMinutes: Int?
+        /// An event marked Free was turned on. nil from older versions.
+        var enabled: Bool?
     }
     private struct DismissalDTO: Codable {
         var occurrenceID: String
@@ -76,9 +78,10 @@ struct AppOverrideStore: OverrideStoring {
         for (occurrenceID, dto) in dtos {
             if dto.disabled {
                 result[occurrenceID] = .disabled
-            } else if let minutes = dto.leadMinutes, let lead = try? LeadTime(minutes: minutes) {
-                result[occurrenceID] = .leadTime(lead)
+                continue
             }
+            let lead = dto.leadMinutes.flatMap { try? LeadTime(minutes: $0) }
+            result[occurrenceID] = dto.enabled == true ? .enabled(lead) : lead.map(OccurrenceOverride.leadTime)
         }
         return result
     }
@@ -97,6 +100,8 @@ struct AppOverrideStore: OverrideStoring {
                 dtos[occurrenceID] = OverrideDTO(disabled: true, leadMinutes: nil)
             case .leadTime(let lead):
                 dtos[occurrenceID] = OverrideDTO(disabled: false, leadMinutes: lead.minutes)
+            case .enabled(let lead):
+                dtos[occurrenceID] = OverrideDTO(leadMinutes: lead?.minutes, enabled: true)
             }
         } else {
             dtos.removeValue(forKey: occurrenceID)

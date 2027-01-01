@@ -22,7 +22,7 @@ The app is free, with no ads and no account.
 ## What it does
 
 - **Rings when you want.** At the start of a meeting, some time before it, or both. You can choose other times for a calendar or a single meeting.
-- **Rings only for meetings that matter.** All-day, canceled and declined events are left out, and so are events marked Free unless you include them. You can also turn off whole calendars, exclude keywords, or allow alarms only during certain hours.
+- **Rings only for meetings that matter.** All-day, canceled and declined events are left out, and so are events marked Free unless you include them or turn on the bell of a single one. You can also turn off whole calendars, exclude keywords, or allow alarms only during certain hours.
 - **Joins the call.** One tap opens the meeting's Zoom, Google Meet, Teams or Webex link.
 - **Works across your devices.** Pause, Stop or Snooze on your iPhone, iPad or Mac, and the others follow through your own iCloud account.
 - **Shows what will ring.** See the next 7 days at a glance, and why a meeting has no alarm.

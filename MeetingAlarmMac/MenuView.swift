@@ -171,21 +171,25 @@ struct MenuAgenda: View {
 
     @ViewBuilder
     private func bell(_ line: AgendaLine, _ status: AlarmStatus) -> some View {
-        switch status {
-        case .alreadyStarted, .gap, .excluded:
+        let isHidden = switch status {
+        case .alreadyStarted, .gap: true
+        case .excluded: !line.canBeTurnedOn(at: now)
+        case .verified, .active, .snoozed, .offByUser, .planned, .paused: false
+        }
+        if isHidden {
             Color.clear.frame(width: 24, height: 24)
-        case .verified, .active, .snoozed, .offByUser, .planned, .paused:
-            Button { onToggle(line, line.isAlarmOffByUser) } label: {
-                Image(systemName: line.isAlarmOffByUser ? "bell.slash" : "bell.fill")
-                    .foregroundStyle(line.isAlarmOffByUser || status == .paused ? Theme.secondaryText : Theme.accent)
+        } else {
+            Button { onToggle(line, !line.wantsAlarm) } label: {
+                Image(systemName: line.wantsAlarm ? "bell.fill" : "bell.slash")
+                    .foregroundStyle(!line.wantsAlarm || status == .paused ? Theme.secondaryText : Theme.accent)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!canToggle || status == .paused)
-            .help(line.isAlarmOffByUser ? "Turn this alert on" : "Turn this alert off")
+            .help(line.wantsAlarm ? "Turn this alert off" : "Turn this alert on")
             .accessibilityRepresentation {
-                Toggle("Alert for \(line.title)", isOn: Binding(get: { !line.isAlarmOffByUser }, set: { onToggle(line, $0) }))
+                Toggle("Alert for \(line.title)", isOn: Binding(get: { line.wantsAlarm }, set: { onToggle(line, $0) }))
             }
         }
     }

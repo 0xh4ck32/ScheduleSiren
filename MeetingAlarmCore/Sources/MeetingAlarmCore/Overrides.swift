@@ -7,6 +7,23 @@ public enum OccurrenceOverride: Sendable, Hashable {
     case disabled
     /// User changed this occurrence's advance notice.
     case leadTime(LeadTime)
+    /// User turned on the alarm of an event marked Free, maybe with its own
+    /// advance notice.
+    case enabled(LeadTime?)
+
+    public var lead: LeadTime? {
+        switch self {
+        case .disabled: nil
+        case .leadTime(let lead): lead
+        case .enabled(let lead): lead
+        }
+    }
+
+    /// What to store when the user wants the alarm of `line`. Only an event
+    /// marked Free needs a choice to ring.
+    public static func on(_ line: AgendaLine?, lead: LeadTime? = nil) -> OccurrenceOverride? {
+        line?.isMarkedFree == true ? .enabled(lead) : lead.map(leadTime)
+    }
 }
 
 /// Bookkeeping that a stop/snooze already happened for an occurrence
@@ -105,10 +122,10 @@ public struct OverrideApplicator: Sendable {
             switch overrides[occurrence.id] {
             case .disabled:
                 return []
-            case .leadTime(let lead):
+            case .leadTime(let lead), .enabled(let lead?):
                 guard overridden.insert(occurrence.id).inserted else { return [] }
                 alarms = timing.alarms(for: occurrence, leads: [lead], now: now)
-            case nil:
+            case .enabled(nil), nil:
                 alarms = [item]
             }
             let stops = dismissalsByOccurrence[occurrence.id] ?? []
