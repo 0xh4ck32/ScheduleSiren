@@ -265,6 +265,12 @@ struct StorePageTests {
         try save("\(device.rawValue) - 5-skips", page)
     }
 
+    /// The devices beside it show a meeting that starts at `time`.
+    private func expectMeeting(on screen: CGImage, at time: Int) throws {
+        let clock = "\(time / 60):\(String(format: "%02d", time % 60))"
+        #expect(try words(screen).contains { $0.0.contains(clock + "\u{2013}") || $0.0.contains(clock + "-") }, "The meeting on the screen isn't at \(clock)")
+    }
+
     /// The iPad with the iPhone and the Mac; the Duo is an iPhone itself.
     @Test(arguments: Wide.allCases) func wideStopsTheOthers(_ device: Wide) throws {
         let page = P(device.format, from: 0x6A1FC2, to: 0xC36BFF, light: [(CGPoint(x: 1180, y: 700), 0xD78CFF)])
@@ -272,8 +278,8 @@ struct StorePageTests {
         #expect(end < 312)
         switch device {
         case .pad:
-            let (phone, time) = try rawTimed("1-alarm"), pad = try raw("alarm-app", of: device.rawValue), clock = "\(time / 60):\(String(format: "%02d", time % 60))"
-            #expect(try words(pad).contains { $0.0.contains(clock + "\u{2013}") || $0.0.contains(clock + "-") }, "The iPad's alarm isn't at \(clock)")
+            let (phone, time) = try rawTimed("1-alarm"), pad = try raw("alarm-app", of: device.rawValue)
+            try expectMeeting(on: pad, at: time)
             let display = CGRect(x: 720, y: 350, width: 590, height: 368.75)
             page.display(try alert(CGSize(width: 1040, height: 650), at: time), display)
             let other = page.phone(phone, x: 1060, y: 560, width: 206)
@@ -283,6 +289,7 @@ struct StorePageTests {
             page.touch(CGPoint(x: own.minX + own.width * 0.6, y: own.minY + own.height * 0.641), radius: 22)
         case .duo:
             let (own, time) = try rawTimed("banner", of: device.rawValue)
+            try expectMeeting(on: own, at: time)
             let display = CGRect(x: 800, y: 380, width: 530, height: 331.25)
             page.display(try alert(CGSize(width: 1040, height: 650), at: time), display)
             stopped(on: page, CGPoint(x: display.midX + 40, y: display.minY), 28)

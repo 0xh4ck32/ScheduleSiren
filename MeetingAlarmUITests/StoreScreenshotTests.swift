@@ -126,6 +126,7 @@ final class StoreScreenshotTests: MeetingAlarmUITestCase {
         for _ in 1...3 {
             app.terminate()
             app.launchArguments = ["-MAUITestReset", "-MASeedDemoData", "-MASeedShowcase", "-MASeedRingingSoon"] + extra
+            waitToRingEarlyInAMinute()
             app.launch()
             XCTAssertTrue(textStarting("Alarms last checked").appears(within: 15))
             XCUIDevice.shared.press(.home)
@@ -175,6 +176,7 @@ final class StoreScreenshotTests: MeetingAlarmUITestCase {
         for _ in 1...3 {
             app.terminate()
             app.launchArguments = ["-MAUITestReset", "-MASeedDemoData", "-MASeedShowcase", "-MASeedRingingSoon"] + extra
+            waitToRingEarlyInAMinute()
             app.launch()
             XCTAssertTrue(textStarting("Alarms last checked").appears(within: 15))
             showLockScreen()
@@ -188,6 +190,13 @@ final class StoreScreenshotTests: MeetingAlarmUITestCase {
             Thread.sleep(forTimeInterval: 2)
         }
         XCTFail("No alarm rang, or iOS didn't fill the screen with it")
+    }
+
+    /// The alarm rings 45 seconds after the start. Were that at the end of a
+    /// minute, the clock would already show the next one in the picture.
+    private func waitToRingEarlyInAMinute() {
+        let second = Calendar.current.component(.second, from: Date())
+        if !(17...40).contains(second) { Thread.sleep(forTimeInterval: TimeInterval((77 - second) % 60)) }
     }
 
     private func showLockScreen() {
