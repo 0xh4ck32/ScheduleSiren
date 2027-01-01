@@ -32,6 +32,12 @@ struct ShowcaseMeeting {
         ]
     }
 
+    /// For the picture of a day with a meeting that doesn't ring. Not in `all`,
+    /// where the Watch pictures show every meeting with an alarm.
+    static func lunch(now: Date = Date()) -> ShowcaseMeeting {
+        .init(title: "Lunch", start: all(now: now)[0].start + 2 * 60 * 60, minutes: 60)
+    }
+
     /// Rings `seconds` from now, for the picture of the alarm itself.
     static func ringing(in seconds: TimeInterval, now: Date = Date()) -> ShowcaseMeeting {
         .init(title: "Design Review", start: now + seconds, minutes: 45, link: "https://zoom.us/j/5550100123")

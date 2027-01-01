@@ -197,6 +197,7 @@ desc "Upload the iPhone, Watch and Mac apps to TestFlight"
 lane(:beta) { upload_beta(:ios, :mac) }
 
 import "screenshots.rb"
+import "store_pages.rb"
 
 platform :ios do
   desc "Upload only the iPhone and Watch apps to TestFlight"

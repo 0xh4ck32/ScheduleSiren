@@ -3,7 +3,7 @@ import MeetingAlarmCore
 import SwiftUI
 import Testing
 
-private struct ShowcaseCalendar: CalendarReading {
+struct ShowcaseCalendar: CalendarReading {
     func fetchOccurrences(from: Date, to: Date, calendarIDs: [String]?) throws -> [MeetingOccurrence] {
         ShowcaseMeeting.all().map { meeting in
             MeetingOccurrence(
@@ -14,64 +14,11 @@ private struct ShowcaseCalendar: CalendarReading {
     }
 }
 
-/// The App Store pictures of the Mac app, with made-up meetings, in Apple's
-/// largest size. Run by `bundle exec fastlane screenshots`
-/// (docs/SCREENSHOTS.md). Nothing appears on the screen, so no screen
-/// recording permission is needed and nothing else on the Mac can get into a
-/// picture.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["STORE_SCREENSHOTS"] != nil)) @MainActor
-struct MacStoreScreenshotTests {
-    private static let size = CGSize(width: 1440, height: 900) // points, at 2x
-
-    @Test func alert() throws {
-        let meeting = ShowcaseMeeting.ringing(in: 0)
-        let link = MeetingLinkDetector.link(eventURL: meeting.link, location: nil, notes: nil)
-        let alert = ActiveAlert(id: "a", meetings: [.init(
-            id: "1", title: meeting.title, start: meeting.start,
-            end: meeting.start + TimeInterval(meeting.minutes * 60), link: link)], now: meeting.start)
-        let image = try capture(AlertContent(alerts: [alert], snoozeMinutes: 5), size: Self.size)
-        try save("1-alert", Image(nsImage: image).resizable())
-    }
-
-    @Test func windows() async throws {
-        let rig = Rig(calendar: ShowcaseCalendar())
-        rig.app.readLoginItem = { true }
-        await rig.app.check()
-        for (page, name, size) in [
-            (MainView.Page.today, "2-today", CGSize(width: 1080, height: 600)),
-            (.upcoming, "3-upcoming", CGSize(width: 1180, height: 740)),
-        ] {
-            let image = try await captureWindow(MainView(coordinator: rig.app, page: page), size: size)
-            try save(name, onBackdrop(image))
-        }
-    }
-
-    @Test func menu() async throws {
-        let rig = Rig(calendar: ShowcaseCalendar())
-        rig.app.readLoginItem = { true }
-        await rig.app.check()
-        let menu = MenuView(coordinator: rig.app).background(Theme.card)
-        let height = NSHostingView(rootView: menu).fittingSize.height
-        let image = try capture(menu, size: CGSize(width: 360, height: height), scale: 4)
-        let shown = CGSize(width: 720, height: height * 2)
-        try save("4-menu", onBackdrop(image, size: shown, corner: 28))
-    }
-
-    // MARK: - Drawing
-
-    private func onBackdrop(_ image: NSImage, size: CGSize? = nil, corner: CGFloat = 0) -> some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.36, green: 0.33, blue: 0.80), Theme.armedField], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(nsImage: image)
-                .resizable()
-                .frame(width: (size ?? image.size).width, height: (size ?? image.size).height)
-                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                .shadow(color: .black.opacity(0.4), radius: 40, y: 20)
-        }
-    }
-
-    private func capture(_ view: some View, size: CGSize, scale: CGFloat = 2) throws -> NSImage {
+/// The app's own views as pictures, drawn outside every display, for the App
+/// Store (docs/SCREENSHOTS.md).
+@MainActor
+enum MacDrawing {
+    static func capture(_ view: some View, size: CGSize, scale: CGFloat = 2) throws -> NSImage {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
@@ -83,7 +30,7 @@ struct MacStoreScreenshotTests {
 
     /// The whole window with its title bar and glass, as macOS puts it
     /// together. It is far outside every display.
-    private func captureWindow(_ view: some View, size: CGSize) async throws -> NSImage {
+    static func captureWindow(_ view: some View, size: CGSize) async throws -> NSImage {
         let window = HiddenWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -104,6 +51,13 @@ struct MacStoreScreenshotTests {
             method_setImplementation(isActive, original)
         }
         try await Task.sleep(for: .seconds(2))
+        // With some mice connected, scroll bars would always show.
+        func hideScrollBars(_ view: NSView) {
+            (view as? NSScrollView)?.scrollerStyle = .overlay
+            view.subviews.forEach(hideScrollBars)
+        }
+        window.contentView.map(hideScrollBars)
+        try await Task.sleep(for: .seconds(1))
         // Apps may always picture their own windows. The SDK hides the
         // function because ScreenCaptureKit replaces it, but that needs the
         // screen recording permission.
@@ -113,11 +67,11 @@ struct MacStoreScreenshotTests {
         let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1 << 0, bestResolution: UInt32 = 1 << 3
         let image = try #require(
             capture(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadow | bestResolution)?.takeRetainedValue())
-        #expect(image.width == Int(window.frame.width) * 2, "Needs a Retina display")
+        #expect(image.width == Int(window.frame.width) * 2, "Needs a Retina display that is awake")
         return NSImage(cgImage: image, size: window.frame.size)
     }
 
-    private func draw(_ view: NSView, scale: CGFloat) throws -> NSImage {
+    private static func draw(_ view: NSView, scale: CGFloat) throws -> NSImage {
         let size = view.bounds.size
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
@@ -127,24 +81,6 @@ struct MacStoreScreenshotTests {
         let image = NSImage(size: size)
         image.addRepresentation(bitmap)
         return image
-    }
-
-    /// Without transparency, which Apple refuses.
-    private func save(_ name: String, _ view: some View) throws {
-        let folder = try #require(ProcessInfo.processInfo.environment["STORE_SCREENSHOTS"])
-        let renderer = ImageRenderer(content: view.frame(width: Self.size.width, height: Self.size.height))
-        renderer.scale = 2
-        renderer.isOpaque = true
-        let image = try #require(renderer.cgImage)
-        let colors = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: colors, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let opaque = try #require(context.makeImage())
-        let png = try #require(NSBitmapImageRep(cgImage: opaque).representation(using: .png, properties: [:]))
-        try png.write(to: URL(filePath: folder).appending(path: "\(name).png"))
-        #expect(image.width == 2880 && image.height == 1800)
     }
 }
 

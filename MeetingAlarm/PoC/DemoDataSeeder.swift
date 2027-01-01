@@ -107,6 +107,7 @@ enum DemoDataSeeder {
             SettingsStore().declinedWarnings = true // no offer of notifications
             var meetings = ShowcaseMeeting.all()
             if CommandLine.arguments.contains("-MASeedRingingSoon") { meetings[0] = .ringing(in: 45) }
+            if CommandLine.arguments.contains("-MASeedLunch") { meetings.append(.lunch()) }
             events = meetings.map { meeting in
                 let event = make("", start: meeting.start, durationMinutes: meeting.minutes)
                 event.title = meeting.title
