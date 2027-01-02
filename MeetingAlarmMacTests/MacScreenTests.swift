@@ -299,6 +299,20 @@ struct MacScreenTests {
         }
     }
 
+    /// The licenses of the code we ship ask for their text in every copy.
+    @Test func theLicensesOfTheShippedCodeCanBeRead() async throws {
+        let page = MacScreen(AcknowledgmentsView(), size: CGSize(width: 500, height: 480))
+        #expect(await page.shows("Apple Public Source License 2.0"))
+        #expect(await page.shows("Copyright (c) 2015 Sentry"))
+        let text = Acknowledgments.paragraphs.joined(separator: "\n")
+        for owner in ["Karl Stenerud", "YANDEX LLC", "Facebook, Inc.", "Torch Mobile, Inc.", "APPLE PUBLIC SOURCE LICENSE"] {
+            #expect(text.contains(owner))
+        }
+        let project = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "project.yml"), encoding: .utf8)
+        let version = try #require(project.firstMatch(of: /getsentry\/sentry-cocoa\s+exactVersion: (\S+)/)).1
+        #expect(Acknowledgments.paragraphs.first == "Sentry \(version)", "Run tools/acknowledgments.py after changing Sentry's version")
+    }
+
     @Test func settingsAreSavedAsTheyChange() async {
         let rig = Rig(startsIn: 900)
         let general = MacScreen(GeneralSettings(coordinator: rig.app).formStyle(.grouped))
@@ -307,6 +321,7 @@ struct MacScreenTests {
         await general.press("Send problem reports")
         #expect(rig.app.settings.sendsProblemReports)
         #expect(await general.shows("Privacy policy"))
+        #expect(await general.shows("Acknowledgments…"))
         await general.press("Remove shortcut")
         #expect(rig.app.settings.joinShortcut == nil)
         let alerts = MacScreen(AlertSettings(coordinator: rig.app).formStyle(.grouped))

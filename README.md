@@ -78,4 +78,6 @@ The apps are written in Swift and SwiftUI. They use Apple's AlarmKit for the ala
 
 Schedule Siren is available under the [MIT license](LICENSE).
 
+The iPhone, iPad and Mac apps include one library, [Sentry](https://github.com/getsentry/sentry-cocoa), for problem reports. Its license and those of the code inside it are in [Acknowledgments.txt](Reporting/Acknowledgments.txt), and in each app under Settings > Acknowledgments.
+
 © 2026 Chris White

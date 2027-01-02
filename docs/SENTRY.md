@@ -105,3 +105,12 @@ meeting details and reads what would have been sent. To send a test report from 
 Debug build, start it with `-MAReportTest problem`, or `-MAReportTest crash`
 followed by another start without a crash. A debugger must not be attached.
 These reports have the environment `development`.
+
+## Changing Sentry's version
+
+1. Change `exactVersion` in `project.yml` and run `tools/generate_project.sh`.
+2. Run `tools/acknowledgments.py`. It collects the licenses of Sentry and of the
+   code inside it, which must be in every copy of the app (Settings >
+   Acknowledgments). A Mac unit test fails until then.
+3. Check whether the new version includes code whose license is missing in
+   Sentry's `THIRD_PARTY_NOTICES.md`, as WebKit's was in 9.38.0.

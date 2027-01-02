@@ -23,6 +23,7 @@ struct MacSettingsView: View {
 
 struct GeneralSettings: View {
     @ObservedObject var coordinator: MacCoordinator
+    @State private var showsAcknowledgments = false
 
     var body: some View {
         Form {
@@ -63,9 +64,23 @@ struct GeneralSettings: View {
                         ProblemReporter.choose($0, in: coordinator.settings)
                     }))
                 Link("Privacy policy", destination: privacyPolicyURL)
+                Button("\(Acknowledgments.title)…") { showsAcknowledgments = true }
+                    .buttonStyle(.link)
             } footer: {
                 Footer(ProblemReportText.summary)
             }
+        }
+        .sheet(isPresented: $showsAcknowledgments) {
+            VStack(spacing: 0) {
+                Text(Acknowledgments.title).font(.headline).padding(.top)
+                AcknowledgmentsView()
+                Divider()
+                Button("Done") { showsAcknowledgments = false }
+                    .keyboardShortcut(.defaultAction)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding()
+            }
+            .frame(width: 500, height: 480)
         }
     }
 }

@@ -386,6 +386,9 @@ struct SettingsView: View {
                 }))
                 .tint(Theme.switchOn)
             Link("Privacy policy", destination: privacyPolicyURL)
+            NavigationLink(Acknowledgments.title) {
+                AcknowledgmentsView().navigationBarTitleDisplayMode(.inline)
+            }
         } footer: {
             Text(ProblemReportText.summary)
                 .foregroundStyle(Theme.secondaryText)

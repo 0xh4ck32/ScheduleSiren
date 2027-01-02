@@ -266,6 +266,10 @@ final class MeetingAlarmMacUITests: XCTestCase {
         button("None").click()
         window.typeKey(.escape, modifierFlags: [])
         waitFor(button("None"), 5)
+        reveal(app.descendants(matching: .any).matching(named("Acknowledgments…", [.button, .link])).firstMatch).click()
+        see("Copyright (c) 2015 Sentry", within: 5)
+        button("Done").click()
+        waitUntil("The licenses are closed") { !self.shows("Copyright (c) 2015 Sentry") }
         // The first switch is off now, so the menu offers to turn it on.
         openMenu()
         see("Alerts are off on this Mac.", within: 5)

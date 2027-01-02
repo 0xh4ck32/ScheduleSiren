@@ -456,6 +456,16 @@ final class ScreenTests {
         await screen.tap("Send problem reports")
         #expect(app.settings.sendsProblemReports)
         #expect(await screen.shows("Privacy policy"))
+        #expect(await screen.shows("Acknowledgments"))
+    }
+
+    @Test func theLicensesOfTheShippedCodeCanBeRead() async throws {
+        let screen = try ScreenHost(NavigationStack { AcknowledgmentsView() })
+        defer { screen.close() }
+        #expect(await screen.shows("Apple Public Source License 2.0"))
+        #expect(await screen.shows("Copyright (c) 2015 Sentry"))
+        #expect(Acknowledgments.paragraphs.contains { $0.contains("Karl Stenerud") })
+        try await screen.save("acknowledgments")
     }
 
     /// It says "All-day" and when it rings, and has no alarm time of its own.

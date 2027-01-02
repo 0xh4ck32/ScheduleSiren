@@ -286,7 +286,7 @@ class MeetingAlarmUITestCase: XCTestCase {
     func openSettings() {
         tab("Settings").tap()
         // The tab keeps its navigation stack: leave an open sub-page first.
-        for page in ["Calendars", "Excluded keywords", "Alarm sound", "Alarm hours", "Times by calendar"] where app.navigationBars[page].exists {
+        for page in ["Calendars", "Excluded keywords", "Alarm sound", "Alarm hours", "Times by calendar", "Acknowledgments"] where app.navigationBars[page].exists {
             app.navigationBars[page].buttons.firstMatch.tap()
             _ = app.navigationBars["Settings"].appears(within: 3)
         }
@@ -867,6 +867,9 @@ final class SettingsUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(reveal(free))
         XCTAssertEqual(free.value as? String, "0", "Off unless the user turns it on")
         captureScreen("28-filters")
+        openSettingsPage("Acknowledgments")
+        XCTAssertTrue(textStarting("Copyright (c) 2015 Sentry").appears(within: 5))
+        captureScreen("29-acknowledgments")
     }
 }
 
