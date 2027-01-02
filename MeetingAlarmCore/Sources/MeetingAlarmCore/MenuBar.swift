@@ -41,7 +41,7 @@ public enum JoinNext {
         lines.filter { line in
             guard line.decision == .eligible, line.joinLink != nil else { return false }
             if line.startDate > now { return calendar.isDate(line.startDate, inSameDayAs: now) }
-            return line.endDate.map { $0 > now } ?? false
+            return !line.isAllDay && line.endDate.map { $0 > now } ?? false
         }
         .min { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
     }

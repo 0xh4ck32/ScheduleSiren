@@ -33,7 +33,7 @@ struct AlarmRecord: Sendable, Hashable, Codable {
         // What rang stays. The rest counts only while this check confirms it.
         alarms = alarms.filter { $0.value <= now && $0.value > now.addingTimeInterval(-Self.keeps) }
         for line in lines {
-            let code = MeetingCode.code(title: line.title, start: line.startDate)
+            let code = line.code
             guard alarms[code] == nil else { continue }
             if let first = line.verifiedAlarmDates.first {
                 alarms[code] = first
@@ -68,7 +68,7 @@ public struct SkippedAlert: Sendable, Hashable, Codable {
     public init(_ line: AgendaLine, showsTitle: Bool, date: Date) {
         self.init(
             date: date, title: showsTitle ? line.title : nil, start: line.startDate,
-            code: MeetingCode.code(title: line.title, start: line.startDate))
+            code: line.code)
     }
 
     func isSameMeeting(as other: SkippedAlert) -> Bool {
@@ -97,12 +97,14 @@ extension [SkippedAlert] {
     }
 }
 
-/// What the Mac says about the alerts it left out.
+/// Today's alerts the Mac left out, by what is known about the phone.
 public struct SkippedAlertSummary: Sendable, Hashable {
-    /// Neither the Mac nor the phone was going to ring.
-    public let missed: String?
-    /// The phone hasn't said whether it had an alarm.
-    public let unconfirmed: String?
+    /// Neither the Mac nor the phone was going to ring. By start.
+    public let missed: [SkippedAlert]
+    /// The phone hasn't said whether it had an alarm. By start.
+    public let unconfirmed: [SkippedAlert]
+    /// "iPhone", or "iPad" for someone who has only that beside the Mac.
+    public let phoneName: String
 
     /// A device that was silent for longer can't be asked: it may have set or
     /// lost alarms since. It reports at least every 12 hours.
@@ -112,19 +114,15 @@ public struct SkippedAlertSummary: Sendable, Hashable {
 
     /// - Parameter devices: the person's other devices.
     public init(_ skipped: [SkippedAlert], devices: [SharedDevice], showsTitles: Bool, now: Date, calendar: Calendar = .current) {
-        let today = skipped.filter { calendar.isDate($0.date, inSameDayAs: now) }.sorted { ($0.start, $0.title ?? "") < ($1.start, $1.title ?? "") }
+        let today = skipped.filter { calendar.isDate($0.date, inSameDayAs: now) }
+            .map { showsTitles ? $0 : SkippedAlert(date: $0.date, title: nil, start: $0.start, code: $0.code) }
+            .sorted { ($0.start, $0.title ?? "") < ($1.start, $1.title ?? "") }
         // Some people have only an iPad beside the Mac.
         let iPhones = devices.filter { $0.kind == .iPhone && $0.alarmsUntil > now }
         let phones = iPhones.isEmpty ? devices.filter { $0.kind == .iPad && $0.alarmsUntil > now } : iPhones
-        func names(_ state: Phone) -> [String] {
-            today.filter { Self.phone(phones, had: $0, now: now) == state }.map { Self.name(of: $0, showsTitle: showsTitles) }
-        }
-        let missing = names(.missing), unknown = names(.unknown)
-        missed = missing.isEmpty ? nil
-            : "\(Self.sentenceStart(Self.list(missing))) had no alarm on your \((phones.first?.kind ?? .iPhone).name). "
-                + "This Mac was silent too because you were away."
-        unconfirmed = unknown.isEmpty ? nil
-            : "No alert on this Mac for \(Self.list(unknown)). You were away, and it only alerts while you're using it."
+        missed = today.filter { Self.phone(phones, had: $0, now: now) == .missing }
+        unconfirmed = today.filter { Self.phone(phones, had: $0, now: now) == .unknown }
+        phoneName = (phones.first?.kind ?? .iPhone).name
     }
 
     private static func phone(_ phones: [SharedDevice], had alert: SkippedAlert, now: Date) -> Phone {
@@ -136,17 +134,4 @@ public struct SkippedAlertSummary: Sendable, Hashable {
         }
         return allKnow ? .missing : .unknown
     }
-
-    private static func name(of alert: SkippedAlert, showsTitle: Bool) -> String {
-        let time = alert.start.formatted(.dateTime.hour().minute())
-        guard showsTitle, let title = alert.title else { return "your \(time) meeting" }
-        return "“\(title)” at \(time)"
-    }
-
-    private static func list(_ names: [String]) -> String {
-        let shown = names.count > 3 ? names.prefix(2) + ["\(names.count - 2) more"] : names[...]
-        return shown.formatted(.list(type: .and))
-    }
-
-    private static func sentenceStart(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 }

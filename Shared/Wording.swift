@@ -20,14 +20,13 @@ let deviceName = "Mac"
 let deviceName = Bundle.main.object(forInfoDictionaryKey: "MADeviceName") as? String ?? "iPhone"
 #endif
 
-/// The question about problem reports, in setup and once after an update.
+/// The question about problem reports, on Today or in the Mac's menu after setup.
 /// Short on purpose: the privacy policy, linked beside it, has the details.
 enum ProblemReportText {
     static let title = "Send problem reports?"
     static let summary = "\(purpose) They go to Sentry, our error-tracking service, and never include your meetings."
     static let purpose = "Reports help us fix crashes and missed \(alarmNoun)s."
-    static let sent = "What went wrong, the app's latest steps and your device type. It goes to Sentry, our error-tracking service."
-    static let neverSent = "Your meetings and calendars are never included."
+    static let question = "\(purpose) They say what went wrong, the app's latest steps and your device type, and go to Sentry, our error-tracking service. Your meetings and calendars are never included."
     static let choice = "You can change this in Settings."
     static let agree = "Send reports"
     static let decline = "Don't send"
@@ -84,7 +83,8 @@ func spokenStart(title: String?, start: Date, now: Date, calendar: Calendar = .c
 
 /// Texts about the meeting filters.
 enum FilterText {
-    static let events = "All-day, canceled and declined events never \(wording("ring", mac: "alert")). Tentative and unanswered are invitations you answered Maybe or haven't answered. Free is how an event shows your time in your calendar; you can still turn on the \(alarmNoun) of a single one."
+    static let events = "Canceled events never \(wording("ring", mac: "alert")). Tentative and unanswered are invitations you answered Maybe or haven't answered. Free is how an event shows your time in your calendar; you can still turn on the \(alarmNoun) of a single one."
+    static let allDay = "All-day events, such as birthdays and holidays, \(wording("ring", mac: "alert")) once, on their first day, even if they're marked Free."
     static let free = "This event is marked Free, so its \(alarmNoun) is off unless you turn it on."
     static let keywords = "Meetings with one of these words in the title never \(wording("ring", mac: "alert"))."
     static let noCalendars = "No calendars selected, so " + wording("no meeting will ring.", mac: "there are no alerts.")

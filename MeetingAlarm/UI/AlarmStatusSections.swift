@@ -123,48 +123,90 @@ struct AlarmStatusSections: View {
     }
 }
 
-/// Asks once, after setup, whether iOS may warn about alarms while the app is
-/// closed. Settings has the same choice later.
-struct WarningOffer: View {
+/// What is still open after setup, one card at a time so that the meetings
+/// stay the main thing.
+struct TodayOffers: View {
     @ObservedObject var coordinator: AppCoordinator
 
     var body: some View {
-        if coordinator.warningPermission == .notDetermined, !coordinator.settings.declinedWarnings,
-           coordinator.calendarAccessGranted, coordinator.alarmAuthorized {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Know when alarms need attention").font(.headline)
-                    Text("Get a notification if an alarm can't be set or your calendar hasn't been checked for a while.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Button("Turn on notifications") { Task { await coordinator.allowWarnings() } }
-                Button("Not now") { coordinator.declineWarnings() }
+        if coordinator.offersWarnings {
+            WarningOffer(coordinator: coordinator)
+        } else if coordinator.settings.problemReportChoice == nil {
+            ProblemReportOffer(coordinator: coordinator)
+        } else if coordinator.settings.offersWidgetTip {
+            WidgetTip(coordinator: coordinator)
+        }
+    }
+}
+
+private struct WidgetTip: View {
+    @ObservedObject var coordinator: AppCoordinator
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Add a widget").font(.headline)
+                Text("Home Screen: touch and hold, tap Edit, then Add Widget.\nLock Screen: touch and hold, tap Customize, then Add Widgets.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Button("Got it") {
+                coordinator.objectWillChange.send()
+                coordinator.settings.offersWidgetTip = false
             }
         }
     }
 }
 
-
-/// Asks whoever set up the app before setup asked (PR-09). Stays until answered.
-struct ProblemReportOffer: View {
+/// Asks once, after setup, whether iOS may warn about alarms while the app is
+/// closed. Settings has the same choice later.
+private struct WarningOffer: View {
     @ObservedObject var coordinator: AppCoordinator
 
     var body: some View {
-        if coordinator.settings.problemReportChoice == nil {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ProblemReportText.title).font(.headline)
-                    Text(ProblemReportText.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Button(ProblemReportText.agree) { answer(true) }
-                Button(ProblemReportText.decline) { answer(false) }
-                Link("Privacy policy", destination: privacyPolicyURL)
-            } footer: {
-                Text(ProblemReportText.choice).foregroundStyle(Theme.secondaryText)
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Know when alarms need attention").font(.headline)
+                Text("Get a notification if an alarm can't be set or your calendar hasn't been checked for a while.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
             }
+            Button("Turn on notifications") { Task { await coordinator.allowWarnings() } }
+            Button("Not now") { coordinator.declineWarnings() }
+        }
+    }
+}
+
+/// Nothing is sent before a yes, and both answers look the same (PR-09).
+/// Stays until answered.
+private struct ProblemReportOffer: View {
+    @ObservedObject var coordinator: AppCoordinator
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(ProblemReportText.title).font(.headline)
+                Text(ProblemReportText.question)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            // Beside each other, so that neither is further away.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { answers }
+                VStack(spacing: 12) { answers }
+            }
+            Link("Privacy policy", destination: privacyPolicyURL)
+        } footer: {
+            Text(ProblemReportText.choice).foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    @ViewBuilder private var answers: some View {
+        ForEach([true, false], id: \.self) { agrees in
+            Button { answer(agrees) } label: {
+                Text(agrees ? ProblemReportText.agree : ProblemReportText.decline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.bordered)
         }
     }
 

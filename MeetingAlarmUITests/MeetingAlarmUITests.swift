@@ -355,6 +355,12 @@ class MeetingAlarmUITestCase: XCTestCase {
         _ = next.appears(within: 10)
     }
 
+    func goBack() {
+        // iPhone Duo has the button in its side bar.
+        let inBar = app.navigationBars.buttons.firstMatch
+        (inBar.exists ? inBar : app.buttons["BackButton"].firstMatch).tap()
+    }
+
     /// Picks an option from a menu-style picker by its row title.
     func choose(_ option: String, from picker: String) {
         let row = buttonStarting(picker + ",")
@@ -543,6 +549,27 @@ final class MeetingUITests: MeetingAlarmUITestCase {
         captureScreen("33-free-event-on")
         bell.tap()
         XCTAssertTrue(textStarting("Marked Free").appears(within: 15))
+    }
+
+    /// The whole way, with an all-day event from the calendar.
+    func testAllDayEventsRingOnceTheyAreIncluded() throws {
+        app.terminate()
+        app.launchArguments.append("-MASeedAllDayEvent")
+        app.launch()
+        try seedAndReconcile()
+        openSettings()
+        let allDay = toggle("Include all-day events")
+        XCTAssertTrue(reveal(allDay))
+        XCTAssertEqual(allDay.value as? String, "0", "Off unless the user turns it on")
+        XCTAssertTrue(tapUntil(allDay, verify: { toggle("Include all-day events").value as? String == "1" }))
+        XCTAssertTrue(reveal(app.datePickers.firstMatch), "Its time can be chosen")
+        captureScreen("34-all-day-setting")
+        openUpcoming()
+        let bell = toggle("Alarm for Fictional Offsite")
+        XCTAssertTrue(reveal(bell))
+        XCTAssertEqual(bell.value as? String, "1")
+        XCTAssertTrue(textStarting("Rings 9:00").appears(within: 15))
+        captureScreen("35-all-day-event")
     }
 
     /// Meetings that start together share the card, each with its own bell.
@@ -949,30 +976,16 @@ final class CalendarUITests: MeetingAlarmUITestCase {
 
         XCTAssertTrue(text("Your calendar").appears(within: 5))
         captureScreen("11-setup-calendar-access")
-        advancePermission(allow: "Allow calendar access", until: text("Which calendars ring?"))
-        XCTAssertTrue(text("Which calendars ring?").appears(within: 10))
-        XCTAssertTrue(button("Continue").isEnabled, "Every calendar starts on")
-        captureScreen("12-setup-calendars")
-        button("Continue").tap()
-
-        XCTAssertTrue(text("Real alarms").appears(within: 5))
-        captureScreen("13-setup-alarms")
-        advancePermission(allow: "Allow alarms", until: text("How should it ring?"))
-        XCTAssertTrue(text("How should it ring?").appears(within: 10))
-        choose("10 minutes before", from: "Alarm time")
-        choose("High", from: "Volume")
-        captureScreen("14-setup-timing")
-        button("Continue").tap()
-
+        advancePermission(allow: "Continue", until: text("Real alarms"))
+        XCTAssertTrue(text("Real alarms").appears(within: 10))
+        captureScreen("12-setup-alarms")
+        advancePermission(allow: "Continue", until: text("Your next 7 days"))
         XCTAssertTrue(text("Your next 7 days").appears(within: 10))
-        captureScreen("15-setup-preview")
+        XCTAssertTrue(button("Calendars, All").exists, "Every calendar starts on")
+        choose("10 minutes before", from: "Alarm time")
+        captureScreen("13-setup-plan")
+        // No page after this one: whoever leaves now has alarms.
         button("Turn on alarms").tap()
-        XCTAssertTrue(text("Send problem reports?").appears(within: 5))
-        captureScreen("15b-setup-reports")
-        button("Don't send").tap()
-        XCTAssertTrue(text("You're all set").appears(within: 5))
-        captureScreen("16-setup-finish")
-        button("Done").tap()
         XCTAssertTrue(tab("Today").appears(within: 10))
 
         app.terminate()
@@ -1027,8 +1040,9 @@ final class PermissionUITests: MeetingAlarmUITestCase {
         relaunchWithoutCalendarAccess(["-MAUITestReset", "-MAShowOnboarding"])
         XCTAssertTrue(button("Get started").appears(within: 10))
         button("Get started").tap()
-        XCTAssertTrue(button("Not now").appears(within: 5))
-        button("Allow calendar access").tap()
+        XCTAssertTrue(text("Your calendar").appears(within: 5))
+        XCTAssertFalse(button("Not now").exists, "One button leads to the question")
+        button("Continue").tap()
         answerPrompt(allow: false)
         XCTAssertTrue(textStarting("Without calendar access there are no meetings").appears(within: 10))
         XCTAssertTrue(button("Open Settings").exists)
@@ -1036,14 +1050,10 @@ final class PermissionUITests: MeetingAlarmUITestCase {
         button("Continue without calendar").tap()
         XCTAssertTrue(text("Real alarms").appears(within: 5))
         button("Continue").tap()
-        XCTAssertTrue(text("How should it ring?").appears(within: 5))
-        button("Continue").tap()
-        XCTAssertTrue(button("Don't send").appears(within: 5))
-        button("Don't send").tap()
         XCTAssertTrue(text("Setup isn't finished").appears(within: 5), "There is no plan to show without a calendar")
         XCTAssertTrue(textStarting("Meetings won't ring until you allow").exists)
         captureScreen("18-setup-not-finished")
-        button("Done").tap()
+        button("Finish later").tap()
         XCTAssertTrue(button("Turn on calendar access in Settings").appears(within: 10), "Today must say what is missing")
         captureScreen("19-today-calendar-refused")
         openUpcoming()
@@ -1054,23 +1064,24 @@ final class PermissionUITests: MeetingAlarmUITestCase {
         settings.terminate()
     }
 
-    /// "Not now" in setup, then access from the app's own Settings.
-    func testCalendarAccessIsAllowedLater() throws {
+    /// Allowing access leads on by itself, also when EventKit reports it late.
+    func testAllowingAccessLeadsOn() throws {
         ensurePermissions()
         relaunchWithoutCalendarAccess(["-MAUITestReset", "-MAShowOnboarding"])
         XCTAssertTrue(button("Get started").appears(within: 10))
         button("Get started").tap()
-        XCTAssertTrue(button("Not now").appears(within: 5))
-        button("Not now").tap()
-        XCTAssertTrue(text("Real alarms").appears(within: 5))
+        XCTAssertTrue(text("Your calendar").appears(within: 5))
         button("Continue").tap()
-        XCTAssertTrue(text("How should it ring?").appears(within: 5))
-        button("Continue").tap()
-        XCTAssertTrue(button("Don't send").appears(within: 5))
-        button("Don't send").tap()
-        XCTAssertTrue(text("Setup isn't finished").appears(within: 5))
-        button("Done").tap()
+        answerPrompt(allow: true)
+        XCTAssertTrue(text("Real alarms").appears(within: 15), "Without another tap")
+    }
+
+    /// Access from the app's own Settings, after none was given on Today.
+    func testCalendarAccessIsAllowedLater() throws {
+        ensurePermissions()
+        relaunchWithoutCalendarAccess(["-MAUITestReset"])
         XCTAssertTrue(button("Allow calendar access").appears(within: 10))
+        XCTAssertTrue(textStarting("Allow calendar access to see").exists)
         openSettings()
         let allow = button("Allow")
         XCTAssertTrue(reveal(textStarting("Reading your events requires calendar access")))
@@ -1089,19 +1100,21 @@ final class PermissionUITests: MeetingAlarmUITestCase {
         XCTAssertTrue(button("Get started").appears(within: 10))
         button("Get started").tap()
         XCTAssertTrue(text("Your calendar").appears(within: 5))
-        advancePermission(allow: "Allow calendar access", until: text("Which calendars ring?"))
+        advancePermission(allow: "Continue", until: text("Real alarms"))
+        advancePermission(allow: "Continue", until: text("Your next 7 days"))
+        XCTAssertTrue(button("Calendars, All").appears(within: 10))
+        button("Calendars, All").tap()
+        XCTAssertTrue(text("Which calendars ring?").appears(within: 5))
         let first = app.switches.allElementsBoundByIndex.first { !$0.label.isEmpty }
         let label = try XCTUnwrap(first?.label, "No calendars listed")
-        XCTAssertFalse(button("Use all calendars").exists, "Continue already means all")
         XCTAssertTrue(tapUntil(toggle(label), verify: { toggle(label).value as? String == "0" }))
-        XCTAssertTrue(button("Use all calendars").appears(within: 5))
-        button("Use all calendars").tap()
-        XCTAssertTrue(text("Real alarms").appears(within: 5))
-        advancePermission(allow: "Allow alarms", until: text("How should it ring?"))
-        button("Continue").tap()
+        goBack()
         XCTAssertTrue(text("Your next 7 days").appears(within: 10))
-        button("Change the alarm time").tap()
-        XCTAssertTrue(text("How should it ring?").appears(within: 5))
+        XCTAssertFalse(button("Calendars, All").exists)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Calendars, '")).firstMatch.tap()
+        XCTAssertTrue(tapUntil(toggle(label), verify: { toggle(label).value as? String == "1" }))
+        goBack()
+        XCTAssertTrue(button("Calendars, All").appears(within: 10))
     }
 }
 

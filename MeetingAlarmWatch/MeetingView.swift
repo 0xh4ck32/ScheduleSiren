@@ -34,7 +34,7 @@ struct MeetingView: View {
         let current = model.state?.inProgress(at: now).first { $0.id == id }
         if let start = row?.start ?? skipped?.start ?? current?.start {
             let end = details?.end ?? skipped?.end ?? model.state?.joinable.first { $0.id == id }?.end
-            let isAllDay = skipped?.reason == .allDay
+            let isAllDay = skipped?.isAllDay ?? details?.isAllDay ?? false
             List {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row?.title ?? skipped?.title ?? current?.title ?? AlarmTitleComposer.genericTitle).font(.headline)
@@ -50,7 +50,7 @@ struct MeetingView: View {
                 if model.state?.canJoin(id) == true { joinSection }
                 let canBeTurnedOn = skipped?.canBeTurnedOn(at: now) == true
                 if row != nil || canBeTurnedOn {
-                    alarmSection(isOn: row.map { $0.alarm != .off } ?? false, isFree: canBeTurnedOn, notice: agenda?.content.notice)
+                    alarmSection(isOn: row.map { $0.alarm != .off } ?? false, isFree: canBeTurnedOn, isAllDay: isAllDay, notice: agenda?.content.notice)
                 } else if let skipped {
                     Section("Alarm for this meeting") {
                         Text("No alarm will ring for this event. Reason: \(skipped.reason.rowText).").foregroundStyle(Theme.secondaryText)
@@ -87,7 +87,7 @@ struct MeetingView: View {
         }
     }
 
-    private func alarmSection(isOn: Bool, isFree: Bool, notice: WidgetContent.Notice?) -> some View {
+    private func alarmSection(isOn: Bool, isFree: Bool, isAllDay: Bool, notice: WidgetContent.Notice?) -> some View {
         let pending = model.pendingAlarms[id]
         let isWaiting = pending != nil || model.pendingTimes.contains(id)
         return Section {
@@ -100,7 +100,7 @@ struct MeetingView: View {
                     set: { enabled in Task { await model.setAlarm(enabled, for: id) } }))
                     .tint(Theme.switchOn)
                     .disabled(isWaiting)
-                if isOn, pending != false {
+                if isOn, pending != false, !isAllDay {
                     LeadTimePicker(title: "Alarm time", noneLabel: "Default", minutes: Binding(
                         get: { model.state?.status?.ownLeadMinutes[id] },
                         set: { minutes in Task { await model.setLeadTime(minutes, for: id) } }))

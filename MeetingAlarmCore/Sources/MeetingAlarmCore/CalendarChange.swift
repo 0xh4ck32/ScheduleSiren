@@ -42,7 +42,7 @@ struct CalendarRecord: Sendable, Hashable, Codable {
     init(_ lines: [AgendaLine], now: Date) {
         end = now.addingTimeInterval(PauseSharing.alarmRange)
         starts = Dictionary(
-            lines.filter { $0.startDate > now }.map { (MeetingCode.code(title: $0.title, start: $0.startDate), $0.startDate) },
+            lines.filter { $0.startDate > now }.map { ($0.code, $0.startDate) },
             uniquingKeysWith: { first, _ in first })
     }
 

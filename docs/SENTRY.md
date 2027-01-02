@@ -45,9 +45,8 @@ Privacy answers in App Store Connect.
 
 ## Asking first
 
-Setup asks "Send problem reports?" with two equal buttons. People who set the
-app up with an older build see the question on Today, or in the Mac's menu. The
-switch "Send problem reports" in Settings changes the answer. Each device has
+After setup, Today asks "Send problem reports?" with two equal buttons. On the
+Mac, the menu asks. The question stays until it is answered. The switch "Send problem reports" in Settings changes the answer. Each device has
 its own, and no answer means no. App Review Guideline 5.1.1(ii) asks for consent
 also when the data is anonymous.
 

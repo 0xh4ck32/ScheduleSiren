@@ -11,7 +11,7 @@ ONLY THE MEETINGS YOU CHOOSE
 • Skip meetings by keyword, such as "Lunch" or "Focus time"
 • Limit alarms to your working days and hours
 • Ring only for meetings with other people
-• All-day, canceled and declined events never ring
+• All-day events and declined invitations stay quiet, unless you include them in Settings. You choose when all-day events ring
 • Events marked Free in your calendar stay quiet, unless you turn on the alarm for one of them, or "Include events marked Free" in Settings
 
 WHEN AN ALARM RINGS
@@ -42,7 +42,7 @@ PRIVATE
 • No account, no ads and no tracking
 • Reads your calendar and never changes it
 • Your meetings are never sent to us
-• Problem reports are sent only if you agree during setup. They leave out your meetings, and you can change your choice in Settings
+• Problem reports are sent only if you agree. They leave out your meetings, and you can change your choice in Settings
 • What your devices share through iCloud contains no meeting titles
 • Hide meeting titles in alarms and widgets if you like
 

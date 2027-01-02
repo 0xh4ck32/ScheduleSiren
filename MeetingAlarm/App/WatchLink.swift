@@ -82,7 +82,7 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
 extension AppCoordinator {
     var watchState: WatchState {
         WatchState(
-            snapshot: PoCStores.snapshotStore?.read(), outcome: outcome, needsSetup: needsOnboarding,
+            snapshot: PoCStores.snapshotStore?.read(), outcome: outcome, needsSetup: isSetupUnfinished,
             showsTitles: settings.snapshotShowsTitles, ringsOnPhone: settings.ringsOnThisDevice,
             pause: sharing?.overview(now: Date()), now: Date())
     }

@@ -114,9 +114,9 @@ extension [AgendaLine] {
     /// meetings with the same title and start can't be told apart elsewhere,
     /// so the other devices go silent only once both are off.
     func sharedChoice(for line: AgendaLine, isOn: Bool) -> (code: String, isOn: Bool)? {
-        let code = MeetingCode.code(title: line.title, start: line.startDate)
+        let code = line.code
         let leavesOneOn = contains {
-            $0.id != line.id && $0.startDate == line.startDate && MeetingCode.code(title: $0.title, start: $0.startDate) == code
+            $0.id != line.id && $0.startDate == line.startDate && $0.code == code
                 && (!$0.isAlarmOffByUser || $0.isSilencedByPause) && $0.decision != .excluded(.markedFree)
         }
         return isOn || !leavesOneOn ? (code, isOn) : nil

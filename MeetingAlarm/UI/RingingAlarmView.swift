@@ -78,7 +78,7 @@ struct RingingAlarmView: View {
                     // Once for meetings that start together.
                     if meeting == meetings.first || meeting.startDate != meetings.first?.startDate {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(StartText.text(meeting.startDate, now: context.date))
+                            Text(meeting.isAllDay ? "Today" : StartText.text(meeting.startDate, now: context.date))
                                 .font(.title3.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.amber)
@@ -122,8 +122,8 @@ struct RingingAlarmView: View {
     private func title(_ meeting: AgendaLine) -> String { showsTitles ? meeting.title : AlarmTitleComposer.genericTitle }
 
     private func time(_ meeting: AgendaLine) -> String {
-        guard let end = meeting.endDate, end > meeting.startDate else {
-            return meeting.startDate.formatted(.dateTime.hour().minute())
+        guard !meeting.isAllDay, let end = meeting.endDate, end > meeting.startDate else {
+            return meeting.startText
         }
         return (meeting.startDate..<end).formatted(.interval.hour().minute())
     }

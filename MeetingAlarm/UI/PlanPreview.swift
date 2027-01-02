@@ -20,7 +20,9 @@ struct SetupCalendars: Equatable {
     var usesAll: Bool { all.isSubset(of: selected) }
     var isEmpty: Bool { all.isDisjoint(with: selected) }
 
-    /// What to save on Continue.
+    var summary: String { usesAll ? "All" : "\(all.intersection(selected).count) of \(all.count)" }
+
+    /// What to save.
     var result: [String]? {
         if let saved, Set(saved) == selected { return saved }
         return usesAll ? nil : Array(selected)
@@ -82,10 +84,17 @@ struct PlanPreview: View {
         }
     }
 
+    /// With its date: seven days from now has the same weekday as today.
+    static func day(_ date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
+        return date.formatted(.dateTime.weekday().month().day())
+    }
+
     private func row(_ line: AgendaLine, _ detail: String) -> some View {
         // An all-day event has no time; its start only says midnight.
-        let day = Date.FormatStyle.dateTime.weekday()
-        let when = line.startDate.formatted(line.decision == .excluded(.allDay) ? day : day.hour().minute())
+        let time = line.isAllDay ? "" : " \(line.startDate.formatted(.dateTime.hour().minute()))"
+        let when = Self.day(line.startDate) + time
         return VStack(alignment: .leading, spacing: 2) {
             Text(line.title)
             Text("\(when) · \(detail)")

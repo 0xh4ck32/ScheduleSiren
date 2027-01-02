@@ -94,6 +94,9 @@ struct MeetingAlarmWatchTests {
         ]
         phone.workingHours = WorkingHours(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4])
         phone.keywords = ["Lunch", "Focus"]
+        phone.includesDeclined = true
+        phone.includesAllDay = true
+        phone.allDayMinute = 540
         return phone
     }
 
@@ -118,6 +121,10 @@ struct MeetingAlarmWatchTests {
             phone.keywords = []
             phone.extraLeadMinutes = []
             phone.usesAllCalendars = step == 1
+            // Off, then from an iPhone app that doesn't have them.
+            phone.includesDeclined = step == 0 ? false : nil
+            phone.includesAllDay = step == 0 ? false : nil
+            phone.allDayMinute = step == 0 ? 540 : nil
         }
         model.path = []
     }

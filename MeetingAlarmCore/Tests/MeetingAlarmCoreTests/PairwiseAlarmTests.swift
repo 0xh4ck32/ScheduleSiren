@@ -79,7 +79,7 @@ private struct Scenario: CustomStringConvertible {
     static let sizes = [
         Kind.allCases.count, Kind.allCases.count, Position.allCases.count, Position.allCases.count,
         leads.count, Choice.allCases.count, Choice.allCases.count, 2, alerts.count, 2,
-        2, 2, 2, Hours.allCases.count, nows.count, 2, 2, 2,
+        2, 2, 2, Hours.allCases.count, nows.count, 2, 2, 2, 2, 2,
     ]
 
     /// Every value of every factor.
@@ -88,7 +88,7 @@ private struct Scenario: CustomStringConvertible {
     /// is enough to silence a row and hide how the meetings interact.
     static let everyoneRings: [[Int]] = {
         var values = everything
-        let ringing = Kind.allCases.indices.filter { [.plain, .accepted, .tentative, .unanswered, .markedFree, .alone].contains(Kind.allCases[$0]) }
+        let ringing = Kind.allCases.indices.filter { [.plain, .accepted, .tentative, .unanswered, .markedFree, .alone, .declined, .allDay].contains(Kind.allCases[$0]) }
         values[0] = ringing
         values[1] = ringing
         for position in [2, 3] { values[position].removeAll { Position.allCases[$0] == .beyondHorizon } }
@@ -100,6 +100,8 @@ private struct Scenario: CustomStringConvertible {
         values[14] = [0, 1]
         values[15] = [0] // nothing stopped or paused
         values[16] = [0]
+        values[18] = [1] // declined and all-day events ring
+        values[19] = [1]
         return values
     }()
 
@@ -131,10 +133,13 @@ private struct Scenario: CustomStringConvertible {
     var aWasStopped: Bool { row[15] == 1 }
     var pausedUntil: Date? { row[16] == 1 ? start + minutes(5) : nil }
     var showsTitles: Bool { row[17] == 1 }
+    var includesDeclined: Bool { row[18] == 1 }
+    /// 14:10, ten minutes after A's start.
+    var allDayMinute: Int? { row[19] == 1 ? 14 * 60 + 10 : nil }
 
     var description: String {
         "a \(aKind) \(aChoice), b \(bKind) \(bPosition) \(bChoice) ownLead=\(bCalendarHasOwnLead) alerts=\(bAlerts), c \(cPosition); "
-            + "leads=\(defaultLeads) eventAlerts=\(usesEventAlerts) tentative=\(includesTentative) free=\(includesFree) "
+            + "leads=\(defaultLeads) eventAlerts=\(usesEventAlerts) tentative=\(includesTentative) free=\(includesFree) declined=\(includesDeclined) allDay=\(allDayMinute != nil) "
             + "others=\(requiresOthers) hours=\(hours) now=\(Self.nows[row[14]]) stopped=\(aWasStopped) paused=\(pausedUntil != nil) titles=\(showsTitles)"
     }
 
@@ -158,9 +163,11 @@ private struct Scenario: CustomStringConvertible {
         case .declined: .declined
         default: nil
         }
+        let begins = start + minutes(position.range.from), midnight = gregorian.startOfDay(for: begins)
         return MeetingOccurrence(
             id: id, title: kind == .keyword ? "Lunch \(id)" : "Fictional \(id)",
-            startDate: start + minutes(position.range.from), endDate: start + minutes(position.range.to),
+            startDate: kind == .allDay ? midnight : begins,
+            endDate: kind == .allDay ? midnight + minutes(1440) - 1 : start + minutes(position.range.to),
             isAllDay: kind == .allDay, status: kind == .canceled ? .canceled : .confirmed,
             participation: participation, hasOtherAttendees: kind != .alone, isMarkedFree: kind == .markedFree,
             calendarID: calendarID, alertMinutes: alerts)
@@ -173,6 +180,7 @@ private struct Scenario: CustomStringConvertible {
                 perCalendar: bCalendarHasOwnLead ? ["own": m(15)] : [:]),
             eligibility: EligibilityPolicy(
                 includesTentativeAndUnanswered: includesTentative, includesFreeEvents: includesFree,
+                includesDeclined: includesDeclined, allDayMinute: allDayMinute,
                 excludedKeywords: ["lunch"], requiresOtherAttendees: requiresOthers,
                 workingHours: hours.workingHours, calendar: gregorian),
             snapshotShowsTitles: showsTitles, pausedUntil: pausedUntil)
@@ -197,9 +205,11 @@ private struct Scenario: CustomStringConvertible {
     }
 
     private func moments(_ kind: Kind, _ position: Position, _ choice: Choice, leads: [Int], stopped: Bool) -> Set<Date> {
-        let begins = start + minutes(position.range.from)
+        // An all-day event has its own moment, and no lead times.
+        let begins = start + minutes(kind == .allDay ? position.range.from / 1440 * 1440 + 10 : position.range.from)
         guard mayRing(kind, position, choice), choice != .off, position != .beyondHorizon, begins > now else { return [] }
         let leads = switch choice {
+        case _ where kind == .allDay: [0]
         case .fiveMinutes, .onWithFiveMinutes: [5]
         case .halfHour: [30]
         case .none, .off, .on: leads
@@ -227,11 +237,13 @@ private struct Scenario: CustomStringConvertible {
         case .tentative, .unanswered: includesTentative
         case .markedFree: includesFree
         case .alone: !requiresOthers
-        case .declined, .canceled, .allDay, .keyword: false
+        case .declined: includesDeclined
+        case .allDay: allDayMinute != nil
+        case .canceled, .keyword: false
         }
         let hoursAllow = switch hours {
         case .any: true
-        case .fromHalfPastTwo: position.range.from % 1440 >= 30
+        case .fromHalfPastTwo: kind == .allDay || position.range.from % 1440 >= 30
         case .notOnFridays: position == .nextDay || position == .beyondHorizon
         }
         return kindRings && hoursAllow
@@ -330,7 +342,7 @@ private func run(_ scenario: Scenario, only ids: Set<String> = ["a", "b", "c"]) 
 @Test func everyMeetingTypeAndFilterSettingDecidesCorrectly() {
     let participations: [ParticipationStatus?] = [nil, .accepted, .tentative, .notYetResponded, .declined]
     let attendees: [Bool?] = [nil, true, false]
-    let sizes = [2, 2, 2, participations.count, 2, attendees.count, 2, 2, 2, Hours.allCases.count]
+    let sizes = [2, 2, 2, participations.count, 2, attendees.count, 2, 2, 2, Hours.allCases.count, 2, 2]
     for number in 0..<sizes.reduce(1, *) {
         var rest = number
         let v = sizes.map { size in
@@ -343,20 +355,21 @@ private func run(_ scenario: Scenario, only ids: Set<String> = ["a", "b", "c"]) 
             isAllDay: v[0] == 1, status: v[1] == 1 ? .canceled : .confirmed, participation: participation,
             hasOtherAttendees: others, isMarkedFree: v[4] == 1)
         let policy = EligibilityPolicy(
-            includesTentativeAndUnanswered: v[6] == 1, includesFreeEvents: v[7] == 1, excludedKeywords: ["Lunch"],
+            includesTentativeAndUnanswered: v[6] == 1, includesFreeEvents: v[7] == 1, includesDeclined: v[10] == 1,
+            allDayMinute: v[11] == 1 ? 540 : nil, excludedKeywords: ["Lunch"],
             requiresOtherAttendees: v[8] == 1, workingHours: hours.workingHours, calendar: gregorian)
 
         // Every reason that applies, in the order they are reported.
         let reasons: [(Bool, ExclusionReason)] = [
-            (v[0] == 1, .allDay),
+            (v[0] == 1 && v[11] == 0, .allDay),
             (v[1] == 1, .canceled),
             (v[2] == 1, .keywordExcluded("Lunch")),
-            (participation == .declined, .declinedInvitation),
+            (participation == .declined && v[10] == 0, .declinedInvitation),
             (participation == .tentative && v[6] == 0, .tentativeInvitation),
             (participation == .notYetResponded && v[6] == 0, .unansweredInvitation),
-            (v[4] == 1 && v[7] == 0, .markedFree),
+            (v[4] == 1 && v[7] == 0 && v[0] == 0, .markedFree),
             (others == false && v[8] == 1, .noOtherAttendees),
-            (hours == .fromHalfPastTwo, .outsideWorkingHours),
+            (hours == .fromHalfPastTwo && v[0] == 0, .outsideWorkingHours),
             (hours == .notOnFridays, .nonWorkingDay),
         ]
         let expected = reasons.first { $0.0 }.map { EligibilityDecision.excluded($0.1) } ?? .eligible

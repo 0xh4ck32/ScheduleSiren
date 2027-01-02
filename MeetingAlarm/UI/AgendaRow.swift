@@ -54,7 +54,7 @@ struct AgendaRowView: View {
 
     /// Same columns whatever the title's length, so rows line up.
     private func skipped(_ reason: ExclusionReason) -> some View {
-        let isAllDay = reason == .allDay
+        let isReasonTime = reason == .allDay
         let isLarge = typeSize.isAccessibilitySize
         let layout = isLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -62,7 +62,7 @@ struct AgendaRowView: View {
         let row = layout {
             // For an all-day event the time column is the reason.
             HStack {
-                Text(isAllDay ? reason.rowText : line.startDate.formatted(.dateTime.hour().minute()))
+                Text(line.startText)
                     .fixedSize()
                     .frame(minWidth: isLarge ? nil : timeColumn, alignment: .leading)
                 if isLarge, line.canBeTurnedOn(at: now) {
@@ -70,7 +70,7 @@ struct AgendaRowView: View {
                     bell
                 }
             }
-            if isAllDay {
+            if isReasonTime {
                 title.lineLimit(isLarge ? nil : 2)
             } else {
                 // One line when it fits; otherwise the reason moves below.
@@ -111,12 +111,12 @@ struct AgendaRowView: View {
         // "8:48 PM" splits onto two lines to leave width for the title;
         // 24-hour locales have a single part. Accessibility sizes have
         // the full width already.
-        let text = line.startDate.formatted(.dateTime.hour().minute())
+        let text = line.startText
         let parts = typeSize.isAccessibilitySize
             ? [text] : text.split(whereSeparator: \.isWhitespace).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
             Text(parts[0])
-                .font(.system(.body, design: .rounded, weight: .semibold))
+                .font(.system(line.isAllDay ? .subheadline : .body, design: .rounded, weight: .semibold))
                 .monospacedDigit()
             if parts.count > 1 {
                 Text(parts.dropFirst().joined(separator: " "))

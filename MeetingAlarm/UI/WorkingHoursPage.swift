@@ -1,6 +1,16 @@
 import MeetingAlarmCore
 import SwiftUI
 
+/// When all-day events ring, in minutes from midnight.
+struct AllDayTimePicker: View {
+    @Binding var minute: Int
+
+    var body: some View {
+        DatePicker("\(alarmNoun.capitalized) time for all-day events", selection: Binding(
+            get: { WorkingHoursPage.date(minute) }, set: { minute = WorkingHoursPage.minute($0) }), displayedComponents: .hourAndMinute)
+    }
+}
+
 /// Days and hours in which meetings ring.
 struct WorkingHoursPage: View {
     @Binding var hours: WorkingHours?
@@ -72,16 +82,18 @@ struct WorkingHoursPage: View {
         }.joined(separator: ", ")
     }
 
-    private static func date(_ minute: Int) -> Date {
+    static func date(_ minute: Int) -> Date {
         Calendar.current.date(bySettingHour: minute / 60 % 24, minute: minute % 60, second: 0, of: Date()) ?? Date()
     }
 
     private func time(_ hours: Binding<WorkingHours?>, _ key: WritableKeyPath<WorkingHours, Int>) -> Binding<Date> {
         Binding(
             get: { Self.date(hours.wrappedValue?[keyPath: key] ?? 0) },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                hours.wrappedValue?[keyPath: key] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            })
+            set: { hours.wrappedValue?[keyPath: key] = Self.minute($0) })
+    }
+
+    static func minute(_ date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 }

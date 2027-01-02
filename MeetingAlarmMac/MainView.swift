@@ -213,7 +213,11 @@ private struct NoticeCard: View {
     let coordinator: MacCoordinator
 
     var body: some View {
-        VStack(spacing: 0) { MacNotices(coordinator: coordinator) }
+        VStack(spacing: 0) {
+            MacNotices(coordinator: coordinator)
+            SilentAlerts(coordinator: coordinator)
+            ReportQuestion(coordinator: coordinator)
+        }
             .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }

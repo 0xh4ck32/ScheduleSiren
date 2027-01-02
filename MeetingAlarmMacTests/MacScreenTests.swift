@@ -247,7 +247,34 @@ struct MacScreenTests {
         #expect(await MacScreen(MenuView(coordinator: new.app)).shows("Finish setting up"))
         let away = Rig(startsIn: 900) { $0.skippedAlerts = [SkippedAlert(date: Date(), title: "Team sync", start: Date(), code: nil)] }
         await away.app.check()
-        #expect(await MacScreen(MenuView(coordinator: away.app)).shows("No alert on this Mac for “Team sync”"))
+        #expect(await MacScreen(MenuView(coordinator: away.app)).shows("No alerts while you were away"))
+    }
+
+    /// The meetings are lines of their own, after the ones still ahead, and
+    /// the notice goes when it is closed, until another alert is left out.
+    @Test func whatTheMacLeftOutIsAListThatCanBeClosed() async throws {
+        func skipped(_ title: String, hoursAgo: Double) -> SkippedAlert {
+            SkippedAlert(date: Date().addingTimeInterval(-1), title: title, start: Date() - hoursAgo * 3600, code: nil)
+        }
+        let long = "Fictional review and planning of the upcoming quarter with every team "
+        let rig = Rig(startsIn: 900) { $0.skippedAlerts = [skipped(long, hoursAgo: 3), skipped("Team sync", hoursAgo: 2), skipped("Standup", hoursAgo: 1)] }
+        await rig.app.check()
+        let menu = MacScreen(MenuView(coordinator: rig.app).background(Theme.page), size: CGSize(width: 360, height: 420))
+        #expect(await menu.shows("No alerts while you were away"))
+        let texts = menu.texts
+        let next = try #require(texts.firstIndex { $0.contains("Fictional") && !$0.contains("review") })
+        let notice = try #require(texts.firstIndex { $0.contains("No alerts while") })
+        #expect(next < notice, "\(texts)")
+        #expect(texts.contains { $0.contains("Team sync") } && !texts.contains { $0.contains("more") })
+        try menu.save("menu-away")
+        try menu.save("menu-away-dark", dark: true)
+        await menu.press("Close")
+        #expect(await rig.waits { !menu.texts.contains { $0.contains("while you were away") } })
+        #expect(rig.app.skippedToday == 3, "Status in Settings still counts them")
+        rig.app.settings.skippedAlerts.append(SkippedAlert(date: Date().addingTimeInterval(1), title: "Another", start: Date(), code: nil))
+        await rig.app.check()
+        #expect(await menu.shows("Another"))
+        #expect(!menu.texts.contains { $0.contains("Team sync") })
     }
 
     /// Whoever set up an older build is asked in the menu, once.
@@ -304,6 +331,12 @@ struct MacScreenTests {
         #expect(rig.app.settings.excludedKeywords.isEmpty)
         await screen.press("Only meetings with other people")
         #expect(rig.app.settings.requiresOtherAttendees)
+        await screen.press("Include declined invitations")
+        #expect(rig.app.settings.includesDeclined)
+        #expect(!screen.texts.contains { $0.contains("time for all-day events") })
+        await screen.press("Include all-day events")
+        #expect(rig.app.settings.includesAllDay)
+        #expect(await screen.shows("Alert time for all-day events"))
         await screen.press("Alert for all calendars")
         #expect(rig.app.settings.selectedCalendarIDs == nil)
         let hours = MacScreen(Hours(app: rig.app))
@@ -328,35 +361,52 @@ struct MacScreenTests {
     }
 
     @Test func setupLeadsFromWelcomeToAlerts() async {
-        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { true })) {
-            $0.onboardingCompleted = false
-            $0.defaults.removeObject(forKey: "settings.sendsProblemReports.v1")
-        }
-        let choices = [CalendarService.CalendarChoice(id: "work", title: "Work", sourceName: "Fictional")]
-        let screen = MacScreen(SetupView(coordinator: rig.app, choices: choices))
+        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { true })) { $0.onboardingCompleted = false }
+        let choices = ["work", "home"].map { CalendarService.CalendarChoice(id: $0, title: $0.capitalized, sourceName: "Fictional") }
+        let screen = MacScreen(SetupView(coordinator: rig.app, readChoices: { choices }))
         await screen.press("Get started")
-        await screen.press("Allow calendar access")
-        #expect(await screen.shows("Which calendars alert?"))
+        #expect(await screen.shows("Why “Full Access”?"))
+        #expect(!screen.texts.contains("Not now"))
         await screen.press("Continue")
-        #expect(rig.app.settings.selectedCalendarIDs == nil)
         #expect(await screen.shows("Your alerts"))
         #expect(await screen.shows("Sound"))
         await screen.press("Continue")
         #expect(await screen.shows("Your next 7 days"))
         #expect(await screen.shows("Fictional"))
         #expect(rig.app.outcome == nil, "Nothing is set yet")
-        await screen.press("Continue")
-        #expect(await screen.shows("Send problem reports?"))
-        #expect(rig.app.settings.problemReportChoice == nil)
-        try? screen.save("setup-reports")
-        await screen.press("Don't send")
-        #expect(rig.app.settings.problemReportChoice == false)
-        #expect(await screen.shows("You're all set"))
+        await screen.press("Choose calendars")
+        #expect(await screen.shows("Which calendars alert?"))
+        await screen.press("Home — Fictional, No meetings in the next 7 days")
+        await screen.press("Done")
+        #expect(await screen.shows("1 of 2"))
+        #expect(await rig.waits { rig.app.settings.selectedCalendarIDs == ["work"] })
         var loginItem: Bool?
         rig.app.changeLoginItem = { loginItem = $0; return true }
         await screen.press("Turn on alerts")
         #expect(await rig.waits { !rig.app.needsSetup && rig.app.outcome != nil })
         #expect(loginItem == true)
+    }
+
+    /// "Turn on alerts" would turn nothing on.
+    @Test func setupWithoutCalendarAccessSaysWhatIsMissing() async {
+        let rig = Rig(permissions: MacPermissions(status: { .notDetermined }, ask: { false })) { $0.onboardingCompleted = false }
+        var opened = 0
+        rig.app.openCalendarPrivacy = { opened += 1 }
+        let screen = MacScreen(SetupView(coordinator: rig.app, readChoices: { [] }))
+        await screen.press("Get started")
+        await screen.press("Continue")
+        #expect(await screen.shows("quit Schedule Siren (⌘Q) and open it again"))
+        #expect(opened == 0)
+        await screen.press("Open System Settings")
+        #expect(opened == 1)
+        await screen.press("Continue without calendar")
+        await screen.press("Continue")
+        #expect(await screen.shows("Setup isn't finished"))
+        #expect(!screen.texts.contains("Turn on alerts"))
+        await screen.press("Open System Settings")
+        #expect(opened == 2)
+        await screen.press("Finish later")
+        #expect(await rig.waits { !rig.app.needsSetup })
     }
 
     @Test func theAlertIsAnsweredWithItsButtons() async throws {
@@ -522,6 +572,25 @@ struct MacScreenTests {
         let screen = MacScreen(AlertContent(alerts: [alert], snoozeMinutes: 5), size: CGSize(width: 1400, height: 900))
         #expect(await screen.shows("Stop"))
         #expect(!screen.texts.contains("Dismiss"))
+    }
+
+    @Test func anAllDayEventAlertsAtItsOwnTime() async throws {
+        let midnight = Calendar.current.startOfDay(for: Date()), day: TimeInterval = 86400
+        let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: midnight))
+        let rig = Rig(calendar: FictionalCalendar(meetings: [
+            MeetingOccurrence(id: "day", title: "Offsite", startDate: tomorrow, endDate: tomorrow + day - 1, isAllDay: true, isMarkedFree: true),
+        ])) { $0.includesAllDay = true }
+        await rig.app.check()
+        let line = try #require(rig.app.outcome?.lines.first)
+        #expect(line.isVerified && line.plannedAlarmDate == Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow))
+
+        let menu = MacScreen(MenuAgenda(lines: [line], now: Date()), size: CGSize(width: 360, height: 120))
+        #expect(await menu.shows("All-day"))
+        #expect(await menu.shows("Alert \(try #require(line.ringText(.verified)))"))
+        let alert = ActiveAlert(id: "a", meetings: [.init(id: "day", title: "Offsite", start: line.startDate, end: line.endDate, isAllDay: true)], now: Date())
+        let screen = MacScreen(AlertContent(alerts: [alert], snoozeMinutes: 5), size: CGSize(width: 1400, height: 900))
+        #expect(await screen.shows("Today"))
+        #expect(await screen.shows("All-day"))
     }
 
     @Test func meetingFiltersAreExplained() async {

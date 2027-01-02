@@ -62,52 +62,50 @@ struct SkippedAlertTests {
         SkippedAlertSummary(skipped, devices: devices, showsTitles: titles, now: at(now))
     }
 
-    private func time(_ minutes: Double) -> String { at(minutes).formatted(.dateTime.hour().minute()) }
-
     @Test func quietWhenThePhoneHadAnAlarm() {
         let result = summary([skipped()], [device(codes: [code()])])
-        #expect(result.missed == nil && result.unconfirmed == nil)
+        #expect(result.missed.isEmpty && result.unconfirmed.isEmpty)
         // A second iPhone without it changes nothing.
-        #expect(summary([skipped()], [device(), device(codes: [code()])]).missed == nil)
+        #expect(summary([skipped()], [device(), device(codes: [code()])]).missed.isEmpty)
     }
 
     @Test func aMeetingWithoutAnyAlarmIsNamed() {
         let result = summary([skipped()], [device()])
-        #expect(result.missed == "“Team sync” at \(time(0)) had no alarm on your iPhone. This Mac was silent too because you were away.")
-        #expect(result.unconfirmed == nil)
+        #expect(result.missed == [skipped()] && result.unconfirmed.isEmpty)
     }
 
     @Test func withoutAnAnswerFromThePhoneNothingIsClaimed() {
-        let text = "No alert on this Mac for “Team sync” at \(time(0)). You were away, and it only alerts while you're using it."
         let unsure: [[SharedDevice]] = [
             [], [device(.mac)], [device(codes: nil)], [device(since: 1)], [device(seen: -25 * 60)], [device(), device(codes: nil)],
             [device(codes: nil), device(.iPad)],
         ]
         for devices in unsure {
             let result = summary([skipped()], devices)
-            #expect(result.missed == nil && result.unconfirmed == text)
+            #expect(result.missed.isEmpty && result.unconfirmed == [skipped()])
         }
-        #expect(summary([skipped(code: false)], [device()]).unconfirmed == text)
+        #expect(summary([skipped(code: false)], [device()]).unconfirmed.count == 1)
     }
 
     @Test func anIPadCountsOnlyWithoutAnIPhone() {
-        #expect(summary([skipped()], [device(.iPad)]).missed?.contains("on your iPad") == true)
-        #expect(summary([skipped()], [device(.iPad, codes: [code()]), device()]).missed?.contains("on your iPhone") == true)
+        func phone(_ devices: [SharedDevice]) -> String? {
+            let result = summary([skipped()], devices)
+            return result.missed.isEmpty ? nil : result.phoneName
+        }
+        #expect(phone([device(.iPad)]) == "iPad")
+        #expect(phone([device(.iPad, codes: [code()]), device()]) == "iPhone")
         // An iPhone that has had no alarms for a while is out of use.
-        #expect(summary([skipped()], [device(.iPad), device(seen: -8 * 1440)]).missed?.contains("on your iPad") == true)
+        #expect(phone([device(.iPad), device(seen: -8 * 1440)]) == "iPad")
     }
 
-    @Test func severalMeetingsAreListedAndTitlesCanBeHidden() {
+    @Test func meetingsComeInOrderAndTitlesCanBeHidden() {
         let three = [skipped("C", start: 2), skipped("A"), skipped("B", start: 1)]
-        #expect(summary(three, [device()]).missed?.hasPrefix("“A” at \(time(0)), “B” at \(time(1)), and “C” at \(time(2)) had") == true)
-        #expect(summary(three + [skipped("D", start: 3)], [device()]).missed?.hasPrefix("“A” at \(time(0)), “B” at \(time(1)), and 2 more had") == true)
-        #expect(summary([skipped()], [device()], titles: false).missed?.hasPrefix("Your \(time(0)) meeting had") == true)
-        #expect(summary([skipped(nil)], []).unconfirmed?.hasPrefix("No alert on this Mac for your \(time(0)) meeting.") == true)
+        #expect(summary(three, [device()]).missed.map(\.title) == ["A", "B", "C"])
+        #expect(summary(three, [device()], titles: false).missed.map(\.title) == [nil, nil, nil])
     }
 
     @Test func yesterdayIsOver() {
         let result = summary([skipped()], [device()], now: 13 * 60)
-        #expect(result.missed == nil && result.unconfirmed == nil)
+        #expect(result.missed.isEmpty && result.unconfirmed.isEmpty)
     }
 
     @Test func aMeetingIsListedOnceAndNotAtAllIfItAlertedLater() {

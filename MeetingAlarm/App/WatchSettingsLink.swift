@@ -28,6 +28,9 @@ extension WatchSettings {
         requiresOtherAttendees = settings.requiresOtherAttendees
         includesTentative = settings.includesTentativeAndUnanswered
         includesFreeEvents = settings.includesFreeEvents
+        includesDeclined = settings.includesDeclined
+        includesAllDay = settings.includesAllDay
+        allDayMinute = settings.allDayMinute
         keywords = settings.excludedKeywords
     }
 }
@@ -53,6 +56,9 @@ extension SettingsStore {
         case .requiresOtherAttendees(let isOn): requiresOtherAttendees = isOn
         case .includesTentative(let isOn): includesTentativeAndUnanswered = isOn
         case .includesFreeEvents(let isOn): includesFreeEvents = isOn
+        case .includesDeclined(let isOn): includesDeclined = isOn
+        case .includesAllDay(let isOn): includesAllDay = isOn
+        case .allDayMinute(let minute): allDayMinute = minute
         case .addKeyword(let keyword): addKeyword(keyword)
         case .removeKeyword(let keyword): excludedKeywords.removeAll { $0 == keyword }
         }

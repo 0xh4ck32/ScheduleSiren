@@ -241,10 +241,17 @@ struct MeetingSettings: View {
                     Toggle("Only meetings with other people", isOn: coordinator.setting(\.requiresOtherAttendees))
                     Toggle("Include tentative and unanswered", isOn: coordinator.setting(\.includesTentativeAndUnanswered))
                     Toggle("Include events marked Free", isOn: coordinator.setting(\.includesFreeEvents))
+                    Toggle("Include declined invitations", isOn: coordinator.setting(\.includesDeclined))
                 } header: {
                     Text("Which meetings alert")
                 } footer: {
                     Footer(FilterText.events)
+                }
+                Section {
+                    Toggle("Include all-day events", isOn: coordinator.setting(\.includesAllDay))
+                    if coordinator.settings.includesAllDay { AllDayTimePicker(minute: coordinator.setting(\.allDayMinute)) }
+                } footer: {
+                    Footer(FilterText.allDay)
                 }
                 Section {
                     ForEach(coordinator.settings.excludedKeywords, id: \.self) { keyword in

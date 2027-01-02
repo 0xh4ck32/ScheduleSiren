@@ -27,6 +27,9 @@ public struct SkippedMeeting: Sendable, Hashable, Codable, Identifiable {
     public let start: Date
     public let end: Date?
     public let reason: ExclusionReason
+    /// nil from older versions.
+    private let isWholeDay: Bool?
+    public var isAllDay: Bool { isWholeDay ?? (reason == .allDay) }
 
     init?(_ line: AgendaLine, showsTitle: Bool) {
         guard case .excluded(let reason) = line.decision else { return nil }
@@ -34,6 +37,7 @@ public struct SkippedMeeting: Sendable, Hashable, Codable, Identifiable {
         title = showsTitle ? line.title.shortForWatch : nil
         start = line.startDate
         end = line.endDate
+        isWholeDay = line.isAllDay
         // The keyword can be part of a title.
         self.reason = if case .keywordExcluded = reason { .keywordExcluded("") } else { reason }
     }
@@ -95,7 +99,8 @@ public struct WatchState: Sendable, Hashable, Codable {
         alarmsConfirmed = outcome.map { $0.lastReconciliationAt != nil } ?? false
         self.needsSetup = needsSetup
         joinable = needsSetup ? [] : (outcome?.lines ?? []).compactMap { line in
-            let lineEnd = line.endDate ?? line.startDate.addingTimeInterval(Self.assumedLength)
+            // An all-day event isn't "going on now" until midnight.
+            let lineEnd = (line.isAllDay ? nil : line.endDate) ?? line.startDate.addingTimeInterval(Self.assumedLength)
             guard line.decision == .eligible, line.joinLink != nil, line.startDate < end, lineEnd > now else { return nil }
             return JoinableMeeting(id: line.id, title: showsTitles ? line.title.shortForWatch : nil, start: line.startDate, end: lineEnd)
         }
@@ -186,12 +191,16 @@ public enum WatchRequest: Sendable, Hashable, Codable {
 public struct WatchDetails: Sendable, Hashable, Codable {
     public let end: Date?
     public let info: EventInfo
+    /// nil from older versions.
+    private let isWholeDay: Bool?
+    public var isAllDay: Bool { isWholeDay ?? false }
 
     /// nil when the user hides titles: these say more than a title.
     public init?(line: AgendaLine?, showsTitles: Bool) {
         guard let line, showsTitles else { return nil }
         end = line.endDate
         info = line.info.shortened
+        isWholeDay = line.isAllDay
     }
 }
 

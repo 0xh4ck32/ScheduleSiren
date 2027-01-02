@@ -17,6 +17,7 @@ struct WatchSettingsView: View {
                         timing(settings)
                         ringing(settings)
                         meetings(settings)
+                        allDay(settings)
                         privacy
                     }
                     .disabled(model.isChangingSettings)
@@ -111,10 +112,25 @@ struct WatchSettingsView: View {
             Toggle("Only meetings with other people", isOn: model.setting(\.requiresOtherAttendees) { .requiresOtherAttendees($0) })
             Toggle("Include tentative and unanswered", isOn: model.setting(\.includesTentative) { .includesTentative($0) })
             Toggle("Include events marked Free", isOn: model.setting(\.includesFreeEvents) { .includesFreeEvents($0) })
+            if let isOn = settings.includesDeclined {
+                Toggle("Include declined invitations", isOn: Binding(get: { isOn }, set: { change(.includesDeclined($0)) }))
+            }
         } header: {
             Text("Which meetings ring")
         } footer: {
             Text(FilterText.events)
+        }
+    }
+
+    @ViewBuilder
+    private func allDay(_ settings: WatchSettings) -> some View {
+        if let isOn = settings.includesAllDay, let minute = settings.allDayMinute {
+            Section {
+                Toggle("Include all-day events", isOn: Binding(get: { isOn }, set: { change(.includesAllDay($0)) }))
+                if isOn { AllDayTimePicker(minute: Binding(get: { minute }, set: { change(.allDayMinute($0)) })) }
+            } footer: {
+                Text(FilterText.allDay)
+            }
         }
     }
 

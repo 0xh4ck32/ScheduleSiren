@@ -126,7 +126,8 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
                     }
                 ))
                 .tint(Theme.switchOn)
-                if line.wantsAlarm {
+                // All-day events ring at one time, set for all of them.
+                if line.wantsAlarm, !isAllDay {
                     LeadTimePicker(title: "\(alarmNoun.capitalized) time", noneLabel: "Default", minutes: Binding(
                         get: { line.leadOverride?.minutes },
                         set: { minutes in
@@ -142,7 +143,9 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
             Text("\(alarmNoun.capitalized) for this meeting")
         } footer: {
             if line.decision == .eligible, status != .paused, status != .alreadyStarted {
-                Text("Your choices for this meeting stay in place, even after calendar changes or app restarts. Choose Default to follow your settings again.")
+                Text(isAllDay
+                    ? "You can change the \(alarmNoun) time for all-day events in Settings."
+                    : "Your choices for this meeting stay in place, even after calendar changes or app restarts. Choose Default to follow your settings again.")
                     .foregroundStyle(Theme.secondaryText)
             } else if canBeTurnedOn, !line.isSilencedByPause {
                 Text("\(FilterText.free) Your choice applies only to this one, not to the whole series.")
@@ -156,7 +159,7 @@ struct MeetingDetailsList<Choices: MeetingChoices>: View {
     @Environment(\.alarmsAreOff) private var alarmsAreOff
     private var status: AlarmStatus { AlarmStatus(line: line, now: now) }
 
-    private var isAllDay: Bool { line.decision == .excluded(.allDay) }
+    private var isAllDay: Bool { line.isAllDay }
 
     private var day: String {
         EventTime.day(start: line.startDate, end: line.endDate, isAllDay: isAllDay) + (isAllDay ? ", all day" : "")

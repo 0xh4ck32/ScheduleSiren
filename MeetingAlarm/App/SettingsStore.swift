@@ -14,9 +14,9 @@ final class SettingsStore {
     /// Every key below, for the UI-test reset.
     static let allKeys = [
         "leadMinutes", "extraLeadMinutes", "usesEventAlerts", "calendarLeadMinutes", "snoozeMinutes", "soundID", "volume",
-        "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "requiresOtherAttendees", "workingHours",
+        "prefersJoinButton", "excludedKeywords", "includesTentative", "includesFreeEvents", "includesDeclined", "includesAllDay", "allDayMinute", "requiresOtherAttendees", "workingHours",
         "snapshotShowsTitles", "alarmsPaused", "pausedUntil", "selectedCalendarIDs", "onboardingCompleted",
-        "lastWarning", "declinedWarnings", "sendsProblemReports", "problemReportsSince",
+        "lastWarning", "declinedWarnings", "offersWidgetTip", "sendsProblemReports", "problemReportsSince",
         "sharesPauses", "pauseSharing", "ringsOnThisDevice",
     ].map { "settings.\($0).v1" }
 
@@ -114,6 +114,23 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: "settings.includesFreeEvents.v1") }
     }
 
+    /// Off unless the user turns it on, like the next one.
+    var includesDeclined: Bool {
+        get { defaults.bool(forKey: "settings.includesDeclined.v1") }
+        set { defaults.set(newValue, forKey: "settings.includesDeclined.v1") }
+    }
+
+    var includesAllDay: Bool {
+        get { defaults.bool(forKey: "settings.includesAllDay.v1") }
+        set { defaults.set(newValue, forKey: "settings.includesAllDay.v1") }
+    }
+
+    /// When all-day events ring, in minutes from midnight: 9:00 at first.
+    var allDayMinute: Int {
+        get { defaults.object(forKey: "settings.allDayMinute.v1") as? Int ?? 9 * 60 }
+        set { defaults.set(newValue, forKey: "settings.allDayMinute.v1") }
+    }
+
     /// nil = alarms at any time, on any day.
     var workingHours: WorkingHours? {
         get {
@@ -157,6 +174,12 @@ final class SettingsStore {
     var declinedWarnings: Bool {
         get { defaults.bool(forKey: "settings.declinedWarnings.v1") }
         set { defaults.set(newValue, forKey: "settings.declinedWarnings.v1") }
+    }
+
+    /// Setup was just finished and the tip about widgets not read yet.
+    var offersWidgetTip: Bool {
+        get { defaults.bool(forKey: "settings.offersWidgetTip.v1") }
+        set { defaults.set(newValue, forKey: "settings.offersWidgetTip.v1") }
     }
 
     /// FR-04 user-configured title exclusions.
@@ -222,6 +245,8 @@ final class SettingsStore {
             eligibility: EligibilityPolicy(
                 includesTentativeAndUnanswered: includesTentativeAndUnanswered,
                 includesFreeEvents: includesFreeEvents,
+                includesDeclined: includesDeclined,
+                allDayMinute: includesAllDay ? allDayMinute : nil,
                 excludedKeywords: excludedKeywords,
                 requiresOtherAttendees: requiresOtherAttendees,
                 workingHours: workingHours

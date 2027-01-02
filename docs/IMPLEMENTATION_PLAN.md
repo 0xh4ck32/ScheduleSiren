@@ -285,6 +285,48 @@ App Store review prep.
 - [ ] Find out whether people want task alarms beside their meeting alarms at
       all. Reliable meeting alarms come first.
 
+### First-run setup: still open
+
+From the review of the first-run screens in January 2027. Setup itself was
+shortened to four pages then.
+
+- [x] **All-day and declined events** have a switch in Settings, off at first
+      (FR-04). An all-day event rings at 9:00 AM until the user picks another
+      time.
+- [ ] **Say which events ring.** The last page of setup lists this week's events
+      that won't ring, with the reason. Someone without such an event learns the
+      rule only in Settings, under "Which meetings ring".
+- [ ] **Mac: show where the app lives.** A picture of the bell in the menu bar,
+      on the page "Your alerts".
+- [ ] **iPad: narrower text.** The text of the setup pages runs across the whole
+      screen, above a narrow button.
+- [ ] **Birthdays calendar.** Leave it out of the list of calendars: its events
+      ring only with "Include all-day events".
+- [ ] **"Real alarms" appears twice:** as a point on the first page and as the
+      title of the third.
+- [ ] **A custom alarm time is lost without a word** if someone types it and
+      doesn't tap "Set time".
+- [ ] **Empty preview** in setup when the only event of the week is going on now.
+- [ ] **Today, scrolled:** the meetings show through the title at the top.
+      Upcoming already avoids this with `scrollEdgeEffectStyle(.hard)`.
+- [ ] **Widgets without a permission** can say "No more meetings today". They
+      should say that setup isn't finished.
+- [ ] **System questions:** one short sentence each, and "in Silent mode"
+      instead of "on silent" (`NSCalendarsFullAccessUsageDescription`,
+      `NSAlarmKitUsageDescription` in `project.yml`).
+- [ ] **Coming back from the Settings app:** check on a real iPhone and a real
+      Mac what setup shows after access was given there.
+- [ ] **Privacy policy, with the release:** it says that the app asks about
+      problem reports "during setup". It now asks on Today, or in the Mac's menu.
+
+Found while testing, not caused by the setup changes:
+
+- `RingingInAppUITests.testStopOutsideTheApp` fails on the iOS 26.0 simulator,
+  also without these changes. The alarm rings, but iOS shows only its small
+  form in the Dynamic Island, without Stop and Snooze. `SnoozeUITests` passes
+  when run alone and failed once on simulator clones in the same way. Find out
+  why, and whether a real iPhone ever does this.
+
 ## Risks / honest limitations (from PRD §6.4, carried into design)
 - No guaranteed discovery latency for calendar changes while app is inactive.
 - BGAppRefreshTask cadence is OS-decided; widget budget ~40–70/day visible-widget.

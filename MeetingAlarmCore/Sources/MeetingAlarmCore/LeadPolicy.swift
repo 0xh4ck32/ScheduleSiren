@@ -20,7 +20,9 @@ public struct LeadPolicy: Sendable, Hashable {
     }
 
     /// Distinct lead times, earliest alarm first; never empty.
+    /// An all-day event rings once, at the time chosen for all of them.
     public func leads(for occurrence: MeetingOccurrence) -> [LeadTime] {
+        if occurrence.isAllDay { return [.atStart] }
         if usesEventAlerts {
             let alerts = Self.normalized(occurrence.alertMinutes.compactMap { try? LeadTime(minutes: $0) })
             if !alerts.isEmpty { return alerts }

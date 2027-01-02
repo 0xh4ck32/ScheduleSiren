@@ -108,8 +108,11 @@ enum AlarmStatus: Equatable {
 }
 
 extension AgendaLine {
+    /// An all-day event has no time of its own.
+    var startText: String { isAllDay ? "All-day" : startDate.formatted(.dateTime.hour().minute()) }
+
     var ringsAtStart: Bool {
-        plannedAlarmDate.map { abs($0.timeIntervalSince(startDate)) < 1 } ?? false
+        !isAllDay && (plannedAlarmDate.map { abs($0.timeIntervalSince(startDate)) < 1 } ?? false)
     }
 
     /// When it rings. Only a verified alarm gets a time (FR-15). nil when it

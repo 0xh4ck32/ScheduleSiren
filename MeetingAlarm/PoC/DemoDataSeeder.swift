@@ -97,6 +97,10 @@ enum DemoDataSeeder {
         if CommandLine.arguments.contains("-MASeedFreeEvent") {
             events.append(make(freeTitle, start: now.addingTimeInterval(27 * hour), durationMinutes: 30))
         }
+        if CommandLine.arguments.contains("-MASeedAllDayEvent") {
+            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Self.startOfToday()) ?? now
+            events.append(make("Offsite", start: tomorrow, durationMinutes: 0, isAllDay: true))
+        }
         if CommandLine.arguments.contains("-MASeedRingingSoon") {
             events.append(make("Quick Sync", start: now.addingTimeInterval(45), durationMinutes: 30))
         }

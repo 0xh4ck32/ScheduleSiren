@@ -59,7 +59,7 @@ struct AlertContent: View {
                     // Once for meetings that start together.
                     if meeting == alert.meetings.first || meeting.start != alert.meetings.first?.start {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(StartText.text(meeting.start, now: context.date))
+                            Text(meeting.isAllDay ? "Today" : StartText.text(meeting.start, now: context.date))
                                 .font(.system(size: 26, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.amber)
@@ -98,6 +98,7 @@ struct AlertContent: View {
     }
 
     private static func time(_ meeting: ActiveAlert.Meeting) -> String {
+        if meeting.isAllDay { return "All-day" }
         guard let end = meeting.end, end > meeting.start else { return meeting.start.formatted(.dateTime.hour().minute()) }
         return (meeting.start..<end).formatted(.interval.hour().minute())
     }

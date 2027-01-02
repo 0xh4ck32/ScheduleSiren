@@ -30,6 +30,8 @@ final class ScreenTests {
         app.ringing = []
         app.calendarAccessGranted = true
         app.alarmAuthorized = true
+        app.calendarAccessDenied = false
+        app.alarmsDenied = false
     }
 
     /// Hours until a meeting that is still today: in an hour it may already be
@@ -442,11 +444,38 @@ final class ScreenTests {
         #expect(app.settings.requiresOtherAttendees)
         await screen.tap("Include tentative and unanswered")
         #expect(!app.settings.includesTentativeAndUnanswered)
+        await screen.tap("Include declined invitations")
+        #expect(app.settings.includesDeclined)
+        #expect(!screen.labels.contains { $0.hasPrefix("Alarm time for all-day events") })
+        await screen.tap("Include all-day events")
+        #expect(app.settings.includesAllDay)
+        #expect(await screen.shows("Alarm time for all-day events"))
+        #expect(app.settings.currentConfiguration().eligibility.allDayMinute == 540)
         await screen.tap("Show meeting titles in alarms and widgets")
         #expect(!app.settings.snapshotShowsTitles)
         await screen.tap("Send problem reports")
         #expect(app.settings.sendsProblemReports)
         #expect(await screen.shows("Privacy policy"))
+    }
+
+    /// It says "All-day" and when it rings, and has no alarm time of its own.
+    @Test func anAllDayEventThatRingsSaysWhen() async throws {
+        let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(2 * 86400))!
+        let event = AgendaLine(
+            id: "day", title: "Fictional Offsite", startDate: start, decision: .eligible, plannedAlarmDate: start, isFallbackToStart: false,
+            isVerified: true, verifiedAlarmDates: [start], endDate: start.addingTimeInterval(15 * 3600 - 1), isAllDay: true)
+        #expect(event.ringText(.verified) == start.formatted(.dateTime.hour().minute()))
+        app.outcome = outcome([event])
+        let row = try ScreenHost(List { AgendaRowView(line: event, onToggleAlarm: { _ in }) })
+        #expect(await row.shows("All-day"), "\(row.labels)")
+        try await row.save("all-day-row")
+        row.close()
+        let details = try ScreenHost(MeetingDetailsList(line: event, now: now, coordinator: app))
+        defer { details.close() }
+        #expect(await details.shows("all day"))
+        #expect(await details.shows("You can change the alarm time for all-day events in Settings."))
+        #expect(!details.labels.contains { $0.hasPrefix("Alarm time") }, "\(details.labels)")
+        try await details.save("all-day-details")
     }
 
     /// The Apple Watch gets the next 7 days of meetings, so the iPhone must
@@ -495,36 +524,96 @@ final class ScreenTests {
 
     @Test func setupWorksWithoutAnyPermission() async throws {
         app.calendarAccessGranted = false
+        app.calendarAccessDenied = true
         app.alarmAuthorized = false
+        app.alarmsDenied = true
         let screen = try ScreenHost(OnboardingView(coordinator: app))
         defer { screen.close() }
         await screen.tap("Get started")
-        await screen.tap("Not now")
+        #expect(await screen.shows("Open Settings"), "iOS won't ask again")
+        await screen.tap("Continue without calendar")
         #expect(await screen.shows("Hard to miss"))
-        await screen.tap("Not now")
-        #expect(await screen.shows("How should it ring?"))
-        #expect(await screen.shows("Volume"))
-        await screen.tap("Continue")
-        #expect(await screen.shows("Setup isn't finished"), "Reports were answered before, so setup doesn't ask")
+        await screen.tap("Continue without alarms")
+        #expect(await screen.shows("Setup isn't finished"))
+        #expect(await screen.shows("until you allow calendar access and alarms"))
+        #expect(await screen.shows("Open Settings"))
+        #expect(await screen.shows("Finish later"))
+        #expect(!screen.labels.contains("Turn on alarms"), "It would turn nothing on")
     }
 
-    /// PR-09: setup asks, and nothing is decided before the answer.
-    @Test(arguments: [("Send reports", true), ("Don't send", false)])
-    func setupAsksAboutProblemReports(answer: String, sends: Bool) async throws {
-        UserDefaults.standard.removeObject(forKey: "settings.sendsProblemReports.v1")
+    /// Apple's guidelines for a page before the system's question. And a
+    /// regression: after access was allowed, setup stayed on the same page.
+    @Test func setupGoesOnAsSoonAsAccessIsAllowed() async throws {
         app.calendarAccessGranted = false
         app.alarmAuthorized = false
         let screen = try ScreenHost(OnboardingView(coordinator: app))
         defer { screen.close() }
-        for button in ["Get started", "Not now", "Not now", "Continue"] { await screen.tap(button) }
+        await screen.tap("Get started")
+        #expect(await screen.shows("Why “Full Access”?"))
+        #expect(screen.labels.contains("Continue") && !screen.labels.contains("Not now"), "\(screen.labels)")
+        app.calendarAccessGranted = true
+        #expect(await screen.shows("Hard to miss"))
+        #expect(screen.labels.contains("Continue") && !screen.labels.contains("Not now"), "\(screen.labels)")
+        app.alarmAuthorized = true
+        #expect(await screen.shows("Your next 7 days"))
+    }
+
+    /// EventKit reports access late; a refusal is never overruled.
+    @Test func theAnswerCountsUntilEventKitKnowsIt() {
+        #expect(CalendarService.status(.notDetermined, wasGranted: true) == .fullAccess)
+        #expect(CalendarService.status(.notDetermined, wasGranted: false) == .notDetermined)
+        #expect(CalendarService.status(.denied, wasGranted: true) == .denied)
+    }
+
+    /// The Watch then says "Finish setup on your iPhone".
+    @Test func setupIsUnfinishedUntilAlarmsCouldBeSet() {
+        func snapshot(read: Date?) -> SyncSnapshot {
+            SyncSnapshot(
+                version: SyncSnapshot.currentVersion, generatedAt: now, meetings: [], verifiedAlarmCount: 0, unscheduledCount: 0,
+                coverageEnd: nil, lastCalendarReadAt: read, lastReconciliationAt: read, health: .needsAttention)
+        }
+        #expect(AppCoordinator.neverWorked(isAllowed: false, snapshot: nil, alarms: 0))
+        #expect(AppCoordinator.neverWorked(isAllowed: false, snapshot: snapshot(read: nil), alarms: 0))
+        #expect(!AppCoordinator.neverWorked(isAllowed: false, snapshot: snapshot(read: nil), alarms: 2), "These still ring")
+        #expect(!AppCoordinator.neverWorked(isAllowed: false, snapshot: snapshot(read: now), alarms: 0))
+        #expect(!AppCoordinator.neverWorked(isAllowed: true, snapshot: nil, alarms: 0))
+    }
+
+    /// Nothing went wrong, so Today doesn't say that loading failed.
+    @Test(arguments: [(false, true, "Allow calendar access to see"), (true, false, "Allow alarms to see"), (false, false, "Allow calendar access and alarms to see")])
+    func todaySaysWhatToAllow(calendar: Bool, alarms: Bool, text: String) async throws {
+        app.calendarAccessGranted = calendar
+        app.alarmAuthorized = alarms
+        app.outcome = outcome(health: .needsAttention, failures: ["Fictional failure"], wasRead: false)
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows(text))
+        #expect(!screen.labels.contains { $0.contains("couldn't be loaded") })
+    }
+
+    /// After setup: notifications, problem reports (PR-09: nothing is decided
+    /// before the answer) and the widget tip, one after the other.
+    @Test(arguments: [("Send reports", true), ("Don't send", false)])
+    func todayAsksOneThingAtATime(answer: String, sends: Bool) async throws {
+        UserDefaults.standard.removeObject(forKey: "settings.sendsProblemReports.v1")
+        app.settings.offersWidgetTip = true
+        app.warningPermission = .notDetermined
+        defer { app.warningPermission = .authorized }
+        app.outcome = outcome([line("Next", 0.4 * soon)])
+        let screen = try ScreenHost(TodayView(coordinator: app))
+        defer { screen.close() }
+        #expect(await screen.shows("Turn on notifications"))
+        #expect(!screen.labels.contains("Send problem reports?") && !screen.labels.contains("Got it"))
+        await screen.tap("Not now")
         #expect(await screen.shows("Send problem reports?"))
         #expect(await screen.shows("meetings and calendars are never included"))
         #expect(await screen.shows("Privacy policy"))
         #expect(app.settings.problemReportChoice == nil)
-        try await screen.save("setup-reports")
         await screen.tap(answer)
         #expect(app.settings.problemReportChoice == sends)
-        #expect(await screen.shows("Setup isn't finished"))
+        #expect(await screen.shows("Lock Screen: touch and hold, tap Customize, then Add Widgets"))
+        await screen.tap("Got it")
+        #expect(!app.settings.offersWidgetTip)
     }
 
     /// Taking calendar access back leaves the alarms, and Today says so.
@@ -552,31 +641,33 @@ final class ScreenTests {
         #expect(!screen.labels.contains("Send problem reports?"))
     }
 
-    @Test func setupWithPermissionsShowsCalendarsAndAPreview() async throws {
+    @Test func setupWithPermissionsEndsWithThePlan() async throws {
         try DemoDataSeeder.seed()
         let screen = try ScreenHost(OnboardingView(coordinator: app))
         defer { screen.close() }
         await screen.tap("Get started")
         await screen.tap("Continue")
-        #expect(await screen.shows("Which calendars ring?"))
-        #expect(!screen.labels.contains("Use all calendars"), "All are on, so Continue does the same")
-        await screen.tap("Continue")
-        #expect(app.settings.selectedCalendarIDs == nil, "Calendars added later ring too")
-        app.alarmAuthorized = true
-        await screen.tap("Continue")
-        #expect(await screen.shows("How should it ring?"))
-        app.calendarAccessGranted = true
         await screen.tap("Continue")
         #expect(await screen.shows("Your next 7 days"))
         #expect(await screen.shows("Fictional Standup"))
+        for text in ["Alarm time", "Calendars", "Sound", "Turn on alarms"] { #expect(await screen.shows(text), "\(text)") }
+        #expect(app.settings.selectedCalendarIDs == nil, "Calendars added later ring too")
+    }
+
+    /// The seventh day has the same weekday as today.
+    @Test func thePlanNamesDaysWithoutDoubt() {
+        let week = Calendar.current.date(byAdding: .day, value: 7, to: now)!
+        #expect(PlanPreview.day(now) == "Today")
+        #expect(PlanPreview.day(Calendar.current.date(byAdding: .day, value: 1, to: now)!) == "Tomorrow")
+        #expect(PlanPreview.day(week) == week.formatted(.dateTime.weekday().month().day()))
     }
 
     @Test func setupStartsWithEveryCalendarButKeepsEarlierChoices() {
         let choices = ["work", "home"].map { CalendarService.CalendarChoice(id: $0, title: $0, sourceName: "Fictional") }
         var new = SetupCalendars(choices: choices)
-        #expect(new.selected == ["work", "home"] && new.usesAll && !new.isEmpty && new.result == nil)
+        #expect(new.selected == ["work", "home"] && new.usesAll && !new.isEmpty && new.result == nil && new.summary == "All")
         new.selected = ["work"]
-        #expect(new.result == ["work"] && !new.usesAll)
+        #expect(new.result == ["work"] && !new.usesAll && new.summary == "1 of 2")
         new.selected = []
         #expect(new.isEmpty)
         // Chosen before, also a calendar that is missing right now.
@@ -592,9 +683,9 @@ final class ScreenTests {
         let declined = line("Declined", 30, .excluded(.declinedInvitation), planned: false, verified: false)
         let screen = try ScreenHost(List { PlanPreview(plan: [allDay, declined], hasFailed: false, willRing: true) })
         defer { screen.close() }
-        let day = allDay.startDate.formatted(.dateTime.weekday())
+        let day = PlanPreview.day(allDay.startDate)
         #expect(await screen.shows("\(day) · All-day"), "\(screen.labels)")
-        #expect(await screen.shows("\(declined.startDate.formatted(.dateTime.weekday().hour().minute())) · Declined"))
+        #expect(await screen.shows("\(day) \(declined.startDate.formatted(.dateTime.hour().minute())) · Declined"), "\(screen.labels)")
     }
 
     @Test func alarmHoursNameTheirDays() {

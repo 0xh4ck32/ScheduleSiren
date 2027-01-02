@@ -23,7 +23,7 @@ struct TodayAgenda {
         self.next = next
         self.now = now
         let running = lines
-            .filter { $0.decision == .eligible && $0.startDate <= now && ($0.endDate ?? $0.startDate) > now && !AlarmStatus(line: $0, now: now).isSnoozed }
+            .filter { $0.decision == .eligible && !$0.isAllDay && $0.startDate <= now && ($0.endDate ?? $0.startDate) > now && !AlarmStatus(line: $0, now: now).isSnoozed }
             .sorted { ($0.startDate, $0.title, $0.id) < ($1.startDate, $1.title, $1.id) }
         let nextIDs = Set(next.map(\.id))
         rest = running + remaining.filter { !nextIDs.contains($0.id) }
@@ -180,7 +180,7 @@ struct NextMeetingCard: View {
     private func onlyMeeting(_ line: AgendaLine) -> some View {
         Text(line.title)
             .font(.title2.weight(.semibold))
-        Text("\(line.startDate.formatted(.dateTime.hour().minute()))\(ringing(line).map { " · \(alarmNoun) \($0)" } ?? "")")
+        Text("\(line.startText)\(ringing(line).map { " · \(alarmNoun) \($0)" } ?? "")")
             .font(.subheadline)
             .foregroundStyle(secondary)
         HStack {

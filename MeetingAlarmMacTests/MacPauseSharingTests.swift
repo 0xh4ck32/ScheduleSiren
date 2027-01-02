@@ -194,17 +194,18 @@ import Testing
             rig.app.sharePauses(through: cloud)
             #expect(await rig.waits { rig.app.skippedToday == 1 })
             await rig.app.sharing?.sync()
-            #expect(rig.app.alerts.isEmpty && rig.app.skippedSummary.unconfirmed == nil)
-            #expect((rig.app.skippedSummary.missed == nil) == hadAlarm)
+            #expect(rig.app.alerts.isEmpty && rig.app.skippedSummary.unconfirmed.isEmpty)
+            #expect(rig.app.skippedSummary.missed.isEmpty == hadAlarm)
             let screen = MacScreen(VStack { MacNotices(coordinator: rig.app) }.frame(width: 360))
             if hadAlarm {
                 #expect(!rig.app.settings.skippedAlerts.isEmpty)
             } else {
-                #expect(await screen.shows("“Fictional” at"))
-                #expect(await screen.shows("had no alarm on your iPhone"))
+                #expect(await screen.shows("Nothing rang while you were away"))
+                #expect(await screen.shows("Your iPhone had no alarm for this meeting"))
+                #expect(await screen.shows("Fictional"))
                 try screen.save("menu-missed-alert")
-                await screen.press("Check calendars")
-                #expect(rig.app.settingsPage == .meetings)
+                await screen.press("Close")
+                #expect(await rig.waits { !screen.texts.contains { $0.contains("Nothing rang") } })
             }
             #expect(await cloud.alarms(of: .mac) == nil, "The Mac shares nothing about meetings")
         }
@@ -217,7 +218,7 @@ import Testing
         await rig.app.check()
         #expect(await rig.waits { rig.app.skippedToday == 1 })
         #expect(rig.app.settings.skippedAlerts.map(\.title) == [nil])
-        #expect(rig.app.skippedSummary.unconfirmed?.hasPrefix("No alert on this Mac for your ") == true)
+        #expect(rig.app.skippedSummary.unconfirmed.map(\.title) == [nil])
     }
 
     @Test func aPauseCanEndOnADate() async {

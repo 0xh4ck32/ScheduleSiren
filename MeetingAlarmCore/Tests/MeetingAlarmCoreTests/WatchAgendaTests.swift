@@ -82,6 +82,9 @@ private func agenda(rings: [(String, Date)] = [], skips: [(String, Date, Exclusi
     #expect(after(.requiresOtherAttendees(true)).requiresOtherAttendees)
     #expect(after(.includesTentative(false)).includesTentative == false)
     #expect(after(.includesFreeEvents(true)).includesFreeEvents)
+    #expect(after(.includesDeclined(true)).includesDeclined == true)
+    #expect(after(.includesAllDay(true)).includesAllDay == true)
+    #expect(after(.allDayMinute(480)).allDayMinute == 480)
     #expect(after(.addKeyword("Focus")).keywords == ["Lunch", "Focus"])
     #expect(after(.removeKeyword("Lunch")).keywords.isEmpty)
 }

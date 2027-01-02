@@ -49,6 +49,8 @@ struct MenuView: View {
                         onJoin: { coordinator.join($0) },
                         onSelect: coordinator.showDetails)
                 }
+                SilentAlerts(coordinator: coordinator)
+                ReportQuestion(coordinator: coordinator)
             }
             Divider()
             footer
@@ -108,9 +110,12 @@ struct MenuAgenda: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("No more meetings today").font(.headline)
                 if let later {
-                    Text("Next: \(later.title), \(later.startDate.formatted(.dateTime.weekday().hour().minute()))")
+                    // The time first: a long title would cut it off.
+                    Text("Next: \(later.startDate.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                    Text(later.title)
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,7 +138,7 @@ struct MenuAgenda: View {
         let status = AlarmStatus(line: line, now: now)
         let isQuiet = if case .excluded = status { true } else { false }
         return HStack(spacing: 10) {
-            Text(line.startDate, format: .dateTime.hour().minute())
+            Text(line.startText)
                 .font(.system(.body, design: .rounded, weight: isQuiet ? .regular : .semibold))
                 .monospacedDigit()
                 .frame(width: 70, alignment: .leading)

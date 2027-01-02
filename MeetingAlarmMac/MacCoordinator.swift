@@ -12,6 +12,7 @@ struct ActiveAlert: Identifiable, Equatable {
         let start: Date
         var end: Date?
         var link: MeetingLink?
+        var isAllDay = false
     }
 
     /// Nobody answered for this long: the alert closes by itself.
@@ -270,7 +271,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
             for line in meetings { skipped.add(SkippedAlert(line, showsTitle: settings.snapshotShowsTitles, date: date)) }
             if meetings.isEmpty { skipped.add(SkippedAlert(date: date, title: nil, start: request.alarmDate, code: nil)) }
         }
-        skipped.removeShown(Set(due.ringing.flatMap(lines).map { MeetingCode.code(title: $0.title, start: $0.startDate) }))
+        skipped.removeShown(Set(due.ringing.flatMap(lines).map(\.code)))
         if skipped != settings.skippedAlerts { settings.skippedAlerts = skipped }
     }
 
@@ -330,7 +331,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         var meetings = known.map {
             ActiveAlert.Meeting(
                 id: $0.id, title: showsTitles ? $0.title : AlarmTitleComposer.genericTitle,
-                start: $0.startDate, end: $0.endDate, link: $0.joinLink)
+                start: $0.startDate, end: $0.endDate, link: $0.joinLink, isAllDay: $0.isAllDay)
         }
         if meetings.isEmpty {
             meetings = [.init(id: request.alarmID.uuidString,
@@ -499,6 +500,9 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         if !MacEnvironment.isDemo { opensAtLogin = readLoginItem() }
     }
 
+    /// macOS won't ask again: only System Settings can help.
+    var calendarRefused: Bool { !permissions.canAskForCalendar && !permissions.isCalendarAccessGranted }
+
     /// macOS asks only once; after a refusal only System Settings can help.
     func requestCalendarAccess() async {
         if permissions.canAskForCalendar {
@@ -544,6 +548,7 @@ final class MacCoordinator: MeetingChoices, SettingsEditing {
         (outcome?.lines ?? []).filter { line in
             if case .excluded(.allDay) = line.decision { return false }
             if let until = line.snoozedUntil, until > now { return true }
+            if line.isAllDay, line.startDate <= now { return false } // it rang
             return Calendar.current.isDateInToday(line.startDate) && (line.endDate ?? line.startDate) > now
         }
     }

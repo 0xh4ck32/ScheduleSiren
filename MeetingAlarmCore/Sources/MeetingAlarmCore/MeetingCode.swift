@@ -12,4 +12,18 @@ public enum MeetingCode {
             + title.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
         return Data(SHA256.hash(data: Data(text.utf8)).prefix(9)).base64EncodedString()
     }
+
+    /// All-day events can ring at a different time on each device, so for
+    /// them only the day counts.
+    static func code(title: String, start: Date, isAllDay: Bool) -> String {
+        code(title: title, start: isAllDay ? Calendar.current.startOfDay(for: start) : start)
+    }
+}
+
+extension MeetingOccurrence {
+    var code: String { MeetingCode.code(title: title, start: startDate, isAllDay: isAllDay) }
+}
+
+extension AgendaLine {
+    public var code: String { MeetingCode.code(title: title, start: startDate, isAllDay: isAllDay) }
 }

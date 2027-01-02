@@ -224,6 +224,8 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
     /// Place, people and notes; never logged or stored.
     public let info: EventInfo
     public let isMarkedFree: Bool
+    /// `startDate` is then when it rings, or midnight if it can't.
+    public let isAllDay: Bool
 
     public init(
         id: String, title: String, startDate: Date, decision: EligibilityDecision,
@@ -231,7 +233,7 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
         isAlarmOffByUser: Bool = false, verifiedAlarmDates: [Date] = [],
         isAlarmActive: Bool = false, leadOverride: LeadTime? = nil, joinLink: MeetingLink? = nil,
         endDate: Date? = nil, isSilencedByPause: Bool = false, snoozedUntil: Date? = nil,
-        info: EventInfo = EventInfo(), isMarkedFree: Bool = false
+        info: EventInfo = EventInfo(), isMarkedFree: Bool = false, isAllDay: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -250,6 +252,7 @@ public struct AgendaLine: Sendable, Hashable, Identifiable {
         self.snoozedUntil = snoozedUntil
         self.info = info
         self.isMarkedFree = isMarkedFree
+        self.isAllDay = isAllDay || decision == .excluded(.allDay)
     }
 
     /// Whether its bell is on.
@@ -490,7 +493,7 @@ public actor ReconciliationCoordinator {
         _ alarm: OwnershipRecord, until: Date, owned: inout [OwnershipRecord], config: ReconciliationConfiguration, now: Date
     ) async throws {
         let day: TimeInterval = 86400
-        let meetings = ((try? calendar.fetchOccurrences(from: now - day, to: now + 8 * day, calendarIDs: config.calendarIDs)) ?? [])
+        let meetings = ((try? fetch(from: now - day, to: now + 8 * day, config)) ?? [])
             .filter { alarm.occurrenceIDs.contains($0.id) }
         let replacement = groupBuilder.group(
             desired: meetings.map { PlannedAlarm(occurrence: $0, alarmDate: alarm.alarmDate, isFallbackToStart: false) },
@@ -550,9 +553,7 @@ public actor ReconciliationCoordinator {
     /// cancelling anything (onboarding preview). Nothing in it is verified.
     public func preview(config: ReconciliationConfiguration) throws -> [AgendaLine] {
         let now = clock()
-        let occurrences = try calendar.fetchOccurrences(
-            from: now, to: now.addingTimeInterval(TimeInterval(config.horizonDays) * 86400),
-            calendarIDs: config.calendarIDs)
+        let occurrences = try fetch(from: now, to: now.addingTimeInterval(TimeInterval(config.horizonDays) * 86400), config)
         let overrides = try overrides.loadOverrides()
         let groups = resolve(occurrences, config: config, overrides: overrides, dismissals: [], now: now).groups
         return buildLines(
@@ -578,6 +579,13 @@ public actor ReconciliationCoordinator {
         }
         // §15.1: grouping runs last, so a removed member leaves the rest.
         return (groupBuilder.group(desired: desired, showsTitles: config.snapshotShowsTitles, options: config.alarmOptions), silenced)
+    }
+
+    /// An all-day event on the last day counts once its time is in range, like
+    /// the other meetings of that day.
+    private func fetch(from: Date, to: Date, _ config: ReconciliationConfiguration) throws -> [MeetingOccurrence] {
+        try calendar.fetchOccurrences(from: from, to: to, calendarIDs: config.calendarIDs)
+            .map(config.eligibility.placed).filter { !$0.isAllDay || $0.startDate <= to }
     }
 
     public func reconcile(config: ReconciliationConfiguration) async -> ReconciliationOutcome {
@@ -610,9 +618,7 @@ public actor ReconciliationCoordinator {
         // calendar and must not wipe valid alarms (§6.3.6).
         let occurrences: [MeetingOccurrence]
         do {
-            occurrences = try calendar.fetchOccurrences(
-                from: now, to: horizonEnd, calendarIDs: config.calendarIDs
-            )
+            occurrences = try fetch(from: now, to: horizonEnd, config)
         } catch {
             // Turned off while it was being read.
             if permissions.calendarAccess == .revoked { return withoutAccess(config) }
@@ -958,7 +964,7 @@ public actor ReconciliationCoordinator {
         var applied: Set<UUID> = []
         do {
             let current = try overrides.loadOverrides()
-            let coded = occurrences.map { ($0, MeetingCode.code(title: $0.title, start: $0.startDate)) }
+            let coded = occurrences.map { ($0, $0.code) }
             // Meetings that ring without being marked Free.
             let ringing = Set(coded.filter { !$0.0.isMarkedFree && eligibility.evaluation(for: $0.0) == .eligible }.map(\.1))
             for (occurrence, code) in coded {
@@ -1204,7 +1210,8 @@ public actor ReconciliationCoordinator {
                 isSilencedByPause: pausedIDs.contains(occurrence.id),
                 snoozedUntil: snoozedUntil[occurrence.id],
                 info: occurrence.info,
-                isMarkedFree: occurrence.isMarkedFree
+                isMarkedFree: occurrence.isMarkedFree,
+                isAllDay: occurrence.isAllDay
             )
         }
         .sorted { $0.startDate < $1.startDate }

@@ -59,6 +59,14 @@ public struct MeetingOccurrence: Sendable, Hashable, Identifiable {
         self.joinLink = joinLink
         self.info = info
     }
+
+    /// The same meeting, starting at another moment.
+    func starting(at date: Date) -> MeetingOccurrence {
+        MeetingOccurrence(
+            id: id, title: title, startDate: date, endDate: endDate, isAllDay: isAllDay, status: status, participation: participation,
+            hasOtherAttendees: hasOtherAttendees, isMarkedFree: isMarkedFree, calendarID: calendarID, alertMinutes: alertMinutes,
+            joinLink: joinLink, info: info)
+    }
 }
 
 /// Normalized event lifecycle status from the calendar adapter.
@@ -128,7 +136,8 @@ public enum EligibilityDecision: Sendable, Hashable {
 }
 
 /// Default eligibility policy (FR-04): excludes all-day, canceled, and
-/// declined events and events marked Free by default; keyword exclusions user-configurable. Slices land
+/// declined events and events marked Free by default; the user can include all but canceled ones.
+/// Keyword exclusions are user-configurable. Slices land
 /// test-first; see docs/IMPLEMENTATION_PLAN.md Phase 2.
 public struct EligibilityPolicy: Sendable {
     /// Alarm on tentative/unanswered invitations (FR-04). On by default by
@@ -138,6 +147,13 @@ public struct EligibilityPolicy: Sendable {
     /// Alarm on events marked Free. Off by default (owner decision
     /// 2026-12-19).
     public let includesFreeEvents: Bool
+    /// Alarm on invitations the user declined. Off by default.
+    public let includesDeclined: Bool
+    /// When all-day events ring, in minutes from midnight on their first day.
+    /// nil, the default, leaves them out. Calendars mark most all-day events
+    /// Free, so that doesn't count for them, and neither do hours, because
+    /// this time was chosen for them. The days do.
+    public let allDayMinute: Int?
     /// User-configured title keywords to exclude, e.g. "Focus Time",
     /// "Lunch", "PTO" (FR-04). Matched case-insensitively as substrings.
     public let excludedKeywords: [String]
@@ -151,6 +167,8 @@ public struct EligibilityPolicy: Sendable {
     public init(
         includesTentativeAndUnanswered: Bool = true,
         includesFreeEvents: Bool = false,
+        includesDeclined: Bool = false,
+        allDayMinute: Int? = nil,
         excludedKeywords: [String] = [],
         requiresOtherAttendees: Bool = false,
         workingHours: WorkingHours? = nil,
@@ -158,6 +176,8 @@ public struct EligibilityPolicy: Sendable {
     ) {
         self.includesTentativeAndUnanswered = includesTentativeAndUnanswered
         self.includesFreeEvents = includesFreeEvents
+        self.includesDeclined = includesDeclined
+        self.allDayMinute = allDayMinute
         self.excludedKeywords = excludedKeywords
         self.requiresOtherAttendees = requiresOtherAttendees
         self.workingHours = workingHours
@@ -167,7 +187,7 @@ public struct EligibilityPolicy: Sendable {
     /// `choice` is the user's for this occurrence. It matters only for an
     /// event marked Free: turned on, it rings at any hour and without others.
     public func evaluation(for occurrence: MeetingOccurrence, choice: OccurrenceOverride? = nil) -> EligibilityDecision {
-        if occurrence.isAllDay {
+        if occurrence.isAllDay, allDayMinute == nil {
             return .excluded(.allDay)
         }
         if occurrence.status == .canceled {
@@ -178,7 +198,9 @@ public struct EligibilityPolicy: Sendable {
         }
         switch occurrence.participation {
         case .declined:
-            return .excluded(.declinedInvitation)
+            if !includesDeclined {
+                return .excluded(.declinedInvitation)
+            }
         case .tentative:
             if !includesTentativeAndUnanswered {
                 return .excluded(.tentativeInvitation)
@@ -193,16 +215,31 @@ public struct EligibilityPolicy: Sendable {
         if occurrence.isMarkedFree, case .enabled = choice {
             return .eligible
         }
-        if !includesFreeEvents, occurrence.isMarkedFree {
+        if !includesFreeEvents, occurrence.isMarkedFree, !occurrence.isAllDay {
             return .excluded(.markedFree)
         }
         if requiresOtherAttendees, occurrence.hasOtherAttendees == false {
             return .excluded(.noOtherAttendees)
         }
-        if let reason = workingHours?.exclusion(for: occurrence.startDate, calendar: calendar) {
-            return .excluded(reason)
+        if let workingHours {
+            if occurrence.isAllDay {
+                let weekday = calendar.component(.weekday, from: occurrence.startDate)
+                return workingHours.weekdays.contains(weekday) ? .eligible : .excluded(.nonWorkingDay)
+            }
+            if let reason = workingHours.exclusion(for: occurrence.startDate, calendar: calendar) {
+                return .excluded(reason)
+            }
         }
         return .eligible
+    }
+
+    /// An all-day event starts at midnight, when nobody wants an alarm. From
+    /// here on it starts at the chosen time instead.
+    func placed(_ occurrence: MeetingOccurrence) -> MeetingOccurrence {
+        guard occurrence.isAllDay, let allDayMinute else { return occurrence }
+        let day = calendar.startOfDay(for: occurrence.startDate)
+        let time = calendar.date(bySettingHour: allDayMinute / 60 % 24, minute: allDayMinute % 60, second: 0, of: day)
+        return occurrence.starting(at: time ?? day)
     }
 
     /// Returns the first configured keyword matched case-insensitively

@@ -1,23 +1,35 @@
 import MeetingAlarmCore
 import SwiftUI
 
-/// First-run setup: what the app does, calendar access, then the choices
-/// that decide whether alerts come at all (MR-09).
+/// First-run setup: what the app does, calendar access, the choices that
+/// decide whether alerts come at all (MR-09), then the plan. "Turn on alerts"
+/// there ends it.
 struct SetupView: View {
     @ObservedObject var coordinator: MacCoordinator
     @Environment(\.dismissWindow) private var dismissWindow
 
-    enum Step { case welcome, calendar, calendars, alerts, preview, reports, finish }
+    /// `calendars` is opened from `plan` and leads back to it.
+    enum Step { case welcome, calendar, alerts, plan, calendars }
+
+    /// What the plan depends on.
+    private struct PlanInput: Equatable {
+        let step: Step
+        let calendars: Set<String>
+        let checks: Int
+    }
 
     @State var step = Step.welcome
-    @State private var wasAsked = false
-    @State private var lead: Int? = 0
+    /// Tests bring their own.
+    var readChoices: @MainActor () -> [CalendarService.CalendarChoice] = MacEnvironment.calendarChoices
+    @State private var lead = 0
     @State private var opensAtLogin = true
-    /// nil until calendar access is given; tests bring their own.
-    @State var choices: [CalendarService.CalendarChoice]?
+    @State private var choices: [CalendarService.CalendarChoice] = []
     @State private var picked = SetupCalendars()
-    @State private var plan: [AgendaLine] = []
+    /// nil until the calendar was read.
+    @State private var plan: [AgendaLine]?
     @State private var planFailed = false
+    /// Goes up when the person comes back, maybe with a new account.
+    @State private var checks = 0
     @StateObject private var preview = SoundPreview()
 
     var body: some View {
@@ -26,85 +38,61 @@ struct SetupView: View {
             switch step {
             case .welcome: welcome
             case .calendar: calendar
-            case .calendars: calendars
             case .alerts: alerts
-            case .preview: planPreview
-            case .reports: reports
-            case .finish: finish
+            case .plan: planPage
+            case .calendars: calendars
             }
         }
         .padding(32)
         .frame(width: 480, height: 620, alignment: .topLeading)
         .background(Theme.page)
         .tint(Theme.switchOn)
+        .onAppear { lead = coordinator.settings.leadMinutes }
         .onDisappear { preview.stop() }
+        .task(id: PlanInput(step: step, calendars: picked.selected, checks: checks)) { await makePlan() }
+        // Access or an account may have been added in System Settings.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            coordinator.refreshAccess()
+            if step == .plan || step == .calendars { loadCalendars(); checks += 1 }
+        }
+        .onChange(of: coordinator.calendarAccess) { _, isGranted in
+            if isGranted, step == .calendar { step = .alerts }
+        }
     }
 
     private var welcome: some View {
         page("Never miss a meeting") {
             card {
                 point("macwindow", "Hard to miss", "When a meeting is due, an alert with sound covers your screen, even over full-screen apps.")
-                point("iphone", "Your iPhone is the backup", "This Mac only alerts while you're using it. When it sleeps or you're away, rely on the alarm on your iPhone.")
-                point("lock.fill", "Private", "Your calendar stays on this Mac. No account and no ads.")
+                point("iphone", "Your iPhone is the backup", "This Mac only alerts while you're using it. Install Schedule Siren on your iPhone too: it rings when this Mac sleeps or you're away.")
+                point("lock.fill", "Private", "Only your devices can read your meetings. No account and no ads.")
             }
         } actions: {
             primary("Get started") { step = .calendar }
         }
     }
 
+    /// Like on the iPhone, one button leads to the system's question.
     private var calendar: some View {
         page("Your calendar") {
             card {
                 point("calendar", "Read, never changed", "Schedule Siren reads the calendars on this Mac to know when to alert you. It never edits them.")
-                if coordinator.calendarAccess {
-                    Label("Calendar access is on", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.verified)
-                } else if wasAsked {
-                    Label("Without calendar access there are no alerts. Allow it in System Settings, then reopen Schedule Siren.", systemImage: "exclamationmark.triangle.fill")
+                point("questionmark.circle", "Why “Full Access”?", "macOS lets an app read events only with Full Access, so that's what it asks for.")
+                if coordinator.calendarRefused {
+                    Label("Without calendar access there are no alerts. Allow it in System Settings. If nothing changes here, quit Schedule Siren (⌘Q) and open it again.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } actions: {
-            if coordinator.calendarAccess {
-                primary("Continue", toCalendars)
+            if coordinator.calendarRefused {
+                Button("Continue without calendar") { step = .alerts }
+                primary("Open System Settings") { Task { await coordinator.requestCalendarAccess() } }
             } else {
-                Button("Not now") { step = .alerts }
-                primary(wasAsked ? "Open System Settings" : "Allow calendar access") {
-                    Task {
-                        await coordinator.requestCalendarAccess()
-                        wasAsked = true
-                        if coordinator.calendarAccess { toCalendars() }
-                    }
-                }
-            }
-        }
-    }
-
-    private var calendars: some View {
-        page("Which calendars alert?") {
-            Form {
-                CalendarSwitches(choices: choices ?? [], selected: $picked.selected)
-                Section("Missing a calendar?") {
-                    Text("Add your Google or Outlook account in System Settings under Internet Accounts. Its meetings then appear here.")
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
-            .modifier(SetupForm())
-        } actions: {
-            if choices?.isEmpty != false {
-                primary("Continue") { step = .alerts }
-            } else {
-                // With all of them on, Continue does the same.
-                if !picked.usesAll {
-                    Button("Use all calendars") {
-                        coordinator.settings.selectedCalendarIDs = nil
-                        step = .alerts
-                    }
-                }
+                // `onChange` leads on once access is given.
                 primary("Continue") {
-                    coordinator.settings.selectedCalendarIDs = picked.result
-                    step = .alerts
+                    if coordinator.calendarAccess { step = .alerts } else { Task { await coordinator.requestCalendarAccess() } }
                 }
-                .disabled(picked.isEmpty)
             }
         }
     }
@@ -112,7 +100,7 @@ struct SetupView: View {
     private var alerts: some View {
         page("Your alerts") {
             Form {
-                LeadTimePicker(title: "Alert time", minutes: $lead)
+                LeadTimePicker(title: "Alert time", minutes: Binding(get: { lead }, set: { lead = $0 ?? 0 }))
                 Picker("Sound", selection: Binding(
                     get: { coordinator.settings.sound },
                     set: { coordinator.setting(\.sound).wrappedValue = $0; preview.playAlert(coordinator.settings) })) {
@@ -123,78 +111,112 @@ struct SetupView: View {
             }
             .modifier(SetupForm())
             card {
-                point("menubar.arrow.up.rectangle", "Keep it open", "Schedule Siren lives in the menu bar and can only alert you while it's open. Can't see its bell? Open Schedule Siren again.")
+                point("menubar.arrow.up.rectangle", "Keep it open", "Schedule Siren lives in the menu bar and can only alert you while it's open. Can't see its bell? Open Schedule Siren from Applications to see your meetings.")
             }
         } actions: {
             primary("Continue") {
                 preview.stop()
-                coordinator.settings.leadMinutes = lead ?? 0
-                guard coordinator.calendarAccess else { askOrFinish(); return }
-                Task {
-                    do { plan = try await coordinator.previewPlan() } catch { planFailed = true }
-                    step = .preview
+                loadCalendars()
+                step = .plan
+            }
+        }
+    }
+
+    /// What will alert, and the button that makes it so.
+    private var planPage: some View {
+        page(coordinator.calendarAccess ? "Your next 7 days" : "Setup isn't finished") {
+            if coordinator.calendarAccess {
+                Form {
+                    Section {
+                        LabeledContent("Calendars") {
+                            Text(picked.summary)
+                            Button("Choose…") { step = .calendars }.accessibilityLabel("Choose calendars")
+                        }
+                    }
+                    if picked.isEmpty, !choices.isEmpty {
+                        Section { noCalendars }
+                    } else if let plan {
+                        PlanPreview(plan: plan, hasFailed: planFailed, willRing: true)
+                    }
                 }
-            }
-        }
-    }
-
-    private var planPreview: some View {
-        page("Your next 7 days") {
-            Form { PlanPreview(plan: plan, hasFailed: planFailed, willRing: true) }.modifier(SetupForm())
-        } actions: {
-            Button("Change the alert time") { step = .alerts }
-            primary("Continue", askOrFinish)
-        }
-    }
-
-    /// PR-09: nothing is sent before a yes, and both answers look the same.
-    private var reports: some View {
-        page(ProblemReportText.title) {
-            card {
-                point("wrench.and.screwdriver", "What it's for", ProblemReportText.purpose)
-                point("doc.text", "What is sent", ProblemReportText.sent)
-                point("lock.fill", "What stays private", ProblemReportText.neverSent)
-                point("hand.raised", "Your choice", ProblemReportText.choice)
-                Link("Privacy policy", destination: privacyPolicyURL)
-            }
-        } actions: {
-            Button(ProblemReportText.decline) { answer(false) }
-            Button(ProblemReportText.agree) { answer(true) }
-        }
-    }
-
-    private func answer(_ agrees: Bool) {
-        ProblemReporter.choose(agrees, in: coordinator.settings)
-        step = .finish
-    }
-
-    private func askOrFinish() { step = coordinator.settings.problemReportChoice == nil ? .reports : .finish }
-
-    private var finish: some View {
-        page(coordinator.calendarAccess ? "You're all set" : "Setup isn't finished") {
-            card {
-                if !coordinator.calendarAccess {
+                .modifier(SetupForm())
+            } else {
+                card {
                     Label("There are no alerts until you allow calendar access. The menu will remind you.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
                 }
-                point("bell.badge", "Notifications", "macOS asks next if it may also show notifications, in case something covers an alert or an alert can't be set.")
             }
+            Text("Next, macOS asks about notifications. They tell you when an alert can't be shown.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         } actions: {
-            primary("Turn on alerts") {
-                Task {
-                    if opensAtLogin { coordinator.setOpensAtLogin(true) }
-                    await coordinator.requestNotifications()
-                    await coordinator.finishSetup()
-                    dismissWindow(id: "setup")
-                }
+            if coordinator.calendarAccess {
+                Button("Back") { step = .alerts }
+                primary("Turn on alerts", finish)
+            } else {
+                Button("Finish later", action: finish)
+                primary("Open System Settings") { Task { await coordinator.requestCalendarAccess() } }
             }
         }
     }
 
-    private func toCalendars() {
-        if choices == nil { choices = MacEnvironment.calendarChoices() }
-        picked = SetupCalendars(choices: choices ?? [], saved: coordinator.settings.selectedCalendarIDs)
-        step = .calendars
+    private var calendars: some View {
+        page("Which calendars alert?") {
+            Form {
+                if picked.isEmpty, !choices.isEmpty { Section { noCalendars } }
+                CalendarSwitches(choices: choices, selected: $picked.selected)
+                Section("Missing a calendar?") {
+                    Text("Add your Google or Outlook account in System Settings under Internet Accounts. Its meetings then appear here.")
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .modifier(SetupForm())
+        } actions: {
+            primary("Done") { step = .plan }
+        }
+    }
+
+    private var noCalendars: some View {
+        Label(FilterText.noCalendars, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+    }
+
+    private func makePlan() async {
+        guard step == .plan else { return }
+        saveChoices()
+        guard coordinator.calendarAccess else { return }
+        do {
+            plan = try await coordinator.previewPlan()
+            planFailed = false
+        } catch {
+            plan = []
+            planFailed = true
+        }
+    }
+
+    private func saveChoices() {
+        coordinator.settings.leadMinutes = lead
+        if !choices.isEmpty { coordinator.settings.selectedCalendarIDs = picked.result }
+    }
+
+    /// The alerts are on before macOS asks its question, which may stay
+    /// unanswered.
+    private func finish() {
+        saveChoices()
+        Task {
+            if opensAtLogin { coordinator.setOpensAtLogin(true) }
+            await coordinator.finishSetup()
+            dismissWindow(id: "setup")
+            await coordinator.requestNotifications()
+        }
+    }
+
+    private func loadCalendars() {
+        guard coordinator.calendarAccess else { return }
+        // Keeps what was just chosen.
+        let saved = choices.isEmpty ? coordinator.settings.selectedCalendarIDs : picked.result
+        choices = readChoices()
+        picked = SetupCalendars(choices: choices, saved: saved)
     }
 
     private func card(@ViewBuilder content: () -> some View) -> some View {

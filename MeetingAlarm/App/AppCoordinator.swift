@@ -27,7 +27,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     /// iOS asks only once; after a denial only the Settings app can help.
     @Published var calendarAccessDenied = false
     private var askedForCalendar = false
-    @Published private(set) var alarmsDenied = false
+    @Published var alarmsDenied = false
     /// §6.3.6 explicit pause mirror (settings → UI).
     @Published private(set) var isPaused = false
     /// End of a timed pause, if that is why alarms are paused.
@@ -182,6 +182,18 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         refreshAuthorizationStates()
     }
 
+    /// Setup was left halfway, or ended without a permission, and no alarm was
+    /// ever set. Opening the app is then not enough.
+    var isSetupUnfinished: Bool {
+        needsOnboarding || Self.neverWorked(
+            isAllowed: calendarAccessGranted && alarmAuthorized, snapshot: PoCStores.snapshotStore?.read(),
+            alarms: (try? ownershipStore.loadOwnership())?.count ?? 0)
+    }
+
+    nonisolated static func neverWorked(isAllowed: Bool, snapshot: SyncSnapshot?, alarms: Int) -> Bool {
+        !isAllowed && snapshot?.lastCalendarReadAt == nil && alarms == 0
+    }
+
     // MARK: - Reconciliation
 
     /// Turned off on this device counts as a pause without an end, which
@@ -249,6 +261,11 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
         await reconcile()
     }
 
+    /// Nobody answered yet whether iOS may warn about alarms.
+    var offersWarnings: Bool {
+        warningPermission == .notDetermined && !settings.declinedWarnings && calendarAccessGranted && alarmAuthorized
+    }
+
     func declineWarnings() {
         objectWillChange.send()
         settings.declinedWarnings = true
@@ -291,6 +308,7 @@ final class AppCoordinator: MeetingChoices, SettingsEditing {
     func finishOnboarding() async {
         settings.sound = settings.sound // the one setup showed, also from now on
         settings.onboardingCompleted = true
+        settings.offersWidgetTip = true
         needsOnboarding = false
         await reconcile()
     }

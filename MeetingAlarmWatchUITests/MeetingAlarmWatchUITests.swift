@@ -316,7 +316,8 @@ final class MeetingAlarmWatchUITests: XCTestCase {
         app.launchArguments = ["-MASeedShowcase"]
         app.launch()
         XCTAssertTrue(element("Design Review").waitForExistence(timeout: 10))
-        XCTAssertFalse(element("Fictional").exists)
+        // The screen of the last launch can show for a moment.
+        XCTAssertTrue(element("Fictional").waitForNonExistence(timeout: 10))
     }
 
     /// The iPhone sends the place and notes when the meeting is opened.

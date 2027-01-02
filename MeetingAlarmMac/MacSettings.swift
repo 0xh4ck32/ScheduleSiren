@@ -56,4 +56,15 @@ extension SettingsStore {
         get { defaults.data(forKey: "mac.skippedAlerts.v2").flatMap { try? JSONDecoder().decode([SkippedAlert].self, from: $0) } ?? [] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "mac.skippedAlerts.v2") }
     }
+
+    /// When the person closed each of the two notices about them. Apart, so
+    /// that closing the harmless one never hides "Nothing rang".
+    var closedMissedAlerts: Date? {
+        get { defaults.object(forKey: "mac.closedMissedAlerts.v1") as? Date }
+        set { defaults.set(newValue, forKey: "mac.closedMissedAlerts.v1") }
+    }
+    var closedSilentAlerts: Date? {
+        get { defaults.object(forKey: "mac.closedSilentAlerts.v1") as? Date }
+        set { defaults.set(newValue, forKey: "mac.closedSilentAlerts.v1") }
+    }
 }

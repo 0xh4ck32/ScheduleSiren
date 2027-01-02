@@ -12,7 +12,7 @@ iCloud
 Devices signed in to the same iCloud account share pauses, Stop and Snooze, and the on/off switch of single meetings, through the user's private CloudKit database. Remote notifications only tell the other devices to read that change. No meeting titles are shared. It can be turned off with "Share pauses with my devices" in Settings. The app works fully without iCloud.
 
 Problem reports
-Setup asks whether to send problem reports. Nothing is sent until the user agrees. Reports cover crashes, hangs and alarm problems. They go to Sentry and contain no calendar data. The choice can be changed at any time with "Send problem reports" in Settings.
+After setup, the menu asks whether to send problem reports. Nothing is sent until the user agrees. Reports cover crashes, hangs and alarm problems. They go to Sentry and contain no calendar data. The choice can be changed at any time with "Send problem reports" in Settings.
 
 iPhone, iPad and Apple Watch
 These have their own app, which sets system alarms with AlarmKit. The Mac app doesn't need it.

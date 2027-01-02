@@ -21,7 +21,7 @@ JOIN FASTER
 
 ONLY THE MEETINGS YOU CHOOSE
 • Pick calendars, skip meetings by keyword, and set the days and hours for alerts
-• All-day, canceled and declined events never alert
+• All-day events and declined invitations stay quiet, unless you include them in Settings. You choose when all-day events alert
 • Events marked Free in your calendar stay quiet, unless you turn on the alert for one of them, or "Include events marked Free" in Settings
 
 TOGETHER WITH YOUR IPHONE AND IPAD
@@ -33,7 +33,7 @@ PRIVATE
 • No account, no ads and no tracking
 • Reads the calendars on your Mac and never changes them
 • Your meetings are never sent to us
-• Problem reports are sent only if you agree during setup. They leave out your meetings, and you can change your choice in Settings
+• Problem reports are sent only if you agree. They leave out your meetings, and you can change your choice in Settings
 • What your devices share through iCloud contains no meeting titles
 • Hide meeting titles in alerts and widgets, for example when you share your screen
 

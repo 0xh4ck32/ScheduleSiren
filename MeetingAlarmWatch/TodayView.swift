@@ -256,7 +256,7 @@ private struct AgendaRows: View {
                 case .skipped(let meeting):
                     MeetingLabel(
                         title: meeting.title ?? AlarmTitleComposer.genericTitle,
-                        time: meeting.reason == .allDay ? Text("All day") : Text(meeting.start, format: .dateTime.hour().minute()),
+                        time: meeting.isAllDay ? Text("All day") : Text(meeting.start, format: .dateTime.hour().minute()),
                         symbol: "bell.slash", note: meeting.reason == .allDay ? "No alarm" : meeting.reason.rowText, alarm: .off)
                 }
             }

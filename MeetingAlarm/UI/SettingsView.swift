@@ -26,6 +26,7 @@ struct SettingsView: View {
                 timingSection
                 alarmSection
                 meetingsSection
+                allDaySection
                 privacySection
                 permissionsSection
                 #if DEBUG && targetEnvironment(simulator)
@@ -177,10 +178,23 @@ struct SettingsView: View {
                 .tint(Theme.switchOn)
             Toggle("Include events marked Free", isOn: coordinator.setting(\.includesFreeEvents))
                 .tint(Theme.switchOn)
+            Toggle("Include declined invitations", isOn: coordinator.setting(\.includesDeclined))
+                .tint(Theme.switchOn)
         } header: {
             Text("Which meetings ring")
         } footer: {
             Text(FilterText.events)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var allDaySection: some View {
+        Section {
+            Toggle("Include all-day events", isOn: coordinator.setting(\.includesAllDay))
+                .tint(Theme.switchOn)
+            if coordinator.settings.includesAllDay { AllDayTimePicker(minute: coordinator.setting(\.allDayMinute)) }
+        } footer: {
+            Text(FilterText.allDay)
                 .foregroundStyle(Theme.secondaryText)
         }
     }

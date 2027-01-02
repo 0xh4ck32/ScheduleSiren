@@ -230,13 +230,13 @@ final class MeetingAlarmMacUITests: XCTestCase {
     }
 
     /// The demo's iPhone has no alarm for any meeting.
-    func testAMissedAlertNamesTheMeetingAndLeadsToTheCalendars() {
+    func testAMissedAlertNamesTheMeetingUntilItIsClosed() {
         launch("-MARingSoon", "-MAAway", "-MAPauseDevices")
         openMenu()
-        see(containing: "had no alarm on your iPhone", within: 25)
+        see(containing: "had no alarm for", within: 25)
         XCTAssertFalse(button("Stop").exists, "No alert while nobody uses the Mac")
-        control("Check calendars").click()
-        see("Which meetings alert", within: 5)
+        button("Close").click()
+        waitUntil("The notice is gone") { !self.shows(containing: "had no alarm for") }
     }
 
     /// Control-Option-Command-J, which works in every app.
@@ -298,6 +298,9 @@ final class MeetingAlarmMacUITests: XCTestCase {
         see(containing: "Home", within: 5)
         toggle("Alert for all calendars")
         toggle("Include events marked Free")
+        toggle("Include declined invitations")
+        toggle("Include all-day events")
+        see(containing: "Alert time for all-day events", within: 5)
         toggle("Include tentative and unanswered")
         toggle("Only meetings with other people")
         toggle("Only meetings with other people")
@@ -365,21 +368,15 @@ final class MeetingAlarmMacUITests: XCTestCase {
         app.launch()
         see("Never miss a meeting", within: 10)
         button("Get started").click()
-        waitFor(button("Allow calendar access"), 5)
-        button("Allow calendar access").click()
-        see("Which calendars alert?", within: 10)
+        see("Your calendar", within: 5)
         button("Continue").click()
         see("Your alerts", within: 10)
         pick("1 minute before", from: "Alert time")
         pick("High", from: "Volume")
         button("Continue").click()
         see("Your next 7 days", within: 10)
-        button("Continue").click()
-        see("Send problem reports?", within: 10)
-        button("Don't send").click()
-        see("You're all set", within: 10)
         button("Turn on alerts").click()
-        waitUntil("Setup is gone") { !self.shows("You're all set") }
+        waitUntil("Setup is gone") { !self.shows("Your next 7 days") }
         // The next start goes straight to the meetings, with the choice made.
         app.terminate()
         app.launchArguments = ["-MADemo", "-MAMute", "-MAMenuWindow"]
@@ -396,26 +393,24 @@ final class MeetingAlarmMacUITests: XCTestCase {
         button("Continue").click()
         see("Never miss a meeting", within: 10)
         button("Get started").click()
-        waitFor(button("Allow calendar access"), 5)
-        button("Allow calendar access").click()
-        see("Which calendars alert?", within: 10)
-        flip("Work")
-        waitFor(button("Use all calendars"), 5)
-        button("Use all calendars").click()
-        see("Your alerts", within: 10)
+        see("Your calendar", within: 5)
         // The menu's notice has a "Continue" of its own.
         let next = window.buttons.matching(named("Continue", [.button])).firstMatch
         next.click()
+        see("Your alerts", within: 10)
+        next.click()
         see("Your next 7 days", within: 10)
         XCTAssertTrue(shows(containing: "Design Review"), "All calendars are used")
-        button("Change the alert time").click()
+        button("Choose calendars").click()
+        see("Which calendars alert?", within: 10)
+        flip("Work")
+        button("Done").click()
+        see("Your next 7 days", within: 10)
+        XCTAssertFalse(shows("All"))
+        button("Back").click()
         see("Your alerts", within: 5)
         next.click()
         see("Your next 7 days", within: 10)
-        next.click()
-        see("Send problem reports?", within: 10)
-        button("Send reports").click()
-        see("You're all set", within: 10)
     }
 
     // MARK: - Helpers

@@ -54,8 +54,7 @@ struct TodayView: View {
             AlarmStatusSections(coordinator: coordinator)
             nextMeetingSection(agenda)
             remainingTodaySection(agenda)
-            WarningOffer(coordinator: coordinator)
-            ProblemReportOffer(coordinator: coordinator)
+            TodayOffers(coordinator: coordinator)
         }
     }
 
@@ -79,8 +78,7 @@ struct TodayView: View {
             // Right: the agenda, filling the remaining width.
             List {
                 remainingTodaySection(agenda)
-                WarningOffer(coordinator: coordinator)
-                ProblemReportOffer(coordinator: coordinator)
+                TodayOffers(coordinator: coordinator)
             }
             .listStyle(.insetGrouped)
             .padding(.leading, 16)
@@ -135,7 +133,14 @@ struct TodayView: View {
     }
 
     private func emptyText(_ agenda: TodayAgenda) -> String {
-        if coordinator.outcome == nil { return "Refresh to load your agenda." }
+        // Nothing went wrong: the section above says what to allow.
+        switch (coordinator.calendarAccessGranted, coordinator.alarmAuthorized) {
+        case (false, false): return "Allow calendar access and alarms to see your meetings."
+        case (false, true): return "Allow calendar access to see your meetings."
+        case (true, false): return "Allow alarms to see your meetings."
+        case (true, true): break
+        }
+        if coordinator.outcome == nil { return coordinator.isReconciling ? "Checking your calendar…" : "Refresh to load your agenda." }
         if coordinator.outcome?.lastCalendarReadAt == nil { return "Your meetings couldn't be loaded." }
         if !agenda.next.isEmpty { return "Nothing else today." }
         return "No meetings left today. See Upcoming for the days ahead."

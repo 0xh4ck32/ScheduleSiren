@@ -38,7 +38,7 @@ public struct PlannedAlarmGroup: Sendable, Hashable, Identifiable {
     public var occurrenceIDs: [String] { members.map(\.occurrence.id).sorted() }
 
     var memberCodes: [String: String] {
-        Dictionary(members.map { ($0.occurrence.id, MeetingCode.code(title: $0.occurrence.title, start: $0.occurrence.startDate)) }) { first, _ in first }
+        Dictionary(members.map { ($0.occurrence.id, $0.occurrence.code) }) { first, _ in first }
     }
 
     /// True when 2+ meetings share this alarm (grouped presentation).

@@ -122,6 +122,8 @@ public struct OverrideApplicator: Sendable {
             switch overrides[occurrence.id] {
             case .disabled:
                 return []
+            case .leadTime where occurrence.isAllDay, .enabled where occurrence.isAllDay:
+                alarms = [item]
             case .leadTime(let lead), .enabled(let lead?):
                 guard overridden.insert(occurrence.id).inserted else { return [] }
                 alarms = timing.alarms(for: occurrence, leads: [lead], now: now)

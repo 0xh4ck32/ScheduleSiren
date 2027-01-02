@@ -1,6 +1,7 @@
 import EventKit
 import Foundation
 import MeetingAlarmCore
+import Synchronization
 
 /// Read-only EventKit adapter (PR-03 / FR-01).
 ///
@@ -14,8 +15,16 @@ import MeetingAlarmCore
 /// DEBUG + simulator builds — release builds contain no write path at all.
 enum CalendarService {
     static var authorizationStatus: EKAuthorizationStatus {
-        EKEventStore.authorizationStatus(for: .event)
+        status(EKEventStore.authorizationStatus(for: .event), wasGranted: wasGranted.withLock { $0 })
     }
+
+    /// After the person allows access, EventKit can go on saying "not
+    /// determined" for a while, so the answer itself counts until it catches up.
+    static func status(_ reported: EKAuthorizationStatus, wasGranted: Bool) -> EKAuthorizationStatus {
+        reported == .notDetermined && wasGranted ? .fullAccess : reported
+    }
+
+    private static let wasGranted = Mutex(false)
 
     static var access: CalendarAccess { access(for: authorizationStatus) }
 
@@ -34,6 +43,7 @@ enum CalendarService {
         await withCheckedContinuation { continuation in
             let store = EKEventStore()
             store.requestFullAccessToEvents { granted, _ in
+                wasGranted.withLock { $0 = granted }
                 continuation.resume(returning: granted)
             }
         }

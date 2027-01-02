@@ -49,6 +49,10 @@ public struct WatchSettings: Sendable, Hashable, Codable {
     public var requiresOtherAttendees = false
     public var includesTentative = true
     public var includesFreeEvents = false
+    /// nil from an iPhone app that can't do this yet, like the next two.
+    public var includesDeclined: Bool?
+    public var includesAllDay: Bool?
+    public var allDayMinute: Int?
     public var keywords: [String] = []
 
     public init() {}
@@ -73,6 +77,9 @@ public enum WatchSettingChange: Sendable, Hashable, Codable {
     case requiresOtherAttendees(Bool)
     case includesTentative(Bool)
     case includesFreeEvents(Bool)
+    case includesDeclined(Bool)
+    case includesAllDay(Bool)
+    case allDayMinute(Int)
     case addKeyword(String)
     case removeKeyword(String)
 }
@@ -104,6 +111,9 @@ extension WatchSettings {
         case .requiresOtherAttendees(let isOn): new.requiresOtherAttendees = isOn
         case .includesTentative(let isOn): new.includesTentative = isOn
         case .includesFreeEvents(let isOn): new.includesFreeEvents = isOn
+        case .includesDeclined(let isOn): new.includesDeclined = isOn
+        case .includesAllDay(let isOn): new.includesAllDay = isOn
+        case .allDayMinute(let minute): new.allDayMinute = minute
         case .addKeyword(let keyword): new.keywords.append(keyword)
         case .removeKeyword(let keyword): new.keywords.removeAll { $0 == keyword }
         }

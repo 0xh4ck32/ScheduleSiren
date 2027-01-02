@@ -30,7 +30,9 @@ final class AlertNotifications: NSObject, UNUserNotificationCenterDelegate {
         ])
         let content = UNMutableNotificationContent()
         content.title = AlarmTitleComposer.compose(memberTitles: alert.meetings.map(\.title))
-        if let start = alert.meetings.map(\.start).min() {
+        if alert.meetings.allSatisfy(\.isAllDay) {
+            content.body = "All-day, today"
+        } else if let start = alert.meetings.map(\.start).min() {
             content.body = "\(start > Date() ? "Starts" : "Started") at \(start.formatted(.dateTime.hour().minute()))"
         }
         content.categoryIdentifier = canJoin ? "video" : "meeting"

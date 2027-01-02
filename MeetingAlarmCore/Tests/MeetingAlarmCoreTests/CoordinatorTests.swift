@@ -18,7 +18,8 @@ final class FakeCalendar: CalendarReading, @unchecked Sendable {
         fetchCount += 1
         lastCalendarIDs = calendarIDs
         if let fetchError { throw fetchError }
-        return occurrences.filter { $0.startDate >= from && $0.startDate <= to }
+        // As EventKit does, also all-day events that began at midnight.
+        return occurrences.filter { ($0.startDate >= from || $0.isAllDay && $0.endDate > from) && $0.startDate <= to }
     }
 
     func lacksCalendar(in ids: [String]) -> Bool { lacksChosenCalendar }

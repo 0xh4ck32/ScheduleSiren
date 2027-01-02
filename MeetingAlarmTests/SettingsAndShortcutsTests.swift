@@ -35,6 +35,19 @@ private func freshSettings() -> SettingsStore {
     #expect(settings.currentConfiguration().eligibility.includesFreeEvents)
 }
 
+/// Owner decision 2027-01-01: both off at first, all-day events at 9:00.
+@Test func declinedAndAllDayEventsStaySilentUnlessTurnedOn() {
+    let settings = freshSettings()
+    #expect(!settings.currentConfiguration().eligibility.includesDeclined)
+    #expect(settings.currentConfiguration().eligibility.allDayMinute == nil)
+    settings.includesDeclined = true
+    settings.includesAllDay = true
+    #expect(settings.currentConfiguration().eligibility.includesDeclined)
+    #expect(settings.currentConfiguration().eligibility.allDayMinute == 540)
+    settings.allDayMinute = 480
+    #expect(settings.currentConfiguration().eligibility.allDayMinute == 480)
+}
+
 @Test func settingsReachTheConfiguration() throws {
     let settings = freshSettings()
     let hours = WorkingHours(startMinute: 540, endMinute: 1020, weekdays: [2, 3])
