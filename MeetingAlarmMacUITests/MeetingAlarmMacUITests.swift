@@ -70,7 +70,8 @@ final class MeetingAlarmMacUITests: XCTestCase {
         reopenMenuIfClosed()
         see(startingWith: "Alerts are paused until", within: 5)
         see("iPhone, paused", within: 15)
-        see("iPad, may still ring", within: 5)
+        // It has 8 seconds to answer, and the app looks every 5 seconds.
+        see("iPad, may still ring", within: 15)
         see(containing: "Open Schedule Siren there to pause it", within: 5)
         control("iPad, may still ring").click()
         // It names only another device as the one that paused.
