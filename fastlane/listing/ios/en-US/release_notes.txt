@@ -1,5 +1,7 @@
-Events marked Free in your calendar can ring now.
+Events marked Free, all-day events and declined invitations can ring now.
 
-• They stay quiet at first, as before. Tap the bell of an event, and it gets its alarm.
-• This works on your iPhone, iPad and Apple Watch. Your other devices follow through your own iCloud account once they have version 1.1 too.
+• They stay quiet at first, as before. Tap the bell of an event marked Free, and it gets its alarm.
+• To include all-day events or declined invitations, turn them on in Settings. All-day events ring at 9:00 AM, unless you choose another time.
+• The bell works on your iPhone, iPad and Apple Watch. Your other devices follow through your own iCloud account once they have version 1.1 too.
+• Setup is shorter.
 • If you agreed to send problem reports, they now tell us more about alarms that disappear too early. They still leave out your meetings.
